@@ -18,7 +18,9 @@
 
 #include <bitset>
 #include <cstddef>
+#include <limits>
 #include <optional>
+#include <utility>
 #include <variant>
 
 #include "berberis/backend/x86_64/machine_ir_analysis.h"
@@ -137,23 +139,26 @@ void LocalGuestContextOptimizer::InitMemRegMapFromPreds(MachineBasicBlock* bb) {
       if (std::holds_alternative<uint64_t>(m.value)) {
         mem_reg_map.at(m.disp) =
             MappedRegUsage{.value = std::get<uint64_t>(m.value), .last_store = std::nullopt};
-      } else if (std::holds_alternative<MachineReg>(m.value)) {
-        // We convert it to a predecessor reg here so we know that we need to
+      } else {
+        CHECK(std::holds_alternative<MachineReg>(m.value) ||
+              std::holds_alternative<PredecessorReg>(m.value));
+        // MachineReg is converted to predecessor reg here so we know that we need to
         // add it to live_in/out later if we use it.
-        mem_reg_map.at(m.disp) = MappedRegUsage{
-            .value = PredecessorReg{std::get<MachineReg>(m.value)}, .last_store = std::nullopt};
+        mem_reg_map.at(m.disp) =
+            MappedRegUsage{.value = PredecessorReg{}, .last_store = std::nullopt};
       }
-      // else ignore PredecessorRegs.
     }
   }
   // TODO(b/449996703): handle multiple in_edges.
 }
 
-void LocalGuestContextOptimizer::AddOffsetIfNotIgnored(std::bitset<sizeof(CPUState)>& ignored,
-                                                       ArenaVector<uint32_t>& offsets,
-                                                       size_t& gen_regs_added,
-                                                       size_t& simd_regs_added,
-                                                       uint32_t disp) {
+void LocalGuestContextOptimizer::AddOffsetIfNotIgnored(
+    std::bitset<sizeof(CPUState)>& ignored,
+    ArenaVector<std::pair<uint32_t, uint16_t>>& offsets,
+    size_t& gen_regs_added,
+    size_t& simd_regs_added,
+    size_t pos,
+    uint32_t disp) {
   CHECK_LT(disp, ignored.size());
   if (ignored[disp]) {
     return;
@@ -162,11 +167,11 @@ void LocalGuestContextOptimizer::AddOffsetIfNotIgnored(std::bitset<sizeof(CPUSta
 
   if (IsSimdOffset(disp)) {
     if (simd_regs_added < params_.simd_reg_limit) {
-      offsets.push_back(disp);
+      offsets.push_back({pos, disp});
       ++simd_regs_added;
     }
   } else if (gen_regs_added < params_.general_reg_limit) {
-    offsets.push_back(disp);
+    offsets.push_back({pos, disp});
     ++gen_regs_added;
   }
 }
@@ -180,10 +185,11 @@ void LocalGuestContextOptimizer::PopulateOffsetsUsed(const MachineBasicBlockList
       continue;
     }
 
-    ArenaVector<uint32_t>& offsets = offsets_used_.at(bb->id());
+    auto& offsets = offsets_used_.at(bb->id());
     size_t gen_regs_added = 0;
     size_t simd_regs_added = 0;
 
+    size_t pos = 0;
     // Keep track of registers we PUT to and those we have already seen as they should be ignored.
     std::bitset<sizeof(CPUState)> ignored;
     for (auto* insn : bb->insn_list()) {
@@ -191,17 +197,84 @@ void LocalGuestContextOptimizer::PopulateOffsetsUsed(const MachineBasicBlockList
         ignored.set(AsMachineInsnX86_64(insn)->disp());
       } else if (machine_ir_->IsCPUStateGet(insn)) {
         auto disp = AsMachineInsnX86_64(insn)->disp();
-        AddOffsetIfNotIgnored(ignored, offsets, gen_regs_added, simd_regs_added, disp);
+        AddOffsetIfNotIgnored(ignored, offsets, gen_regs_added, simd_regs_added, pos, disp);
       }
+      ++pos;
     }
+
     // Add offsets from successors.
-    for (auto* edge : bb->out_edges()) {
-      // TODO(449996703): we should probably coalesce when there are two successors.
-      for (uint32_t succ_offset : offsets_used_.at(edge->dst()->id())) {
-        AddOffsetIfNotIgnored(ignored, offsets, gen_regs_added, simd_regs_added, succ_offset);
+    if (bb->out_edges().size() == 1) {
+      for (const auto& [succ_pos, succ_offset] :
+           offsets_used_.at(bb->out_edges().front()->dst()->id())) {
+        AddOffsetIfNotIgnored(
+            ignored, offsets, gen_regs_added, simd_regs_added, pos + succ_pos, succ_offset);
       }
+    } else if (bb->out_edges().size() == 2) {
+      auto edge_it = bb->out_edges().begin();
+      auto& offsets_used_left = offsets_used_.at((*edge_it++)->dst()->id());
+      auto& offsets_used_right = offsets_used_.at((*edge_it)->dst()->id());
+
+      auto it_left = offsets_used_left.begin();
+      auto it_right = offsets_used_right.begin();
+
+      // Add offsets ordered by position.
+      while (it_left != offsets_used_left.end() || it_right != offsets_used_right.end()) {
+        int32_t left_pos, left_offset, right_pos, right_offset;
+        left_pos = left_offset = right_pos = right_offset = std::numeric_limits<int32_t>::max();
+
+        if (it_right != offsets_used_right.end()) {
+          right_pos = (*it_right).first;
+          right_offset = (*it_right).second;
+        }
+        if (it_left != offsets_used_left.end()) {
+          left_pos = (*it_left).first;
+          left_offset = (*it_left).second;
+        }
+
+        if (it_right == offsets_used_right.end() || left_pos < right_pos) {
+          AddOffsetIfNotIgnored(
+              ignored, offsets, gen_regs_added, simd_regs_added, pos + left_pos, left_offset);
+          it_left++;
+        } else {
+          AddOffsetIfNotIgnored(
+              ignored, offsets, gen_regs_added, simd_regs_added, pos + right_pos, right_offset);
+          it_right++;
+        }
+      }
+    } else {
+      CHECK(bb->out_edges().empty());
     }
   }
+}
+
+MachineReg LocalGuestContextOptimizer::PredRegToMachineReg(MachineBasicBlock* bb, uint32_t disp) {
+  // TODO(b/449996703): handle two in_edges.
+  CHECK(bb->in_edges().size() == 1);
+
+  MachineBasicBlock* pred_bb = bb->in_edges().front()->src();
+
+  MachineReg reg{};
+  for (DispRegMapping& m : global_mappings_.at(pred_bb->id())) {
+    if (m.disp == disp) {
+      if (std::holds_alternative<PredecessorReg>(m.value)) {
+        m.value = PredRegToMachineReg(pred_bb, disp);
+      }
+      reg = std::get<MachineReg>(m.value);
+      break;
+    }
+  }
+  CHECK(!reg.IsInvalidReg());
+
+  if (!Contains(bb->live_in(), reg)) {
+    bb->live_in().push_back(reg);
+    context_map_.reg_counter.AddLiveInLifetime(
+        reg, IsSimdOffset(disp) ? RegType::kXmm : RegType::kGeneral);
+  }
+  if (!Contains(pred_bb->live_out(), reg)) {
+    pred_bb->live_out().push_back(reg);
+  }
+
+  return reg;
 }
 
 // Optimizes a GET instruction if possible by replacing with COPY, while
@@ -224,19 +297,7 @@ std::optional<MachineReg> LocalGuestContextOptimizer::ReplaceGetAndUpdateMap(
 
   // If it's a predecessor reg, replace with MachineReg and update live_in/outs.
   if (std::holds_alternative<PredecessorReg>(mem_reg_map[disp].value().value)) {
-    // TODO(b/449996703): handle two in_edges.
-    CHECK(bb->in_edges().size() == 1);
-    MachineReg reg = std::get<PredecessorReg>(mem_reg_map[disp].value().value).reg;
-    if (!Contains(bb->live_in(), reg)) {
-      bb->live_in().push_back(reg);
-      context_map_.reg_counter.AddLiveInLifetime(
-          reg, IsSimdOffset(disp) ? RegType::kXmm : RegType::kGeneral);
-    }
-    MachineBasicBlock* pred_bb = bb->in_edges().front()->src();
-    if (!Contains(pred_bb->live_out(), reg)) {
-      pred_bb->live_out().push_back(reg);
-    }
-
+    MachineReg reg = PredRegToMachineReg(bb, disp);
     mem_reg_map[disp].value().value = reg;
   }
 
@@ -275,22 +336,28 @@ void LocalGuestContextOptimizer::ReplacePutAndUpdateMap(MachineBasicBlock* bb,
 }
 
 void LocalGuestContextOptimizer::PrepareGlobalMappingsForSuccessors(MachineBasicBlock* bb) {
-  auto& offsets = offsets_reservation_;
+  auto& used_offsets = offsets_reservation_;
   auto& mem_reg_map = context_map_.mem_reg_map;
   auto& reg_counter = context_map_.reg_counter;
-  offsets.clear();
+  used_offsets.clear();
   // Get offsets used in successors.
   for (auto* edge : bb->out_edges()) {
-    for (auto offset : offsets_used_.at(edge->dst()->id())) {
-      offsets.push_back(offset);
+    for (const auto& pos_offset : offsets_used_.at(edge->dst()->id())) {
+      used_offsets.push_back(pos_offset);
     }
   }
+  Sort(used_offsets);
 
-  for (uint32_t offset : offsets) {
+  ArenaVector<DispRegMapping>& global_mappings = global_mappings_.at(bb->id());
+  for (const auto& [_, offset] : used_offsets) {
     if (!mem_reg_map.at(offset).has_value()) {
       continue;
     }
-    ArenaVector<DispRegMapping>& global_mappings = global_mappings_.at(bb->id());
+    // Skip duplicates.
+    if (ContainsIf(global_mappings, [&offset](const auto& drm) { return drm.disp == offset; })) {
+      continue;
+    }
+
     MappedValue mapped_val = mem_reg_map.at(offset).value().value;
     // For constants we can always reuse them.
     if (std::holds_alternative<uint64_t>(mapped_val)) {
@@ -306,6 +373,15 @@ void LocalGuestContextOptimizer::PrepareGlobalMappingsForSuccessors(MachineBasic
       // unnecessarily cause register overuse as the registers aren't
       // guaranteed to be used in successors here.
       // Update register lifetimes and unmap if necessary.
+      UpdateRegLastUse(reg, reg_counter.GetCounts().size(), offset);
+    } else {
+      CHECK(std::holds_alternative<PredecessorReg>(mapped_val));
+      // We create a new reg here but it's not actually used - it's only used to
+      // increase the register counts.
+      MachineReg reg = machine_ir_->AllocVReg();
+      global_mappings.push_back(DispRegMapping{.disp = offset, .value = PredecessorReg{}});
+
+      reg_counter.AddLiveInLifetime(reg, IsSimdOffset(offset) ? RegType::kXmm : RegType::kGeneral);
       UpdateRegLastUse(reg, reg_counter.GetCounts().size(), offset);
     }
   }
