@@ -131,6 +131,18 @@ bool LocalGuestContextOptimizer::EligibleForGlobalOpt(const MachineBasicBlockLis
   return true;
 }
 
+LocalGuestContextOptimizer::DispRegMapping* LocalGuestContextOptimizer::FindGlobalMappingWithOffset(
+    MachineBasicBlock* bb,
+    uint32_t offset) {
+  auto& pred_mappings = global_mappings_.at(bb->id());
+  for (auto& m : pred_mappings) {
+    if (m.disp == offset) {
+      return &m;
+    }
+  }
+  return nullptr;
+}
+
 void LocalGuestContextOptimizer::InitMemRegMapFromPreds(MachineBasicBlock* bb) {
   MemRegUsageMap& mem_reg_map = context_map_.mem_reg_map;
   if (bb->in_edges().size() == 1) {
@@ -148,8 +160,23 @@ void LocalGuestContextOptimizer::InitMemRegMapFromPreds(MachineBasicBlock* bb) {
             MappedRegUsage{.value = PredecessorReg{}, .last_store = std::nullopt};
       }
     }
+  } else if (bb->in_edges().size() > 1) {
+    for (const auto& m : global_mappings_.at(bb->in_edges().front()->src()->id())) {
+      bool in_all_preds = true;
+      for (auto in_edge = std::next(bb->in_edges().begin()); in_edge != bb->in_edges().end();
+           ++in_edge) {
+        auto* mapping_opt = FindGlobalMappingWithOffset((*in_edge)->src(), m.disp);
+        if (mapping_opt == nullptr) {
+          in_all_preds = false;
+          break;
+        }
+      }
+      if (in_all_preds) {
+        mem_reg_map.at(m.disp) =
+            MappedRegUsage{.value = PredecessorReg{}, .last_store = std::nullopt};
+      }
+    }
   }
-  // TODO(b/449996703): handle multiple in_edges.
 }
 
 void LocalGuestContextOptimizer::AddOffsetIfNotIgnored(
@@ -247,34 +274,61 @@ void LocalGuestContextOptimizer::PopulateOffsetsUsed(const MachineBasicBlockList
   }
 }
 
-MachineReg LocalGuestContextOptimizer::PredRegToMachineReg(MachineBasicBlock* bb, uint32_t disp) {
-  // TODO(b/449996703): handle two in_edges.
-  CHECK(bb->in_edges().size() == 1);
+MachineReg LocalGuestContextOptimizer::PropagatePredecessorReg(MachineBasicBlock* bb,
+                                                               uint32_t disp,
+                                                               const MachineRegClass* reg_class) {
+  if (bb->in_edges().size() == 1) {
+    MachineBasicBlock* pred_bb = bb->in_edges().front()->src();
 
-  MachineBasicBlock* pred_bb = bb->in_edges().front()->src();
-
-  MachineReg reg{};
-  for (DispRegMapping& m : global_mappings_.at(pred_bb->id())) {
-    if (m.disp == disp) {
-      if (std::holds_alternative<PredecessorReg>(m.value)) {
-        m.value = PredRegToMachineReg(pred_bb, disp);
-      }
-      reg = std::get<MachineReg>(m.value);
-      break;
+    auto* pred_mapping = FindGlobalMappingWithOffset(pred_bb, disp);
+    CHECK(pred_mapping != nullptr);
+    if (std::holds_alternative<PredecessorReg>(pred_mapping->value)) {
+      pred_mapping->value = PropagatePredecessorReg(pred_bb, disp, reg_class);
     }
-  }
-  CHECK(!reg.IsInvalidReg());
+    MachineReg reg = std::get<MachineReg>(pred_mapping->value);
 
-  if (!Contains(bb->live_in(), reg)) {
-    bb->live_in().push_back(reg);
-    context_map_.reg_counter.AddLiveInLifetime(
-        reg, IsSimdOffset(disp) ? RegType::kXmm : RegType::kGeneral);
+    if (!Contains(bb->live_in(), reg)) {
+      bb->live_in().push_back(reg);
+      context_map_.reg_counter.AddLiveInLifetime(
+          reg, IsSimdOffset(disp) ? RegType::kXmm : RegType::kGeneral);
+    }
+    if (!Contains(pred_bb->live_out(), reg)) {
+      pred_bb->live_out().push_back(reg);
+    }
+
+    return reg;
   }
-  if (!Contains(pred_bb->live_out(), reg)) {
-    pred_bb->live_out().push_back(reg);
+  CHECK_GT(bb->in_edges().size(), 1);
+  MachineReg dst_reg = machine_ir_->AllocVReg();
+
+  // Set up predecessors with COPY dst_reg src_reg and add dst_reg to live_out.
+  for (auto* in_edge : bb->in_edges()) {
+    MachineBasicBlock* pred_bb = in_edge->src();
+    auto* pred_mapping = FindGlobalMappingWithOffset(pred_bb, disp);
+    CHECK(pred_mapping != nullptr);
+
+    auto pos = std::prev(pred_bb->insn_list().end());
+    if (std::holds_alternative<uint64_t>(pred_mapping->value)) {
+      pred_bb->insn_list().insert(
+          pos, machine_ir_->NewInsn<MovqRegImm>(dst_reg, std::get<uint64_t>(pred_mapping->value)));
+    } else {
+      // If it's a PredecessorReg convert to MachineReg first.
+      if (std::holds_alternative<PredecessorReg>(pred_mapping->value)) {
+        pred_mapping->value = PropagatePredecessorReg(pred_bb, disp, reg_class);
+      }
+
+      pred_bb->insn_list().insert(
+          pos,
+          machine_ir_->NewInsn<Copy>(
+              dst_reg, std::get<MachineReg>(pred_mapping->value), reg_class));
+    }
+    pred_bb->live_out().push_back(dst_reg);
   }
 
-  return reg;
+  bb->live_in().push_back(dst_reg);
+  context_map_.reg_counter.AddLiveInLifetime(
+      dst_reg, IsSimdOffset(disp) ? RegType::kXmm : RegType::kGeneral);
+  return dst_reg;
 }
 
 // Optimizes a GET instruction if possible by replacing with COPY, while
@@ -297,7 +351,7 @@ std::optional<MachineReg> LocalGuestContextOptimizer::ReplaceGetAndUpdateMap(
 
   // If it's a predecessor reg, replace with MachineReg and update live_in/outs.
   if (std::holds_alternative<PredecessorReg>(mem_reg_map[disp].value().value)) {
-    MachineReg reg = PredRegToMachineReg(bb, disp);
+    MachineReg reg = PropagatePredecessorReg(bb, disp, insn->RegKindAt(0).RegClass());
     mem_reg_map[disp].value().value = reg;
   }
 

@@ -627,6 +627,173 @@ TEST(MachineIRLocalGuestContextOptimizer, SuccessorsHaveDuplicateOffsets) {
   EXPECT_EQ(count, 1UL);
 }
 
+// Test support for multiple predecessors.
+TEST(MachineIRLocalGuestContextOptimizer, GlobalContextOptimizationMultiplePreds) {
+  Arena arena;
+  x86_64::MachineIR machine_ir(&arena);
+  x86_64::MachineIRBuilder builder(&machine_ir);
+
+  auto bb0 = machine_ir.NewBasicBlock();
+  auto bb1 = machine_ir.NewBasicBlock();
+  auto bb2 = machine_ir.NewBasicBlock();
+  auto bb3 = machine_ir.NewBasicBlock();
+  auto reg00 = machine_ir.AllocVReg();
+  auto reg01 = machine_ir.AllocVReg();
+  auto reg12 = machine_ir.AllocVReg();
+  auto reg22 = machine_ir.AllocVReg();
+  auto reg13 = machine_ir.AllocVReg();
+  auto reg23 = machine_ir.AllocVReg();
+  auto reg24 = machine_ir.AllocVReg();
+  auto reg30 = machine_ir.AllocVReg();
+  auto reg31 = machine_ir.AllocVReg();
+  auto reg32 = machine_ir.AllocVReg();
+  auto reg33 = machine_ir.AllocVReg();
+  auto reg34 = machine_ir.AllocVReg();
+  machine_ir.AddEdge(bb0, bb1);
+  machine_ir.AddEdge(bb0, bb2);
+  machine_ir.AddEdge(bb1, bb3);
+  machine_ir.AddEdge(bb2, bb3);
+
+  builder.StartBasicBlock(bb0);
+  builder.GenGet(reg00, GetThreadStateRegOffset(0));
+  builder.GenGet(reg01, GetThreadStateRegOffset(1));
+  builder.Gen<CondBranch>(CodeEmitter::Condition::kZero, bb1, bb2, x86_64::kMachineRegFLAGS);
+
+  builder.StartBasicBlock(bb1);
+  builder.GenGet(machine_ir.AllocVReg(), GetThreadStateRegOffset(1));
+  builder.GenGet(reg12, GetThreadStateRegOffset(2));
+  builder.Gen<x86_64::MovqRegImm>(reg13, 33);
+  builder.GenPut(GetThreadStateRegOffset(3), reg13);
+  builder.GenPutImm(GetThreadStateRegOffset(4), 12321);
+  builder.Gen<Branch>(bb3);
+
+  builder.StartBasicBlock(bb2);
+  builder.GenGet(reg22, GetThreadStateRegOffset(2));
+  builder.GenGet(reg23, GetThreadStateRegOffset(3));
+  builder.GenGet(reg24, GetThreadStateRegOffset(4));
+  builder.Gen<Branch>(bb3);
+
+  builder.StartBasicBlock(bb3);
+  // Test indirect predecessor only.
+  builder.GenGet(reg30, GetThreadStateRegOffset(0));
+  // Test indirect + direct predecessor.
+  builder.GenGet(reg31, GetThreadStateRegOffset(1));
+  // Test GET + GET.
+  builder.GenGet(reg32, GetThreadStateRegOffset(2));
+  // Test GET + PUT.
+  builder.GenGet(reg33, GetThreadStateRegOffset(3));
+  // Test GET + PutImm.
+  builder.GenGet(reg34, GetThreadStateRegOffset(4));
+  builder.Gen<Jump>(kNullGuestAddr);
+
+  ASSERT_EQ(x86_64::CheckMachineIR(machine_ir), x86_64::kMachineIRCheckSuccess);
+
+  x86_64::RemoveLocalGuestContextAccesses(&machine_ir, x86_64::OptimizeLocalParams{});
+  ASSERT_EQ(x86_64::CheckMachineIR(machine_ir), x86_64::kMachineIRCheckSuccess);
+
+  EXPECT_TRUE(Contains(bb0->live_out(), reg00));
+  EXPECT_TRUE(Contains(bb0->live_out(), reg01));
+
+  EXPECT_TRUE(Contains(bb1->live_in(), reg00));
+  EXPECT_TRUE(Contains(bb1->live_in(), reg01));
+
+  struct Funcs {
+    static void ExpectCopy(MachineInsnList::iterator insn_it,
+                           MachineReg dst_reg,
+                           MachineReg src_reg) {
+      EXPECT_EQ((*insn_it)->opcode(), kMachineOpCopy);
+      EXPECT_EQ((*insn_it)->RegAt(1), src_reg);
+      EXPECT_EQ((*insn_it)->RegAt(0), dst_reg);
+    };
+    static void ExpectCopyLiveInOut(MachineInsnList::iterator insn_it,
+                                    MachineBasicBlock* pred_bb,
+                                    MachineBasicBlock* succ_bb,
+                                    MachineReg dst_reg,
+                                    MachineReg src_reg) {
+      EXPECT_TRUE(Contains(pred_bb->live_out(), (*insn_it)->RegAt(0)));
+      EXPECT_TRUE(Contains(succ_bb->live_in(), (*insn_it)->RegAt(0)));
+      Funcs::ExpectCopy(insn_it, dst_reg, src_reg);
+    };
+  };
+
+  auto insn_it = bb3->insn_list().begin();
+  auto exp_reg0 = (*insn_it++)->RegAt(1);
+  auto exp_reg1 = (*insn_it++)->RegAt(1);
+  auto exp_reg2 = (*insn_it++)->RegAt(1);
+  auto exp_reg3 = (*insn_it++)->RegAt(1);
+  auto exp_reg4 = (*insn_it++)->RegAt(1);
+
+  insn_it = bb3->insn_list().begin();
+  Funcs::ExpectCopy(insn_it++, reg30, exp_reg0);
+  Funcs::ExpectCopy(insn_it++, reg31, exp_reg1);
+  Funcs::ExpectCopy(insn_it++, reg32, exp_reg2);
+  Funcs::ExpectCopy(insn_it++, reg33, exp_reg3);
+  Funcs::ExpectCopy(insn_it++, reg34, exp_reg4);
+  EXPECT_EQ((*insn_it)->opcode(), kMachineOpJump);
+
+  insn_it = std::next(bb2->insn_list().begin(), 3);
+  Funcs::ExpectCopyLiveInOut(insn_it++, bb2, bb3, exp_reg0, reg00);
+  Funcs::ExpectCopyLiveInOut(insn_it++, bb2, bb3, exp_reg1, reg01);
+  Funcs::ExpectCopyLiveInOut(insn_it++, bb2, bb3, exp_reg2, reg22);
+  Funcs::ExpectCopyLiveInOut(insn_it++, bb2, bb3, exp_reg3, reg23);
+  Funcs::ExpectCopyLiveInOut(insn_it++, bb2, bb3, exp_reg4, reg24);
+
+  insn_it = std::next(bb1->insn_list().begin(), 5);
+  Funcs::ExpectCopyLiveInOut(insn_it++, bb1, bb3, exp_reg0, reg00);
+  Funcs::ExpectCopyLiveInOut(insn_it++, bb1, bb3, exp_reg1, reg01);
+  Funcs::ExpectCopyLiveInOut(insn_it++, bb1, bb3, exp_reg2, reg12);
+  Funcs::ExpectCopyLiveInOut(insn_it++, bb1, bb3, exp_reg3, reg13);
+
+  EXPECT_EQ((*insn_it)->opcode(), kMachineOpMovqRegImm);
+  EXPECT_EQ(x86_64::AsMachineInsnX86_64(*insn_it)->imm(), 12321UL);
+}
+
+// Test that we don't optimize when only a subset of predecessors has the mapping.
+TEST(MachineIRLocalGuestContextOptimizer, GlobalContextOptSomePredsMissing) {
+  Arena arena;
+  x86_64::MachineIR machine_ir(&arena);
+  x86_64::MachineIRBuilder builder(&machine_ir);
+
+  auto bb0 = machine_ir.NewBasicBlock();
+  auto bb1 = machine_ir.NewBasicBlock();
+  auto bb2 = machine_ir.NewBasicBlock();
+  auto bb3 = machine_ir.NewBasicBlock();
+  machine_ir.AddEdge(bb0, bb1);
+  machine_ir.AddEdge(bb0, bb2);
+  machine_ir.AddEdge(bb1, bb3);
+  machine_ir.AddEdge(bb2, bb3);
+
+  builder.StartBasicBlock(bb0);
+  builder.Gen<CondBranch>(CodeEmitter::Condition::kZero, bb1, bb2, x86_64::kMachineRegFLAGS);
+
+  builder.StartBasicBlock(bb1);
+  builder.GenGet(machine_ir.AllocVReg(), GetThreadStateRegOffset(0));
+  builder.GenGet(machine_ir.AllocVReg(), GetThreadStateRegOffset(2));
+  builder.Gen<Branch>(bb3);
+
+  builder.StartBasicBlock(bb2);
+  builder.GenGet(machine_ir.AllocVReg(), GetThreadStateRegOffset(1));
+  builder.GenGet(machine_ir.AllocVReg(), GetThreadStateRegOffset(2));
+  builder.Gen<Branch>(bb3);
+
+  builder.StartBasicBlock(bb3);
+  builder.GenGet(machine_ir.AllocVReg(), GetThreadStateRegOffset(0));
+  builder.GenGet(machine_ir.AllocVReg(), GetThreadStateRegOffset(1));
+  builder.GenGet(machine_ir.AllocVReg(), GetThreadStateRegOffset(2));
+  builder.Gen<Jump>(kNullGuestAddr);
+
+  ASSERT_EQ(x86_64::CheckMachineIR(machine_ir), x86_64::kMachineIRCheckSuccess);
+
+  x86_64::RemoveLocalGuestContextAccesses(&machine_ir, x86_64::OptimizeLocalParams{});
+  ASSERT_EQ(x86_64::CheckMachineIR(machine_ir), x86_64::kMachineIRCheckSuccess);
+
+  auto insn_it = bb3->insn_list().begin();
+  // First two checks should fail because they only belong to one or the other predecessor.
+  EXPECT_EQ((*insn_it++)->opcode(), kMachineOpMovqRegMemBaseDisp);
+  EXPECT_EQ((*insn_it++)->opcode(), kMachineOpMovqRegMemBaseDisp);
+  EXPECT_EQ((*insn_it)->opcode(), kMachineOpCopy);
+}
+
 TEST(MachineIRLocalGuestContextOptimizer, LimitRegisters) {
   Arena arena;
   x86_64::MachineIR machine_ir(&arena);
