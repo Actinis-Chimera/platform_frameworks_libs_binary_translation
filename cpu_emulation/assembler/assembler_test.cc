@@ -512,9 +512,9 @@ bool AssemblerTest() {
 
 namespace x86_32 {
 
-bool AssemblerTest() {
+bool AssemblerTest(x86_32_or_x86_64::JumpOptimizations kJumpOptimizations) {
   MachineCode code;
-  Assembler assembler(&code);
+  Assembler assembler(&code, kJumpOptimizations);
   assembler.Movl(Assembler::eax, {.base = Assembler::esp, .disp = 4});
   assembler.CmpXchgl({.base = Assembler::esp, .disp = 4}, Assembler::eax);
   assembler.Subl(Assembler::esp, 16);
@@ -555,9 +555,9 @@ bool AssemblerTest() {
 
 namespace x86_64 {
 
-bool AssemblerTest() {
+bool AssemblerTest(x86_32_or_x86_64::JumpOptimizations kJumpOptimizations) {
   MachineCode code;
-  Assembler assembler(&code);
+  Assembler assembler(&code, kJumpOptimizations);
   assembler.Movq(Assembler::rax, Assembler::rdi);
   assembler.Subq(Assembler::rsp, 16);
   assembler.Movq({.base = Assembler::rsp}, Assembler::rax);
@@ -586,6 +586,173 @@ bool AssemblerTest() {
 }
 
 }  // namespace x86_64
+
+namespace x86_32_or_x86_64 {
+
+template <typename Assembler>
+bool StickyLongJump() {
+  // Corner cases that are verified here:
+  // 1. Before p2align all jumps may be short — second pass is triggered even if first pass doesn't
+  //    detect any overflows.
+  // 2. Two gnerated long jumps have offsets that may fit in 8bit signed value (125), but are
+  //    nonetheless, have to long (attempt to make them short would attempt to store value increased
+  //    by 3, that is, 128 — which is precisely the smallest value that can not be represented).
+  // 3. Alignment at the end of code segment, after all the generated code.
+  // 4. Both conditional and uncoditional jumps are tested.
+  // 5. “Simple” conditional and uncoditional jumps are also present and are handled correctly.
+  // 6. Alignments with label or regular instruction between then are not consolidated.
+  // 7. Alignments with no labels between then are consolidated.
+  MachineCode code;
+  Assembler assembler(&code, x86_32_or_x86_64::JumpOptimizations::kAllJumps);
+  typename Assembler::Label target1, target2, target3, target4;
+  assembler.Nop();
+  assembler.Jmp(target1);
+  assembler.Jmp(target3);
+  assembler.P2Align(3);
+  assembler.Bind(&target1);
+  assembler.Jcc(Assembler::Condition::kEqual, target2);
+  assembler.Jcc(Assembler::Condition::kEqual, target4);
+  assembler.P2Align(3);
+  assembler.Nop();
+  assembler.P2Align(2);
+  assembler.Bind(&target2);
+  assembler.P2Align(2);
+  assembler.P2Align(4);
+  for (size_t index = 0; index < 101; ++index) {
+    assembler.Nop();
+  }
+  assembler.Bind(&target3);
+  assembler.P2Align(3);
+  for (size_t index = 0; index < 5; ++index) {
+    assembler.Nop();
+  }
+  assembler.Bind(&target4);
+  assembler.P2Align(3);
+  assembler.Finalize();
+
+  // clang-format off
+  static const uint8_t kCodeTemplate[] = {
+                  // offset before relaxations → offset after relaxations
+    0x90,                               //   0 →   0 : Nop
+    0xeb, 0x05,                         //   1 →   1 : Jmp short target1
+    0xe9, 0x7d, 0x00, 0x00, 0x00,       //   3 →   3 : Jmp near target3
+    // target1:
+    0x74, 0x0a,                         //   5 →   8 : Je short target2
+    0x0f, 0x84, 0x7d, 0x00, 0x00, 0x00, //   7 →  10 : Je near target4
+    0x90,                               //   9 →  16 : Nop
+    0x0f, 0x1f, 0x00,                   //  10 →  17 : Padding
+    // target2:                         //  10 →  20 : Padding ↓
+    0x66, 0x66, 0x66, 0x2e, 0x0f, 0x1f, 0x84, 0x00, 0x00, 0x00, 0x00, 0x00,
+    [32 ... 132] = 0x90,                //  10 →  32 : Nops
+    0x0f, 0x1f, 0x00,                   // 111 → 133 : Padding
+    [136 ... 140] = 0x90,               // 111 → 136 : Nops
+    0x0f, 0x1f, 0x00,                   // 112 → 137 : Padding
+                                        // 112 → 140
+  };
+  // clang-format on
+
+  return CompareCode(std::begin(kCodeTemplate), std::end(kCodeTemplate), code, CPUArch::kX86_64);
+}
+
+template <typename Assembler>
+bool Cascade4Jumps() {
+  // Four jumps have to be expanded in sequence: first jump to target0, then to target3, then to
+  // target2, then to target 1. Other jumps after long sequence of nops remain short.
+  MachineCode code;
+  Assembler assembler(&code, x86_32_or_x86_64::JumpOptimizations::kAllJumps);
+  typename Assembler::Label target0, target1, target2, target3;
+  assembler.Bind(&target0);
+  assembler.Jmp(target1);
+  assembler.Jmp(target2);
+  assembler.Jmp(target3);
+  for (size_t index = 0; index < 118; ++index) {
+    assembler.Nop();
+  }
+  assembler.Jmp(target3);
+  assembler.Bind(&target1);
+  assembler.Nop();
+  assembler.Nop();
+  assembler.Nop();
+  assembler.Jmp(target3);
+  assembler.Bind(&target2);
+  assembler.Jmp(target0);
+  assembler.Bind(&target3);
+  assembler.Finalize();
+
+  // clang-format off
+  static const uint8_t kCodeTemplate[] = {
+    // target0:
+    0xe9, 0x82, 0x00, 0x00, 0x00,  // Jmp near target1
+    0xe9, 0x82, 0x00, 0x00, 0x00,  // Jmp near target2
+    0xe9, 0x82, 0x00, 0x00, 0x00,  // Jmp near target3
+    [15 ... 132] = 0x90,           // Nops
+    0xeb, 0x0a,                    // Jmp short target3
+    // target1:
+    0x90, 0x90, 0x90,              // Padding
+    0xeb, 0x05,                    // Jmp short target3
+    // target2:
+    0xe9, 0x6f, 0xff, 0xff, 0xff   // Jmp near target0
+    // target3:
+  };
+  // clang-format on
+
+  return CompareCode(std::begin(kCodeTemplate), std::end(kCodeTemplate), code, CPUArch::kX86_64);
+}
+
+template <typename Assembler>
+bool Cascade5Jumps() {
+  // Similar to the Cascade4Jumps above, but requires five passes and on five pass all jumps are
+  // expanded to avaoid quadratic complexity.
+  MachineCode code;
+  Assembler assembler(&code, x86_32_or_x86_64::JumpOptimizations::kAllJumps);
+  typename Assembler::Label target0, target1, target2, target3, target4;
+  assembler.Bind(&target0);
+  assembler.Jmp(target1);
+  assembler.Jmp(target2);
+  assembler.Jmp(target3);
+  assembler.Jmp(target4);
+  for (size_t index = 0; index < 115; ++index) {
+    assembler.Nop();
+  }
+  assembler.Bind(&target1);
+  assembler.Nop();
+  assembler.Nop();
+  assembler.Nop();
+  assembler.Jmp(target4);
+  assembler.Bind(&target2);
+  assembler.Nop();
+  assembler.Nop();
+  assembler.Nop();
+  assembler.Jmp(target4);
+  assembler.Bind(&target3);
+  assembler.Jmp(target0);
+  assembler.Bind(&target4);
+  assembler.Finalize();
+
+  // clang-format off
+  static const uint8_t kCodeTemplate[] = {
+    // target0:
+    0xe9, 0x82, 0x00, 0x00, 0x00,  // Jmp near target1
+    0xe9, 0x85, 0x00, 0x00, 0x00,  // Jmp near target2
+    0xe9, 0x88, 0x00, 0x00, 0x00,  // Jmp near target3
+    0xe9, 0x88, 0x00, 0x00, 0x00,  // Jmp near target4
+    [20 ... 134] = 0x90,           // Nops
+    // target1:
+    0x90, 0x90, 0x90,              // Padding
+    0xe9, 0x0d, 0x00, 0x00, 0x00,  // Jmp near target4
+    // target2:
+    0x90, 0x90, 0x90,              // Padding
+    0xe9, 0x05, 0x00, 0x00, 0x00,  // Jmp near target4
+    // target3:
+    0xe9, 0x64, 0xff, 0xff, 0xff   // Jmp near target0
+    // target4:
+  };
+  // clang-format on
+
+  return CompareCode(std::begin(kCodeTemplate), std::end(kCodeTemplate), code, CPUArch::kX86_64);
+}
+
+}  // namespace x86_32_or_x86_64
 
 #if defined(__i386__)
 
@@ -1257,9 +1424,9 @@ void GenInsnsArch(CodeEmitter* as);
 
 #endif
 
-bool ExhaustiveTest() {
+bool ExhaustiveTest(x86_32_or_x86_64::JumpOptimizations kJumpOptimizations) {
   MachineCode code;
-  CodeEmitter as(&code);
+  CodeEmitter as(&code, kJumpOptimizations);
 
 #if defined(__i386__)
   berberis::x86_32::GenInsnsCommon(&as);
@@ -1276,8 +1443,9 @@ bool ExhaustiveTest() {
 
 bool MixedAssembler() {
   MachineCode code;
-  x86_32::Assembler as32(&code);
-  x86_64::Assembler as64(&code);
+  // Note: optimizing assemblers can not be used in mixed mode.
+  x86_32::Assembler as32(&code, x86_32_or_x86_64::JumpOptimizations::kBackwardJumpsOnly);
+  x86_64::Assembler as64(&code, x86_32_or_x86_64::JumpOptimizations::kBackwardJumpsOnly);
   x86_32::Assembler::Label lbl32;
   x86_64::Assembler::Label lbl64;
 
@@ -1312,8 +1480,20 @@ bool MixedAssembler() {
 TEST(Assembler, AssemblerTest) {
   EXPECT_TRUE(berberis::riscv32::AssemblerTest());
   EXPECT_TRUE(berberis::riscv64::AssemblerTest());
-  EXPECT_TRUE(berberis::x86_32::AssemblerTest());
-  EXPECT_TRUE(berberis::x86_64::AssemblerTest());
+  EXPECT_TRUE(berberis::x86_32::AssemblerTest(
+      berberis::x86_32_or_x86_64::JumpOptimizations::kBackwardJumpsOnly));
+  EXPECT_TRUE(
+      berberis::x86_32::AssemblerTest(berberis::x86_32_or_x86_64::JumpOptimizations::kAllJumps));
+  EXPECT_TRUE(berberis::x86_64::AssemblerTest(
+      berberis::x86_32_or_x86_64::JumpOptimizations::kBackwardJumpsOnly));
+  EXPECT_TRUE(
+      berberis::x86_64::AssemblerTest(berberis::x86_32_or_x86_64::JumpOptimizations::kAllJumps));
+  EXPECT_TRUE(berberis::x86_32_or_x86_64::StickyLongJump<berberis::x86_32::Assembler>());
+  EXPECT_TRUE(berberis::x86_32_or_x86_64::StickyLongJump<berberis::x86_64::Assembler>());
+  EXPECT_TRUE(berberis::x86_32_or_x86_64::Cascade4Jumps<berberis::x86_32::Assembler>());
+  EXPECT_TRUE(berberis::x86_32_or_x86_64::Cascade4Jumps<berberis::x86_64::Assembler>());
+  EXPECT_TRUE(berberis::x86_32_or_x86_64::Cascade5Jumps<berberis::x86_32::Assembler>());
+  EXPECT_TRUE(berberis::x86_32_or_x86_64::Cascade5Jumps<berberis::x86_64::Assembler>());
 #if defined(__i386__)
   EXPECT_TRUE(berberis::x86_32::LabelTest());
   EXPECT_TRUE(berberis::x86_32::CondTest1());
@@ -1344,7 +1524,9 @@ TEST(Assembler, AssemblerTest) {
   // Currently we don't support these tests for riscv.
   // TODO(b/352784623): Implement for riscv.
 #if defined(__i386__) || defined(__x86_64__)
-  EXPECT_TRUE(berberis::ExhaustiveTest());
+  EXPECT_TRUE(
+      berberis::ExhaustiveTest(berberis::x86_32_or_x86_64::JumpOptimizations::kBackwardJumpsOnly));
+  EXPECT_TRUE(berberis::ExhaustiveTest(berberis::x86_32_or_x86_64::JumpOptimizations::kAllJumps));
   EXPECT_TRUE(berberis::MixedAssembler());
 #endif
 }

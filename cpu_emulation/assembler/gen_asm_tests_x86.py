@@ -418,14 +418,14 @@ def _gen_att_instruction_variants(
       print('.p2align 5, 0x90', file=file)
       print('0:', file=file)
       print('nop', file=file)
-      if not insn_name.endswith('SHORT'):
+      if not arc_name.endswith('Short'):
         for _ in range(255):
           print('nop', file=file)
       print('1:', file=file)
     print('%s %s' % (fixed_name, ', '.join(reversed(insn_args))), file=file)
     if label_present:
       print('nop', file=file)
-      if not insn_name.endswith('SHORT'):
+      if not arc_name.endswith('Short'):
         for _ in range(255):
           print('nop', file=file)
       print('2:', file=file)
@@ -526,11 +526,10 @@ def _gen_arc_instruction_variants(file, arc_name, insn_args, fast_mode):
     print('%s  labels[0] = as->MakeLabel();' % indent, file=file)
     print('%s  labels[1] = as->MakeLabel();' % indent, file=file)
     print('%s  labels[2] = as->MakeLabel();' % indent, file=file)
-    print('%s  // Don\'t use as->Align(32) for compatibility with GNU as'
-          % indent, file=file)
-    print('%s  while (as->pc()%%32) as->Nop();' % indent, file=file)
+    print('%s  as->P2Align(5, 0x90);' % indent, file=file)
     print('%s  as->Bind(labels[0]);' % indent, file=file)
-    print('%s  for (int nr=0; nr < 256; ++nr)' % indent, file=file)
+    print('%s  for (int nr=0; nr < %d; ++nr)'
+          % (indent, 1 if arc_name.endswith('Short') else 256), file=file)
     print('%s    as->Nop();' % indent, file=file)
     print('%s  as->Bind(labels[1]);' % indent, file=file)
   print('%s  as->%s(%s);' %
@@ -542,7 +541,8 @@ def _gen_arc_instruction_variants(file, arc_name, insn_args, fast_mode):
              if arg['class'] not in FIXED_REGISTER_CLASSES))),
         file=file)
   if label_present:
-    print('%s  for (int nr=0; nr < 256; ++nr)' % indent, file=file)
+    print('%s  for (int nr=0; nr < %d; ++nr)'
+          % (indent, 1 if arc_name.endswith('Short') else 256), file=file)
     print('%s    as->Nop();' % indent, file=file)
     print('%s  as->Bind(labels[2]);' % indent, file=file)
   for arg_nr in range(arg_type_count, 0, -1):
