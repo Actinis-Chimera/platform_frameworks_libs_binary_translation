@@ -951,7 +951,24 @@ constexpr inline void Assembler<DerivedAssemblerType>::Jcc(Condition cc, Label& 
     int32_t offset = label.position() - pc();
     return JccRel(cc, offset);
   }
-  Emit16(0x800f | (static_cast<uint8_t>(cc) << 8));
+  Emit16(0x800f + (static_cast<uint8_t>(cc) << 8));
+  jumps_.push_back(Jump{{&label}, pc()});
+  Emit32(0xffff'fffc);
+}
+
+template <typename DerivedAssemblerType>
+constexpr inline void Assembler<DerivedAssemblerType>::JccNear(Condition cc, Label& label) {
+  if (cc == Condition::kNever) {
+    return;
+  }
+  if (cc == Condition::kAlways) {
+    return JmpNear(label);
+  }
+  if (label.IsBound() && kJumpOptimizations_ != JumpOptimizations::kAllJumps) {
+    Emit16(0x800f + (static_cast<uint8_t>(cc) << 8));
+    return Emit32(label.position() - pc() - 4);
+  }
+  Emit16(0x800f + (static_cast<uint8_t>(cc) << 8));
   jumps_.push_back(Jump{{&label}, pc()});
   Emit32(0xffff'fffc);
 }
@@ -986,6 +1003,17 @@ constexpr inline void Assembler<DerivedAssemblerType>::Jmp(Label& label) {
   if (label.IsBound()) {
     int32_t offset = label.position() - pc();
     return JmpRel(offset);
+  }
+  Emit8(0xe9);
+  jumps_.push_back(Jump{{&label}, pc()});
+  Emit32(0xffff'fffc);
+}
+
+template <typename DerivedAssemblerType>
+constexpr inline void Assembler<DerivedAssemblerType>::JmpNear(Label& label) {
+  if (label.IsBound() && kJumpOptimizations_ != JumpOptimizations::kAllJumps) {
+    Emit8(0xe9);
+    return Emit32(label.position() - pc() - 4);
   }
   Emit8(0xe9);
   jumps_.push_back(Jump{{&label}, pc()});
