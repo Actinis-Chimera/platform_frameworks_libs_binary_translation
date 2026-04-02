@@ -70,7 +70,7 @@ def _get_arg_type_name(arg, insn_type):
   if asm_defs.is_disp(cls):
     return 'int32_t'
   if asm_defs.is_label(cls):
-    return 'const Label&'
+    return 'Label&'
   if asm_defs.is_cond(cls):
     return 'Condition'
   if asm_defs.is_csr(cls):
@@ -125,7 +125,7 @@ def _get_template_name(insn):
 def _handle_jump(insn, jump_is_conditional, f):
   arg_count = 0
   for arg in insn.get('args'):
-    if _get_arg_type_name(arg, insn.get('type', None)) ==  "const Label&":
+    if _get_arg_type_name(arg, insn.get('type', None)) ==  "Label&":
       if jump_is_conditional:
         print('  HandleConditionalJump(arg%d);' %
         arg_count, file=f)
