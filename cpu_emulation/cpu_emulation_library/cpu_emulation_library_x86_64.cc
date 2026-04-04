@@ -14,11 +14,12 @@
  * limitations under the License.
  */
 
-#include "berberis/runtime_library/runtime_library.h"
+#include "berberis/cpu_emulation_library/cpu_emulation_library.h"
 
 #include "berberis/base/checks.h"
 #include "berberis/base/config.h"
 #include "berberis/guest_state/guest_state.h"
+#include "berberis/runtime_library/runtime_library.h"  // berberis_HandleNoExec
 #include "berberis/runtime_primitives/host_code.h"
 
 // Perform all the steps needed to exit generated code except return, which is

@@ -27,6 +27,8 @@
 
 namespace berberis {
 
+extern "C" void berberis_entry_HandleLiteCounterThresholdReached();
+
 struct LiteTranslateParams {
   GuestAddr end_pc = GetGuestAddrRangeEnd();
   bool allow_dispatch = true;
