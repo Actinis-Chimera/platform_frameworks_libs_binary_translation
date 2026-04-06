@@ -24,11 +24,22 @@
 #include "berberis/base/forever_map.h"
 #include "berberis/base/forever_set.h"
 #include "berberis/guest_state/guest_addr.h"
-#include "berberis/runtime_library/runtime_library.h"
 #include "berberis/runtime_primitives/host_code.h"
 #include "berberis/runtime_primitives/table_of_tables.h"
 
 namespace berberis {
+
+// Including cpu_memory_library.h would cause a circular dependency. So we
+// redeclare the entries here.
+// TODO(b/476465845): Move translation cache to cpu_emulation and remove these entries from here.
+extern HostCodeAddr kEntryInterpret;
+extern HostCodeAddr kEntryExitGeneratedCode;
+extern HostCodeAddr kEntryStop;
+extern HostCodeAddr kEntryNoExec;
+extern HostCodeAddr kEntryNotTranslated;
+extern HostCodeAddr kEntryTranslating;
+extern HostCodeAddr kEntryInvalidating;
+extern HostCodeAddr kEntryWrapping;
 
 // Translated code entry.
 // ATTENTION: associated guest pc and host code pointer never change!
