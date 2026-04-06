@@ -39,24 +39,25 @@ class AssemblerBase {
   class Label {
    public:
     Label() : position_(kInvalid) {}
+    // For the use with std::map::emplace.
+    Label(std::monostate) : Label() {}
+    // Labels are not copyable and not moveable.
+    Label(const Label&) = delete;
+    Label(Label&&) = delete;
+    Label& operator=(const Label&) = delete;
+    Label& operator=(Label&&) = delete;
 
     // Label position is offset from the start of MachineCode
     // where it is bound to.
     uint32_t position() const { return position_; }
 
-    void Bind(uint32_t position) {
-      CHECK(!IsBound());
-      position_ = position;
-    }
-
     bool IsBound() const { return position_ != kInvalid; }
 
-   protected:
+   private:
+    friend AssemblerBase;
+
     static const uint32_t kInvalid = 0xffff'ffff;
     uint32_t position_;
-
-   private:
-    DISALLOW_COPY_AND_ASSIGN(Label);
   };
 
   uint32_t pc() const { return code_->code_offset(); }
@@ -100,7 +101,7 @@ class AssemblerBase {
     code_->AddSequence(v, sizeof(T) * count);
   }
 
-  void Bind(Label* label) { label->Bind(pc()); }
+  void Bind(Label* label) { label->position_ = pc(); }
 
   Label* MakeLabel() { return NewInArena<Label>(code_->arena()); }
 
