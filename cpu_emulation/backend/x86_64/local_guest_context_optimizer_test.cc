@@ -14,6 +14,7 @@
  * limitations under the License.
  */
 
+#include "gmock/gmock.h"
 #include "gtest/gtest.h"
 
 #include <cstddef>
@@ -22,8 +23,10 @@
 #include "berberis/backend/x86_64/local_guest_context_optimizer.h"
 
 #include "berberis/backend/x86_64/machine_ir.h"
+#include "berberis/backend/x86_64/machine_ir_analysis.h"
 #include "berberis/backend/x86_64/machine_ir_builder.h"
 #include "berberis/backend/x86_64/machine_ir_check.h"
+#include "berberis/backend/x86_64/machine_ir_opt.h"
 #include "berberis/base/algorithm.h"
 #include "berberis/base/arena_alloc.h"
 #include "berberis/guest_state/guest_addr.h"
@@ -414,6 +417,70 @@ TEST(MachineIRLocalGuestContextOptimizer, GlobalGuestContextOptimization) {
   EXPECT_EQ((*insn_it++)->opcode(), kMachineOpMovqRegMemBaseDisp);
   EXPECT_EQ((*insn_it)->opcode(), kMachineOpMovqRegImm);
   EXPECT_EQ(x86_64::AsMachineInsnX86_64(*insn_it)->imm(), 12321UL);
+}
+
+TEST(MachineIRLocalGuestContextOptimizer, PopulateOffsetsUsed) {
+  Arena arena;
+  x86_64::MachineIR machine_ir(&arena);
+  x86_64::MachineIRBuilder builder(&machine_ir);
+
+  auto bb0 = machine_ir.NewBasicBlock();
+  auto bb1 = machine_ir.NewBasicBlock();
+  auto bb2 = machine_ir.NewBasicBlock();
+  auto bb3 = machine_ir.NewBasicBlock();
+  machine_ir.AddEdge(bb0, bb1);
+  machine_ir.AddEdge(bb1, bb2);
+  machine_ir.AddEdge(bb1, bb3);
+
+  builder.StartBasicBlock(bb0);
+  builder.GenGet(machine_ir.AllocVReg(), GetThreadStateRegOffset(0));
+  builder.GenGet(machine_ir.AllocVReg(), GetThreadStateRegOffset(1));
+  builder.Gen<Branch>(bb1);
+
+  builder.StartBasicBlock(bb1);
+  builder.GenPutImm(GetThreadStateRegOffset(3), 12321);
+  builder.GenPutImm(GetThreadStateRegOffset(4), 12321);
+  builder.GenGet(machine_ir.AllocVReg(), GetThreadStateRegOffset(2));
+  builder.GenGet(machine_ir.AllocVReg(), GetThreadStateRegOffset(3));
+  builder.Gen<CondBranch>(CodeEmitter::Condition::kZero, bb2, bb3, x86_64::kMachineRegFLAGS);
+
+  builder.StartBasicBlock(bb2);
+  builder.GenGet(machine_ir.AllocVReg(), GetThreadStateRegOffset(4));
+  builder.GenGet(machine_ir.AllocVReg(), GetThreadStateRegOffset(5));
+  builder.GenGet(machine_ir.AllocVReg(), GetThreadStateRegOffset(6));
+  builder.Gen<Jump>(kNullGuestAddr);
+
+  builder.StartBasicBlock(bb3);
+  builder.GenGet(machine_ir.AllocVReg(), GetThreadStateRegOffset(6));
+  builder.GenGet(machine_ir.AllocVReg(), GetThreadStateRegOffset(6));
+  builder.Gen<Jump>(kNullGuestAddr);
+
+  ASSERT_EQ(x86_64::CheckMachineIR(machine_ir), x86_64::kMachineIRCheckSuccess);
+
+  auto optimizer = x86_64::LocalGuestContextOptimizer(&machine_ir, x86_64::OptimizeLocalParams());
+  ReorderBasicBlocksInReversePostOrder(&machine_ir);
+  auto nonloop_nodes = FindNonloopNodes(&machine_ir);
+  optimizer.PopulateOffsetsUsedForTesting(nonloop_nodes);
+  ASSERT_EQ(x86_64::CheckMachineIR(machine_ir), x86_64::kMachineIRCheckSuccess);
+
+  const ArenaVector<ArenaVector<uint32_t>> offsets_used = optimizer.GetOffsetsUsedForTesting();
+
+  EXPECT_THAT(offsets_used.at(bb0->id()),
+              testing::UnorderedElementsAre(GetThreadStateRegOffset(0),
+                                            GetThreadStateRegOffset(1),
+                                            GetThreadStateRegOffset(2),
+                                            GetThreadStateRegOffset(5),
+                                            GetThreadStateRegOffset(6)));
+  EXPECT_THAT(
+      offsets_used.at(bb1->id()),
+      testing::UnorderedElementsAre(
+          GetThreadStateRegOffset(2), GetThreadStateRegOffset(5), GetThreadStateRegOffset(6)));
+  EXPECT_THAT(
+      offsets_used.at(bb2->id()),
+      testing::UnorderedElementsAre(
+          GetThreadStateRegOffset(4), GetThreadStateRegOffset(5), GetThreadStateRegOffset(6)));
+  EXPECT_THAT(offsets_used.at(bb3->id()),
+              testing::UnorderedElementsAre(GetThreadStateRegOffset(6)));
 }
 
 TEST(MachineIRLocalGuestContextOptimizer, LimitRegisters) {

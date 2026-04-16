@@ -17,6 +17,7 @@
 #ifndef BERBERIS_BACKEND_X86_64_LOCAL_GUEST_CONTEXT_OPTIMIZER_H_
 #define BERBERIS_BACKEND_X86_64_LOCAL_GUEST_CONTEXT_OPTIMIZER_H_
 
+#include <bitset>
 #include <cstddef>
 #include <optional>
 #include <variant>
@@ -55,12 +56,14 @@ class LocalGuestContextOptimizer {
                            RegLifetimeCounter(machine_ir)}),
         params_(params),
         global_mappings_(machine_ir->arena()),
-        offsets_used_reservation_(machine_ir->arena()) {
+        offsets_used_(machine_ir->arena()),
+        offsets_reservation_(machine_ir->arena()) {
     params_.general_reg_limit =
         machine_ir_->abi() == MachineIR::ABI::kOptimizedEnabled
             ? (params_.general_reg_limit >= 6 ? params_.general_reg_limit - 6 : 0UL)
             : params_.general_reg_limit;
-    offsets_used_reservation_.reserve(sizeof(CPUState));
+    offsets_reservation_.reserve(sizeof(CPUState));
+    offsets_used_.resize(machine_ir->NumBasicBlocks(), ArenaVector<uint32_t>(machine_ir->arena()));
     global_mappings_.resize(machine_ir->NumBasicBlocks(),
                             ArenaVector<DispRegMapping>(machine_ir->arena()));
   }
@@ -71,6 +74,12 @@ class LocalGuestContextOptimizer {
     return context_map_.reg_counter;
   }
   const MemRegUsageMap& GetMemRegUsageMapForTesting() const { return context_map_.mem_reg_map; }
+  const ArenaVector<ArenaVector<uint32_t>>& GetOffsetsUsedForTesting() const {
+    return offsets_used_;
+  }
+  void PopulateOffsetsUsedForTesting(const MachineBasicBlockList& nonloop_nodes) {
+    return PopulateOffsetsUsed(nonloop_nodes);
+  }
   void RemoveLocalGuestContextAccesses();
 
  private:
@@ -83,14 +92,19 @@ class LocalGuestContextOptimizer {
     std::variant<MachineReg, uint64_t> value;
   };
 
+  void AddOffsetIfNotIgnored(std::bitset<sizeof(CPUState)>& ignored,
+                             ArenaVector<uint32_t>& offsets,
+                             size_t& gen_regs_added,
+                             size_t& simd_regs_added,
+                             uint32_t disp);
   bool EligibleForGlobalOpt(const MachineBasicBlockList& nonloop_nodes, MachineBasicBlock* bb);
   void InitMemRegMapFromPreds(MachineBasicBlock* bb);
-  void PopulateOffsetsUsed(MachineBasicBlock* bb, ArenaVector<uint32_t>& offsets);
+  // Populate offsets_used_.
+  void PopulateOffsetsUsed(const MachineBasicBlockList& nonloop_nodes);
   std::optional<MachineReg> ReplaceGetAndUpdateMap(MachineBasicBlock* bb,
                                                    const MachineInsnList::iterator insn_it);
   void ReplacePutAndUpdateMap(MachineBasicBlock* bb, const MachineInsnList::iterator insn_it);
-  void PrepareGlobalMappingsForSuccessors(MachineBasicBlock* bb,
-                                          const MachineBasicBlockList& nonloop_nodes);
+  void PrepareGlobalMappingsForSuccessors(MachineBasicBlock* bb);
   // Updates register lifetimes and mem_reg_map when a register's lifetime is extended.
   void UpdateRegLastUse(MachineReg reg, size_t new_pos, uint32_t offset);
 
@@ -100,8 +114,10 @@ class LocalGuestContextOptimizer {
   // These are the mappings available for global context optimization. They
   // map from bb.id -> [DispRegMapping]
   ArenaVector<ArenaVector<DispRegMapping>> global_mappings_;
+  // Mapping of bb.id() -> [offsets used by bb].
+  ArenaVector<ArenaVector<uint32_t>> offsets_used_;
   // Kept as member variable as optimization to prevent reallocations.
-  ArenaVector<uint32_t> offsets_used_reservation_;
+  ArenaVector<uint32_t> offsets_reservation_;
 };
 
 void RemoveLocalGuestContextAccesses(x86_64::MachineIR* machine_ir,

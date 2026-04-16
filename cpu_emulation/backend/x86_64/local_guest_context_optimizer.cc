@@ -64,6 +64,8 @@ void LocalGuestContextOptimizer::RemoveLocalGuestContextAccesses() {
   ReorderBasicBlocksInReversePostOrder(machine_ir_);
   nonloop_nodes = FindNonloopNodes(machine_ir_);
 
+  PopulateOffsetsUsed(nonloop_nodes);
+
   for (auto* bb : machine_ir_->bb_list()) {
     MemRegUsageMap& mem_reg_map = context_map_.mem_reg_map;
     std::fill(mem_reg_map.begin(), mem_reg_map.end(), std::nullopt);
@@ -109,7 +111,7 @@ void LocalGuestContextOptimizer::RemoveLocalGuestContextAccesses() {
       }
     }
 
-    PrepareGlobalMappingsForSuccessors(bb, nonloop_nodes);
+    PrepareGlobalMappingsForSuccessors(bb);
   }
 }
 
@@ -147,19 +149,56 @@ void LocalGuestContextOptimizer::InitMemRegMapFromPreds(MachineBasicBlock* bb) {
   // TODO(b/449996703): handle multiple in_edges.
 }
 
-void LocalGuestContextOptimizer::PopulateOffsetsUsed(MachineBasicBlock* bb,
-                                                     ArenaVector<uint32_t>& offsets) {
-  // Keep track of registers we PUT to and those we have already seen as they should be ignored.
-  std::bitset<sizeof(CPUState)> ignored;
-  for (auto* insn : bb->insn_list()) {
-    if (machine_ir_->IsCPUStatePut(insn)) {
-      ignored.set(AsMachineInsnX86_64(insn)->disp());
-    } else if (machine_ir_->IsCPUStateGet(insn)) {
-      auto disp = AsMachineInsnX86_64(insn)->disp();
-      CHECK_LT(disp, ignored.size());
-      if (!ignored[disp]) {
-        offsets.push_back(disp);
-        ignored.set(disp);
+void LocalGuestContextOptimizer::AddOffsetIfNotIgnored(std::bitset<sizeof(CPUState)>& ignored,
+                                                       ArenaVector<uint32_t>& offsets,
+                                                       size_t& gen_regs_added,
+                                                       size_t& simd_regs_added,
+                                                       uint32_t disp) {
+  CHECK_LT(disp, ignored.size());
+  if (ignored[disp]) {
+    return;
+  }
+  ignored.set(disp);
+
+  if (IsSimdOffset(disp)) {
+    if (simd_regs_added < params_.simd_reg_limit) {
+      offsets.push_back(disp);
+      ++simd_regs_added;
+    }
+  } else if (gen_regs_added < params_.general_reg_limit) {
+    offsets.push_back(disp);
+    ++gen_regs_added;
+  }
+}
+
+void LocalGuestContextOptimizer::PopulateOffsetsUsed(const MachineBasicBlockList& nonloop_nodes) {
+  CHECK(machine_ir_->bb_order() == MachineIR::BasicBlockOrder::kReversePostOrder);
+
+  for (auto it = machine_ir_->bb_list().rbegin(); it != machine_ir_->bb_list().rend(); it++) {
+    MachineBasicBlock* bb = *it;
+    if (!EligibleForGlobalOpt(nonloop_nodes, bb)) {
+      continue;
+    }
+
+    ArenaVector<uint32_t>& offsets = offsets_used_.at(bb->id());
+    size_t gen_regs_added = 0;
+    size_t simd_regs_added = 0;
+
+    // Keep track of registers we PUT to and those we have already seen as they should be ignored.
+    std::bitset<sizeof(CPUState)> ignored;
+    for (auto* insn : bb->insn_list()) {
+      if (machine_ir_->IsCPUStatePut(insn)) {
+        ignored.set(AsMachineInsnX86_64(insn)->disp());
+      } else if (machine_ir_->IsCPUStateGet(insn)) {
+        auto disp = AsMachineInsnX86_64(insn)->disp();
+        AddOffsetIfNotIgnored(ignored, offsets, gen_regs_added, simd_regs_added, disp);
+      }
+    }
+    // Add offsets from successors.
+    for (auto* edge : bb->out_edges()) {
+      // TODO(449996703): we should probably coalesce when there are two successors.
+      for (uint32_t succ_offset : offsets_used_.at(edge->dst()->id())) {
+        AddOffsetIfNotIgnored(ignored, offsets, gen_regs_added, simd_regs_added, succ_offset);
       }
     }
   }
@@ -235,22 +274,19 @@ void LocalGuestContextOptimizer::ReplacePutAndUpdateMap(MachineBasicBlock* bb,
   mem_reg_map[disp] = {new_value, {insn_it}};
 }
 
-void LocalGuestContextOptimizer::PrepareGlobalMappingsForSuccessors(
-    MachineBasicBlock* bb,
-    const MachineBasicBlockList& nonloop_nodes) {
-  auto& offsets_used = offsets_used_reservation_;
+void LocalGuestContextOptimizer::PrepareGlobalMappingsForSuccessors(MachineBasicBlock* bb) {
+  auto& offsets = offsets_reservation_;
   auto& mem_reg_map = context_map_.mem_reg_map;
   auto& reg_counter = context_map_.reg_counter;
+  offsets.clear();
   // Get offsets used in successors.
-  offsets_used.clear();
   for (auto* edge : bb->out_edges()) {
-    // TODO(449996703): we should probably coalesce when there are two successors.
-    if (EligibleForGlobalOpt(nonloop_nodes, edge->dst())) {
-      PopulateOffsetsUsed(edge->dst(), offsets_used);
+    for (auto offset : offsets_used_.at(edge->dst()->id())) {
+      offsets.push_back(offset);
     }
   }
 
-  for (uint32_t offset : offsets_used) {
+  for (uint32_t offset : offsets) {
     if (!mem_reg_map.at(offset).has_value()) {
       continue;
     }
