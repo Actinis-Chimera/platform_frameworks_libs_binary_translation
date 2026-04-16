@@ -191,7 +191,7 @@ void EmitIndirectDispatch(x86_64::Assembler* as, x86_64::Assembler::Register tar
   as->Movq(scratch2,
            {.base = scratch2, .index = scratch1, .scale = x86_64::Assembler::kTimesEight});
 
-  as->Movq(scratch1, as->rax);
+  as->Movl(scratch1, as->rax);
   as->Andl(scratch1, 0xff'ffff);
   as->Movl(scratch2, {.base = scratch2, .index = scratch1, .scale = x86_64::Assembler::kTimesFour});
 
