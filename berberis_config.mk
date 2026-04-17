@@ -128,3 +128,24 @@ BERBERIS_DISTRIBUTION_ARTIFACTS_RISCV64 := \
     system/lib64/riscv64/libvulkan.so \
     system/lib64/riscv64/libwebviewchromium_plat_support.so \
     system/lib64/riscv64/libz.so
+
+BERBERIS_DEV_PRODUCT_PACKAGES := \
+    berberis_hello_world \
+    berberis_hello_world_static \
+    berberis_host_tests \
+    berberis_host_tests_avx \
+    berberis_host_tests_no_avx \
+    berberis_ndk_program_tests \
+    berberis_perf_tests_static \
+    dwarf_reader \
+    gen_intrinsics_tests \
+    libberberis_emulated_libcamera2ndk_api_checker \
+    nogrod_unit_tests
+
+BERBERIS_DEV_PRODUCT_PACKAGES_RISCV64 := \
+    berberis_guest_loader_riscv64_tests
+
+BERBERIS_DEV_DISTRIBUTION_ARTIFACTS_RISCV64 := \
+    data/nativetest64/berberis_guest_loader_riscv64_tests/berberis_guest_loader_riscv64_tests \
+    data/nativetest64/berberis_ndk_program_tests/berberis_ndk_program_tests \
+    data/nativetest64/berberis_ndk_program_tests_static/berberis_ndk_program_tests_static
