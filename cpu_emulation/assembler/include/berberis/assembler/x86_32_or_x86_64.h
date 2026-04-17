@@ -56,6 +56,11 @@ class Assembler;
 
 namespace x86_32_or_x86_64 {
 
+enum class JumpOptimizations {
+  kBackwardJumpsOnly = 0,
+  kAllJumps = 1,
+};
+
 enum class Condition : int8_t {
   kInvalidCondition = -1,
 
@@ -131,7 +136,8 @@ enum ScaleFactor : int8_t { kTimesOne = 0, kTimesTwo = 1, kTimesFour = 2, kTimes
 template <typename DerivedAssemblerType>
 class Assembler : public AssemblerBase {
  public:
-  explicit Assembler(MachineCode* code) : AssemblerBase(code) {}
+  explicit Assembler(MachineCode* code, JumpOptimizations kJumpOptimizations)
+      : AssemblerBase(code), kJumpOptimizations_(kJumpOptimizations) {}
 
   using Condition = x86_32_or_x86_64::Condition;
 
@@ -224,19 +230,65 @@ class Assembler : public AssemblerBase {
   };
 
   struct LabelOperand {
-    const Label& label;
+    Label& label;
   };
+
+  void Bind(Label* label) {
+    AssemblerBase::Bind(label,
+                        kJumpOptimizations_ == JumpOptimizations::kBackwardJumpsOnly
+                            ? PostponeBind::kImmediateBindOnly
+                            : PostponeBind::kSupportPostponedBind);
+  }
+
+  void SetRecoveryPoint(Label* recovery_label) {
+    AssemblerBase::SetRecoveryPoint(recovery_label,
+                                    kJumpOptimizations_ == JumpOptimizations::kBackwardJumpsOnly
+                                        ? PostponeBind::kImmediateBindOnly
+                                        : PostponeBind::kSupportPostponedBind);
+  }
 
   // Macro operations.
   void Finalize() { ResolveJumps(); }
 
-  void P2Align(uint32_t m) {
-    uint32_t mask = m - 1;
-    uint32_t addr = pc();
-    Nop((m - (addr & mask)) & mask);
+  void P2Align(uint8_t m) {
+    if (kJumpOptimizations_ == JumpOptimizations::kAllJumps) {
+      if (jumps_.empty() || jumps_.back().label_type != kAlignCode || jumps_.back().pc != pc())
+          [[likely]] {
+        jumps_.push_back(Jump{.non_label_payload = m, pc(), kAlignCode});
+      } else {
+        jumps_.back().label = std::bit_cast<Label*>(
+            std::max(std::bit_cast<uintptr_t>(jumps_.back().label), uintptr_t{m}));
+      }
+    } else {
+      Nop(AlignUp(pc(), 1 << m) - pc());
+    }
+  }
+
+  void P2Align(uint8_t m, uint8_t fill) {
+    if (kJumpOptimizations_ == JumpOptimizations::kAllJumps) {
+      if (jumps_.empty() || jumps_.back().label_type != kAlignCodeFill ||
+          (std::bit_cast<uintptr_t>(jumps_.back().label) >> 8) != fill || jumps_.back().pc != pc())
+          [[likely]] {
+        jumps_.push_back(
+            Jump{.non_label_payload = uintptr_t{m} + (fill << 8), pc(), kAlignCodeFill});
+      } else {
+        jumps_.back().non_label_payload =
+            std::max(jumps_.back().non_label_payload & 0xff, uintptr_t{m}) + (fill << 8);
+      }
+    } else {
+      uint32_t size = AlignUp(pc(), 1 << m) - pc();
+      for (uint32_t index = 0; index < size; ++index) {
+        Emit8(fill);
+      }
+    }
   }
 
   void Nop(uint32_t bytes) {
+    return Nop(bytes,
+               [this](const auto* v, uint32_t count) { return this->EmitSequence(v, count); });
+  }
+
+  void Nop(uint32_t bytes, auto EmitSequence) {
     static const uint32_t kNumNops = 15;
     static const uint8_t nop1[] = {0x90};
     static const uint8_t nop2[] = {0x66, 0x90};
@@ -276,7 +328,7 @@ class Assembler : public AssemblerBase {
                                             nop15};
     // Common case.
     if (bytes == 1) {
-      Emit8(nop1[0]);
+      EmitSequence(nop1, 1);
       return;
     }
 
@@ -337,7 +389,23 @@ class Assembler : public AssemblerBase {
 
  protected:
   // Short jump type.
-  static constexpr Jump::LabelType kShortJump = Jump::LabelType{2};
+  static constexpr Jump::LabelType kShortJump = Jump::LabelType{3};
+  // Flexible jump types act as short Jump when target is close but are expanded to long jumps if
+  // not. They do that differently with unconditional jumps (2 bytes turn into 5 bytes with change
+  // of opcode from 0xeb to 0xe9) and unconditional jumps (2 bytes turn into 6 bytes because
+  // single-type 0x7? opcode becomes 0x0f 0x8? extended opcode).
+  static constexpr Jump::LabelType kFlexibleUnconditionalJump = Jump::LabelType{4};
+  static constexpr Jump::LabelType kFlexibleConditionalJump = Jump::LabelType{5};
+  // Align code. We couldn't do that immediately when jump optimization is enabled because come may
+  // be moved around during relaxation phase.
+  // P2Align with one argument. .non_label_payload carries exponent of power-of-two alignment.
+  static constexpr Jump::LabelType kAlignCode = Jump::LabelType{6};
+  // P2Align with two arguments. .non_label_payload carries exponent of power-of-two alignment in
+  // low byte, fill values in 2nd byte.
+  static constexpr Jump::LabelType kAlignCodeFill = Jump::LabelType{7};
+  // This relocation also can only be added when final position is known. .target_addr carries
+  // target address (that is supposed to be outseide of assembler-controlled area).
+  static constexpr Jump::LabelType kRelocAbsToDisp32 = Jump::LabelType{8};
   // Helper types to distinguish argument types.
   struct Register8Bit {
     explicit constexpr Register8Bit(Register reg) : num_(reg.num_) {}
@@ -396,8 +464,8 @@ class Assembler : public AssemblerBase {
   // they are autogenerated.  E.g. VectorLabel32Bit should be read as “VECTOR's operation LABEL
   // for 32-BIT quantity in memory”.
   struct Label32Bit {
-    explicit Label32Bit(const struct LabelOperand& l) : label(l.label) {}
-    const Label& label;
+    explicit Label32Bit(struct LabelOperand l) : label(l.label) {}
+    Label& label;
   };
 
   // 8-bit, 16-bit, 128-bit memory behave the same as 32-bit memory.
@@ -823,9 +891,14 @@ class Assembler : public AssemblerBase {
                                         std::forward<ArgumentsTypes>(arguments)...);
   }
 
+  JumpOptimizations kJumpOptimizations() { return kJumpOptimizations_; }
+
   constexpr void ResolveJumps();
 
  private:
+  // Note: we are using two independent and incompatible optimizations in two different modes.
+  // They are incompatible, thus can only be toggled during construction.
+  const JumpOptimizations kJumpOptimizations_;
   Assembler() = delete;
   Assembler(const Assembler&) = delete;
   Assembler(Assembler&&) = delete;
@@ -848,98 +921,109 @@ constexpr inline void Assembler<DerivedAssemblerType>::Pmov(XMMRegister dest, XM
 }
 
 template <typename DerivedAssemblerType>
-constexpr inline void Assembler<DerivedAssemblerType>::Call(const Label& label) {
-  if (label.IsBound()) {
+constexpr inline void Assembler<DerivedAssemblerType>::Call(Label& label) {
+  if (label.IsBound() && kJumpOptimizations_ != JumpOptimizations::kAllJumps) {
     int32_t offset = label.position() - pc();
-    CallRel(offset);
-  } else {
-    Emit8(0xe8);
-    jumps_.push_back(Jump{&label, pc()});
-    Emit32(0xffff'fffc);
+    return CallRel(offset);
   }
+  Emit8(0xe8);
+  jumps_.push_back(Jump{{&label}, pc()});
+  Emit32(0xffff'fffc);
 }
 
 template <typename DerivedAssemblerType>
-constexpr inline void Assembler<DerivedAssemblerType>::Jcc(Condition cc, const Label& label) {
+constexpr inline void Assembler<DerivedAssemblerType>::Jcc(Condition cc, Label& label) {
+  if (cc == Condition::kNever) {
+    return;
+  }
   if (cc == Condition::kAlways) {
-    Jmp(label);
-    return;
-  } else if (cc == Condition::kNever) {
-    return;
+    return Jmp(label);
   }
   CHECK_EQ(0, static_cast<uint8_t>(cc) & 0xf0);
-  // TODO(eaeltsin): may be remove IsBound case?
-  // Then jcc by label will be of fixed size (5 bytes)
-  if (label.IsBound()) {
-    int32_t offset = label.position() - pc();
-    JccRel(cc, offset);
-  } else {
-    Emit16(0x800f | (static_cast<uint8_t>(cc) << 8));
-    jumps_.push_back(Jump{&label, pc()});
-    Emit32(0xffff'fffc);
-  }
-}
-
-template <typename DerivedAssemblerType>
-constexpr inline void Assembler<DerivedAssemblerType>::JccShort(Condition cc, const Label& label) {
-  if (cc == Condition::kAlways) {
-    JmpShort(label);
-    return;
-  } else if (cc == Condition::kNever) {
-    return;
-  }
-  CHECK_EQ(0, static_cast<uint8_t>(cc) & 0xf0);
-  // TODO(eaeltsin): may be remove IsBound case?
-  // Then jcc by label will be of fixed size (5 bytes)
-  if (label.IsBound()) {
-    int32_t offset = label.position() - pc();
-    JccRel(cc, offset);
-  } else {
+  if (kJumpOptimizations_ == JumpOptimizations::kAllJumps) {
     Emit8(0x70 | static_cast<uint8_t>(cc));
-    jumps_.push_back(Jump{&label, pc(), kShortJump});
-    Emit8(0xff);
+    jumps_.push_back(Jump{{&label}, pc(), kFlexibleConditionalJump});
+    return Emit8(0xff);
   }
+  // TODO(eaeltsin): may be remove IsBound case?
+  // Then jcc by label will be of fixed size (5 bytes)
+  if (label.IsBound()) {
+    int32_t offset = label.position() - pc();
+    return JccRel(cc, offset);
+  }
+  Emit16(0x800f | (static_cast<uint8_t>(cc) << 8));
+  jumps_.push_back(Jump{{&label}, pc()});
+  Emit32(0xffff'fffc);
 }
 
 template <typename DerivedAssemblerType>
-constexpr inline void Assembler<DerivedAssemblerType>::Jmp(const Label& label) {
-  // TODO(eaeltsin): may be remove IsBound case?
-  // Then jmp by label will be of fixed size (5 bytes)
-  if (label.IsBound()) {
-    int32_t offset = label.position() - pc();
-    JmpRel(offset);
-  } else {
-    Emit8(0xe9);
-    jumps_.push_back(Jump{&label, pc()});
-    Emit32(0xffff'fffc);
+constexpr inline void Assembler<DerivedAssemblerType>::JccShort(Condition cc, Label& label) {
+  if (cc == Condition::kNever) {
+    return;
   }
+  if (cc == Condition::kAlways) {
+    return JmpShort(label);
+  }
+  CHECK_EQ(0, static_cast<uint8_t>(cc) & 0xf0);
+  if (label.IsBound() && kJumpOptimizations_ != JumpOptimizations::kAllJumps) {
+    int32_t offset = label.position() - pc();
+    return JccRel(cc, offset);
+  }
+  Emit8(0x70 | static_cast<uint8_t>(cc));
+  jumps_.push_back(Jump{{&label}, pc(), kShortJump});
+  Emit8(0xff);
 }
 
 template <typename DerivedAssemblerType>
-constexpr inline void Assembler<DerivedAssemblerType>::JmpShort(const Label& label) {
-  // TODO(eaeltsin): may be remove IsBound case?
-  // Then jmp by label will be of fixed size (5 bytes)
-  if (label.IsBound()) {
-    int32_t offset = label.position() - pc();
-    JmpRel(offset);
-  } else {
+constexpr inline void Assembler<DerivedAssemblerType>::Jmp(Label& label) {
+  if (kJumpOptimizations_ == JumpOptimizations::kAllJumps) {
     Emit8(0xeb);
-    jumps_.push_back(Jump{&label, pc(), kShortJump});
-    Emit8(0xff);
+    jumps_.push_back(Jump{{&label}, pc(), kFlexibleUnconditionalJump});
+    return Emit8(0xff);
   }
+  // TODO(eaeltsin): may be remove IsBound case?
+  // Then jmp by label will be of fixed size (5 bytes)
+  if (label.IsBound()) {
+    int32_t offset = label.position() - pc();
+    return JmpRel(offset);
+  }
+  Emit8(0xe9);
+  jumps_.push_back(Jump{{&label}, pc()});
+  Emit32(0xffff'fffc);
+}
+
+template <typename DerivedAssemblerType>
+constexpr inline void Assembler<DerivedAssemblerType>::JmpShort(Label& label) {
+  if (label.IsBound() && kJumpOptimizations_ != JumpOptimizations::kAllJumps) {
+    int32_t offset = label.position() - pc();
+    return JmpRel(offset);
+  }
+  Emit8(0xeb);
+  jumps_.push_back(Jump{{&label}, pc(), kShortJump});
+  Emit8(0xff);
 }
 
 template <typename DerivedAssemblerType>
 constexpr inline void Assembler<DerivedAssemblerType>::ResolveJumps() {
+  if (kJumpOptimizations_ == JumpOptimizations::kAllJumps) {
+    FATAL("Relaxations are not supported yet");
+  }
   for (const auto& jump : jumps_) {
-    const Label* label = jump.label;
+    Label* label = jump.label;
+    Jump::LabelType label_type = jump.label_type;
     uint32_t pc = jump.pc;
-    CHECK(label->IsBound());
-    switch (jump.label_type) {
+    CHECK(label_type == kAlignCode || label_type == kAlignCodeFill ||
+          label_type == kRelocAbsToDisp32 || label->IsBound());
+    switch (label_type) {
+      case kRelocAbsToDisp32:
+        AddRelocation(pc - 4, RelocationType::RelocAbsToDisp32, pc, std::bit_cast<intptr_t>(label));
+        break;
       case Jump::kRecovery:
         // Add pc -> label correspondence to recovery map.
         AddRelocation(0, RelocationType::RelocRecoveryPoint, pc, label->position());
         break;
+      case kFlexibleUnconditionalJump:
+      case kFlexibleConditionalJump:
       case kShortJump: {
         int32_t offset = *AddrAs<int8_t>(pc) + label->position() - pc;
         CHECK(IsInRange<int8_t>(offset));
@@ -951,6 +1035,10 @@ constexpr inline void Assembler<DerivedAssemblerType>::ResolveJumps() {
         *AddrAs<int32_t>(pc) += offset;
         break;
       }
+      case Jump::kBind:
+      case kAlignCode:
+      case kAlignCodeFill:
+        break;
     }
   }
 }

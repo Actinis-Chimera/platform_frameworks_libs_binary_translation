@@ -219,7 +219,7 @@ void Enter::Emit(CodeEmitter*) const {
 }  // namespace x86_64
 
 void Branch::Emit(CodeEmitter* as) const {
-  const Assembler::Label* then_label = as->GetLabelAt(then_bb()->id());
+  Assembler::Label* then_label = as->GetLabelAt(then_bb()->id());
 
   if (as->next_label() == then_label) {
     // We do not need to emit any instruction as we fall through to
@@ -231,8 +231,8 @@ void Branch::Emit(CodeEmitter* as) const {
 }
 
 void CondBranch::Emit(CodeEmitter* as) const {
-  const Assembler::Label* then_label = as->GetLabelAt(then_bb()->id());
-  const Assembler::Label* else_label = as->GetLabelAt(else_bb()->id());
+  Assembler::Label* then_label = as->GetLabelAt(then_bb()->id());
+  Assembler::Label* else_label = as->GetLabelAt(else_bb()->id());
 
   if (as->next_label() == else_label) {
     // We do not need to emit JMP as our "else" arm falls through to

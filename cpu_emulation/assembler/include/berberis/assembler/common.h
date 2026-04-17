@@ -30,6 +30,8 @@
 
 namespace berberis {
 
+enum class PostponeBind { kImmediateBindOnly, kSupportPostponedBind };
+
 class AssemblerBase {
  public:
   explicit AssemblerBase(MachineCode* code) : jumps_(code->arena()), code_(code) {}
@@ -101,15 +103,31 @@ class AssemblerBase {
     code_->AddSequence(v, sizeof(T) * count);
   }
 
-  void Bind(Label* label) { label->position_ = pc(); }
-
   Label* MakeLabel() { return NewInArena<Label>(code_->arena()); }
 
-  void SetRecoveryPoint(Label* recovery_label) {
-    jumps_.push_back(Jump{recovery_label, pc(), Jump::kRecovery});
+ protected:
+  void Bind(Label* label, PostponeBind kBindMode) {
+    label->position_ = pc();
+    if (kBindMode != PostponeBind::kImmediateBindOnly) {
+      jumps_.push_back(Jump{{label}, pc(), Jump::kBind});
+    }
   }
 
- protected:
+  void SetRecoveryPoint(Label* recovery_label, PostponeBind kBindMode) {
+    if (kBindMode == PostponeBind::kImmediateBindOnly) {
+      if (recovery_label->IsBound()) {
+        // Add pc -> label correspondence to recovery map.
+        AddRelocation(0, RelocationType::RelocRecoveryPoint, pc(), recovery_label->position());
+      } else {
+        jumps_.push_back(Jump{{recovery_label}, pc(), Jump::kRecovery});
+      }
+    } else {
+      jumps_.push_back(Jump{{recovery_label}, pc(), Jump::kRecovery});
+    }
+  }
+
+  void Rebind(Label* label, uint32_t new_position) { label->position_ = new_position; }
+
   template <typename T>
   T* AddrAs(uint32_t offset) {
     return code_->AddrAs<T>(offset);
@@ -124,7 +142,23 @@ class AssemblerBase {
   // TODO(b/232598137): rename Jump to something more appropriate since we are supporting
   // memory-accessing instructions, not just jumps.
   struct Jump {
-    const Label* label;
+    union {
+      Label* label;
+      // Used by alignments. Typically low byte includes the number of low-order zero bits the
+      // location counter must have after advancement. Other bytes may include additional info
+      // depending on type of alignment.
+      // Currently for x86-32 and xx86-64 assemblers the following payloads are used:
+      //   kAlignCode:
+      //     low byte == the number of low-order zero bits the location counter must have after
+      //       advancement.
+      //   kAlignCodeFill:
+      //     low byte == the number of low-order zero bits the location counter must have after
+      //       advancement.
+      //     2nd byte == byte to use for alignment
+      uintptr_t non_label_payload;
+      // Out-of-the assembler target address.
+      const void* target_addr;
+    };
     // Position of field to store offset.  Note: unless it's recovery label precomputed
     // "distance from the end of instruction" is stored there.
     //
@@ -137,6 +171,7 @@ class AssemblerBase {
     enum LabelType : uint32_t {
       kDefault = 0,
       kRecovery = 1,
+      kBind = 2,
     } label_type = Jump::kDefault;
   };
   using JumpList = ArenaVector<Jump>;
