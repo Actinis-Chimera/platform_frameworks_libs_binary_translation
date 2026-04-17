@@ -37,7 +37,7 @@ class Assembler : public x86_32_or_x86_64::Assembler<Assembler> {
 
   explicit Assembler(MachineCode* code,
                      x86_32_or_x86_64::JumpOptimizations kJumpOptimizations =
-                         x86_32_or_x86_64::JumpOptimizations::kBackwardJumpsOnly)
+                         x86_32_or_x86_64::JumpOptimizations::kAllJumps)
       : BaseAssembler(code, kJumpOptimizations) {}
 
   static constexpr Register no_register{0x80};
