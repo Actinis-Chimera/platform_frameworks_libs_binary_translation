@@ -1441,17 +1441,18 @@ bool ExhaustiveTest(x86_32_or_x86_64::JumpOptimizations kJumpOptimizations) {
       berberis_gnu_as_output_start, berberis_gnu_as_output_end, code, CPUArch::kX86_64);
 }
 
-bool MixedAssembler() {
+bool MixedAssembler(x86_32_or_x86_64::JumpOptimizations kJumpOptimizations) {
   MachineCode code;
-  // Note: optimizing assemblers can not be used in mixed mode.
-  x86_32::Assembler as32(&code, x86_32_or_x86_64::JumpOptimizations::kBackwardJumpsOnly);
-  x86_64::Assembler as64(&code, x86_32_or_x86_64::JumpOptimizations::kBackwardJumpsOnly);
+  // Note: in mixed mode optimizing assemblers can not be used, but we can use JmpNear to
+  // effectively disable optimizations.
+  x86_32::Assembler as32(&code, kJumpOptimizations);
+  x86_64::Assembler as64(&code, kJumpOptimizations);
   x86_32::Assembler::Label lbl32;
   x86_64::Assembler::Label lbl64;
 
-  as32.Jmp(lbl32);
+  as32.JmpNear(lbl32);
   as32.Xchgl(x86_32::Assembler::eax, x86_32::Assembler::eax);
-  as64.Jmp(lbl64);
+  as64.JmpNear(lbl64);
   as64.Xchgl(x86_64::Assembler::rax, x86_64::Assembler::rax);
   as32.Bind(&lbl32);
   as32.Movl(x86_32::Assembler::eax, {.disp = 0});
@@ -1527,6 +1528,8 @@ TEST(Assembler, AssemblerTest) {
   EXPECT_TRUE(
       berberis::ExhaustiveTest(berberis::x86_32_or_x86_64::JumpOptimizations::kBackwardJumpsOnly));
   EXPECT_TRUE(berberis::ExhaustiveTest(berberis::x86_32_or_x86_64::JumpOptimizations::kAllJumps));
-  EXPECT_TRUE(berberis::MixedAssembler());
+  EXPECT_TRUE(
+      berberis::MixedAssembler(berberis::x86_32_or_x86_64::JumpOptimizations::kBackwardJumpsOnly));
+  EXPECT_TRUE(berberis::MixedAssembler(berberis::x86_32_or_x86_64::JumpOptimizations::kAllJumps));
 #endif
 }

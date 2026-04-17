@@ -1668,7 +1668,7 @@
       ]
     },
     {
-      "stems": [ "Jcc", "JccShort" ],
+      "stems": [ "Jcc", "JccNear", "JccShort" ],
       "args": [
         { "class": "Cond" },
         { "class": "Label" },
@@ -1684,7 +1684,7 @@
       ]
     },
     {
-      "stems": [ "Jmp", "JmpShort" ],
+      "stems": [ "Jmp", "JmpNear", "JmpShort" ],
       "args": [
         { "class": "Label" }
       ]

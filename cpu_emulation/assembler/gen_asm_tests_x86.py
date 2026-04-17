@@ -213,7 +213,9 @@ MNEMO_TO_ASM = {
     'CMOVL': 'CMOV',
     'CMOVQ': 'CMOV',
     'JCC': 'J',
+    'JCCNEAR': 'J',
     'JCCSHORT': 'J',
+    'JMPNEAR': 'JMP',
     'JMPSHORT': 'JMP',
     'MOVDQ': 'MOVAPS',
     'MOVSXBL': 'MOVSBL',
@@ -422,6 +424,9 @@ def _gen_att_instruction_variants(
         for _ in range(255):
           print('nop', file=file)
       print('1:', file=file)
+      if arc_name.endswith('Near'):
+        for _ in range(256):
+          print('nop', file=file)
     print('%s %s' % (fixed_name, ', '.join(reversed(insn_args))), file=file)
     if label_present:
       print('nop', file=file)
@@ -532,6 +537,9 @@ def _gen_arc_instruction_variants(file, arc_name, insn_args, fast_mode):
           % (indent, 1 if arc_name.endswith('Short') else 256), file=file)
     print('%s    as->Nop();' % indent, file=file)
     print('%s  as->Bind(labels[1]);' % indent, file=file)
+    if arc_name.endswith('Near'):
+      print('%s  for (int nr=0; nr < 256; ++nr)' % indent, file=file)
+      print('%s    as->Nop();' % indent, file=file)
   print('%s  as->%s(%s);' %
         (indent,
          arc_name,
