@@ -47,18 +47,23 @@ cc_defaults {
         darwin: {
             enabled: false,
         },
-        android_arm: {
-            enabled: false,
-        },
-        android_arm64: {
-            enabled: false,
-        },
     },
-    multilib: {
-        lib32: {
+    arch: {
+        arm: {
+            enabled: false,
             cflags: ["-DBERBERIS_GUEST_ILP32=1"],
         },
-        lib64: {
+        arm64: {
+            enabled: false,
+            cflags: ["-DBERBERIS_GUEST_LP64=1"],
+        },
+        riscv64: {
+            cflags: ["-DBERBERIS_GUEST_LP64=1"],
+        },
+        x86: {
+            cflags: ["-DBERBERIS_GUEST_ILP32=1"],
+        },
+        x86_64: {
             cflags: ["-DBERBERIS_GUEST_LP64=1"],
         },
     },
