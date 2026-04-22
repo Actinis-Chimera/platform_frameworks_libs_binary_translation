@@ -20,6 +20,7 @@
 #include <bitset>
 #include <cstddef>
 #include <optional>
+#include <utility>
 #include <variant>
 
 #include "berberis/backend/x86_64/machine_ir.h"
@@ -34,9 +35,7 @@ struct OptimizeLocalParams {
   size_t simd_reg_limit = 13;
 };
 
-struct PredecessorReg {
-  MachineReg reg;
-};
+struct PredecessorReg {};
 
 using MappedValue = std::variant<MachineReg, uint64_t, PredecessorReg>;
 struct MappedRegUsage {
@@ -48,6 +47,11 @@ using MemRegUsageMap = ArenaVector<std::optional<MappedRegUsage>>;
 
 class LocalGuestContextOptimizer {
  public:
+  struct DispRegMapping {
+    uint32_t disp;
+    MappedValue value;
+  };
+
   explicit LocalGuestContextOptimizer(x86_64::MachineIR* machine_ir,
                                       const OptimizeLocalParams& params)
       : machine_ir_(machine_ir),
@@ -63,18 +67,22 @@ class LocalGuestContextOptimizer {
             ? (params_.general_reg_limit >= 6 ? params_.general_reg_limit - 6 : 0UL)
             : params_.general_reg_limit;
     offsets_reservation_.reserve(sizeof(CPUState));
-    offsets_used_.resize(machine_ir->NumBasicBlocks(), ArenaVector<uint32_t>(machine_ir->arena()));
+    offsets_used_.resize(machine_ir->NumBasicBlocks(),
+                         ArenaVector<std::pair<uint32_t, uint16_t>>(machine_ir->arena()));
     global_mappings_.resize(machine_ir->NumBasicBlocks(),
                             ArenaVector<DispRegMapping>(machine_ir->arena()));
   }
 
   // Removes entries from mem_reg_map with last use <= pos.
   void UnmapOlderThan(size_t pos, RegType reg_type_to_unmap);
+  const ArenaVector<ArenaVector<DispRegMapping>>& GetGlobalMappingsForTesting() const {
+    return global_mappings_;
+  }
   const RegLifetimeCounter& GetLifetimeCounterForTesting() const {
     return context_map_.reg_counter;
   }
   const MemRegUsageMap& GetMemRegUsageMapForTesting() const { return context_map_.mem_reg_map; }
-  const ArenaVector<ArenaVector<uint32_t>>& GetOffsetsUsedForTesting() const {
+  const ArenaVector<ArenaVector<std::pair<uint32_t, uint16_t>>>& GetOffsetsUsedForTesting() const {
     return offsets_used_;
   }
   void PopulateOffsetsUsedForTesting(const MachineBasicBlockList& nonloop_nodes) {
@@ -87,16 +95,14 @@ class LocalGuestContextOptimizer {
     MemRegUsageMap mem_reg_map;
     RegLifetimeCounter reg_counter;
   };
-  struct DispRegMapping {
-    uint32_t disp;
-    std::variant<MachineReg, uint64_t> value;
-  };
 
   void AddOffsetIfNotIgnored(std::bitset<sizeof(CPUState)>& ignored,
-                             ArenaVector<uint32_t>& offsets,
+                             ArenaVector<std::pair<uint32_t, uint16_t>>& offsets,
                              size_t& gen_regs_added,
                              size_t& simd_regs_added,
+                             size_t pos,
                              uint32_t disp);
+  MachineReg PredRegToMachineReg(MachineBasicBlock* bb, uint32_t disp);
   bool EligibleForGlobalOpt(const MachineBasicBlockList& nonloop_nodes, MachineBasicBlock* bb);
   void InitMemRegMapFromPreds(MachineBasicBlock* bb);
   // Populate offsets_used_.
@@ -115,9 +121,10 @@ class LocalGuestContextOptimizer {
   // map from bb.id -> [DispRegMapping]
   ArenaVector<ArenaVector<DispRegMapping>> global_mappings_;
   // Mapping of bb.id() -> [offsets used by bb].
-  ArenaVector<ArenaVector<uint32_t>> offsets_used_;
+  static_assert(sizeof(CPUState) <= std::numeric_limits<uint16_t>::max());
+  ArenaVector<ArenaVector<std::pair<uint32_t, uint16_t>>> offsets_used_;
   // Kept as member variable as optimization to prevent reallocations.
-  ArenaVector<uint32_t> offsets_reservation_;
+  ArenaVector<std::pair<uint32_t, uint16_t>> offsets_reservation_;
 };
 
 void RemoveLocalGuestContextAccesses(x86_64::MachineIR* machine_ir,
