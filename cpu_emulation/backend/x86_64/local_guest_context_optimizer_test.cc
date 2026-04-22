@@ -787,10 +787,23 @@ TEST(MachineIRLocalGuestContextOptimizer, GlobalContextOptSomePredsMissing) {
   x86_64::RemoveLocalGuestContextAccesses(&machine_ir, x86_64::OptimizeLocalParams{});
   ASSERT_EQ(x86_64::CheckMachineIR(machine_ir), x86_64::kMachineIRCheckSuccess);
 
-  auto insn_it = bb3->insn_list().begin();
-  // First two checks should fail because they only belong to one or the other predecessor.
-  EXPECT_EQ((*insn_it++)->opcode(), kMachineOpMovqRegMemBaseDisp);
-  EXPECT_EQ((*insn_it++)->opcode(), kMachineOpMovqRegMemBaseDisp);
+  auto insn_it = std::next(bb1->insn_list().begin(), 2);
+  EXPECT_EQ((*insn_it)->opcode(), kMachineOpCopy);
+  MachineReg exp_reg0 = (*insn_it++)->RegAt(0);
+  EXPECT_TRUE(machine_ir.IsCPUStateGet(*insn_it));
+  EXPECT_EQ(x86_64::AsMachineInsnX86_64(*insn_it)->disp(), berberis::GetThreadStateRegOffset(1));
+  MachineReg exp_reg1 = (*insn_it)->RegAt(0);
+
+  insn_it = std::next(bb2->insn_list().begin(), 2);
+  EXPECT_TRUE(machine_ir.IsCPUStateGet(*insn_it));
+  EXPECT_EQ(x86_64::AsMachineInsnX86_64(*insn_it)->disp(), berberis::GetThreadStateRegOffset(0));
+  EXPECT_EQ((*insn_it++)->RegAt(0), exp_reg0);
+  EXPECT_EQ((*insn_it)->opcode(), kMachineOpCopy);
+  EXPECT_EQ((*insn_it++)->RegAt(0), exp_reg1);
+
+  insn_it = bb3->insn_list().begin();
+  EXPECT_EQ((*insn_it++)->opcode(), kMachineOpCopy);
+  EXPECT_EQ((*insn_it++)->opcode(), kMachineOpCopy);
   EXPECT_EQ((*insn_it)->opcode(), kMachineOpCopy);
 }
 

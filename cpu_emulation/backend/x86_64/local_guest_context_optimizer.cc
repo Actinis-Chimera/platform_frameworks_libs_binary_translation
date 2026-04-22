@@ -161,19 +161,21 @@ void LocalGuestContextOptimizer::InitMemRegMapFromPreds(MachineBasicBlock* bb) {
       }
     }
   } else if (bb->in_edges().size() > 1) {
-    for (const auto& m : global_mappings_.at(bb->in_edges().front()->src()->id())) {
-      bool in_all_preds = true;
-      for (auto in_edge = std::next(bb->in_edges().begin()); in_edge != bb->in_edges().end();
-           ++in_edge) {
-        auto* mapping_opt = FindGlobalMappingWithOffset((*in_edge)->src(), m.disp);
-        if (mapping_opt == nullptr) {
-          in_all_preds = false;
-          break;
-        }
+    std::bitset<sizeof(CPUState)> offsets_with_mappings;
+    for (auto* edge : bb->in_edges()) {
+      for (const auto& m : global_mappings_.at(edge->src()->id())) {
+        offsets_with_mappings.set(m.disp);
       }
-      if (in_all_preds) {
-        mem_reg_map.at(m.disp) =
-            MappedRegUsage{.value = PredecessorReg{}, .last_store = std::nullopt};
+    }
+    std::bitset<sizeof(CPUState)> offsets_used_bitset;
+    for (const auto& [_, offset] : offsets_used_.at(bb->id())) {
+      offsets_used_bitset.set(offset);
+    }
+    offsets_with_mappings &= offsets_used_bitset;
+
+    for (size_t i = 0; i < offsets_with_mappings.size(); i++) {
+      if (offsets_with_mappings.test(i)) {
+        mem_reg_map.at(i) = MappedRegUsage{.value = PredecessorReg{}, .last_store = std::nullopt};
       }
     }
   }
@@ -305,22 +307,38 @@ MachineReg LocalGuestContextOptimizer::PropagatePredecessorReg(MachineBasicBlock
   for (auto* in_edge : bb->in_edges()) {
     MachineBasicBlock* pred_bb = in_edge->src();
     auto* pred_mapping = FindGlobalMappingWithOffset(pred_bb, disp);
-    CHECK(pred_mapping != nullptr);
-
     auto pos = std::prev(pred_bb->insn_list().end());
-    if (std::holds_alternative<uint64_t>(pred_mapping->value)) {
-      pred_bb->insn_list().insert(
-          pos, machine_ir_->NewInsn<MovqRegImm>(dst_reg, std::get<uint64_t>(pred_mapping->value)));
-    } else {
-      // If it's a PredecessorReg convert to MachineReg first.
-      if (std::holds_alternative<PredecessorReg>(pred_mapping->value)) {
-        pred_mapping->value = PropagatePredecessorReg(pred_bb, disp, reg_class);
-      }
 
-      pred_bb->insn_list().insert(
-          pos,
-          machine_ir_->NewInsn<Copy>(
-              dst_reg, std::get<MachineReg>(pred_mapping->value), reg_class));
+    // If the parent doesn't have it we insert a GET. This happens when only a
+    // subset of predecessors contain mapping for an offset.
+    if (pred_mapping == nullptr) {
+      if (IsSimdOffset(disp)) {
+        pred_bb->insn_list().insert(
+            pos,
+            machine_ir_->NewInsn<MovdqaXRegOp>(
+                dst_reg, {.base = x86_64::kMachineRegRBP, .disp = static_cast<int32_t>(disp)}));
+      } else {
+        pred_bb->insn_list().insert(
+            pos,
+            machine_ir_->NewInsn<MovqRegOp>(
+                dst_reg, {.base = x86_64::kMachineRegRBP, .disp = static_cast<int32_t>(disp)}));
+      }
+    } else {
+      if (std::holds_alternative<uint64_t>(pred_mapping->value)) {
+        pred_bb->insn_list().insert(
+            pos,
+            machine_ir_->NewInsn<MovqRegImm>(dst_reg, std::get<uint64_t>(pred_mapping->value)));
+      } else {
+        // If it's a PredecessorReg convert to MachineReg first.
+        if (std::holds_alternative<PredecessorReg>(pred_mapping->value)) {
+          pred_mapping->value = PropagatePredecessorReg(pred_bb, disp, reg_class);
+        }
+
+        pred_bb->insn_list().insert(
+            pos,
+            machine_ir_->NewInsn<Copy>(
+                dst_reg, std::get<MachineReg>(pred_mapping->value), reg_class));
+      }
     }
     pred_bb->live_out().push_back(dst_reg);
   }
