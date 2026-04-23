@@ -31,8 +31,8 @@
 namespace berberis::x86_64 {
 
 struct OptimizeLocalParams {
-  size_t general_reg_limit = 13;
-  size_t simd_reg_limit = 13;
+  size_t general_reg_limit = 12;
+  size_t simd_reg_limit = 12;
 };
 
 struct PredecessorReg {};
@@ -102,8 +102,11 @@ class LocalGuestContextOptimizer {
                              size_t& simd_regs_added,
                              size_t pos,
                              uint32_t disp);
-  MachineReg PredRegToMachineReg(MachineBasicBlock* bb, uint32_t disp);
+  MachineReg PropagatePredecessorReg(MachineBasicBlock* bb,
+                                     uint32_t disp,
+                                     const MachineRegClass* reg_class);
   bool EligibleForGlobalOpt(const MachineBasicBlockList& nonloop_nodes, MachineBasicBlock* bb);
+  DispRegMapping* FindGlobalMappingWithOffset(MachineBasicBlock* bb, uint32_t offset);
   void InitMemRegMapFromPreds(MachineBasicBlock* bb);
   // Populate offsets_used_.
   void PopulateOffsetsUsed(const MachineBasicBlockList& nonloop_nodes);
