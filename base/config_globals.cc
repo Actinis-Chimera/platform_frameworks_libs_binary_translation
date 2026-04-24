@@ -166,6 +166,8 @@ std::string ToString(ConfigFlag flag) {
       return "platform-custom-cpu-capability";
     case kOptimizedInterRegionABI:
       return "opt-inter-region-abi";
+    case kUseGlobalSSA:
+      return "opt-ssa";
     case kAllJumpsExitGeneratedCode:
       return "all-jumps-exit-gen-code";
     case kDisableLinkJumpsBetweenRegions:
