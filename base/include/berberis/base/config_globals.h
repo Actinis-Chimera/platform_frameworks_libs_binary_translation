@@ -69,6 +69,7 @@ enum ConfigFlag {
   // A convenience flag which enables a custom platform capability.
   kPlatformCustomCPUCapability,
   kOptimizedInterRegionABI,
+  kUseGlobalSSA,
   // Setting this flag enables instrumentation of every executed region in the
   // main translation loop (ExecuteGuest).
   kAllJumpsExitGeneratedCode,
