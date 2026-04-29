@@ -181,27 +181,79 @@ void LocalGuestContextOptimizer::InitMemRegMapFromPreds(MachineBasicBlock* bb) {
   }
 }
 
-void LocalGuestContextOptimizer::AddOffsetIfNotIgnored(
-    std::bitset<sizeof(CPUState)>& ignored,
+void LocalGuestContextOptimizer::OffsetPopulator::AddOffsetIfNotIgnored(
     ArenaVector<std::pair<uint32_t, uint16_t>>& offsets,
-    size_t& gen_regs_added,
-    size_t& simd_regs_added,
-    size_t pos,
+    uint32_t pos,
     uint32_t disp) {
-  CHECK_LT(disp, ignored.size());
-  if (ignored[disp]) {
+  CHECK_LT(disp, ignored_.size());
+  if (ignored_[disp]) {
     return;
   }
-  ignored.set(disp);
+  ignored_.set(disp);
 
   if (IsSimdOffset(disp)) {
-    if (simd_regs_added < params_.simd_reg_limit) {
+    if (simd_regs_added_ < outer_ref_.params_.simd_reg_limit) {
+      ++simd_regs_added_;
       offsets.push_back({pos, disp});
-      ++simd_regs_added;
     }
-  } else if (gen_regs_added < params_.general_reg_limit) {
+  } else if (gen_regs_added_ < outer_ref_.params_.general_reg_limit) {
+    ++gen_regs_added_;
     offsets.push_back({pos, disp});
-    ++gen_regs_added;
+  }
+}
+
+void LocalGuestContextOptimizer::OffsetPopulator::PopulateOffsetsUsed(MachineBasicBlock* bb) {
+  auto& offsets = outer_ref_.offsets_used_.at(bb->id());
+  size_t pos = 0;
+  for (auto* insn : bb->insn_list()) {
+    // Keep track of registers we PUT to and those we have already seen as they should be ignored.
+    if (outer_ref_.machine_ir_->IsCPUStatePut(insn)) {
+      Ignore(AsMachineInsnX86_64(insn)->disp());
+    } else if (outer_ref_.machine_ir_->IsCPUStateGet(insn)) {
+      auto disp = AsMachineInsnX86_64(insn)->disp();
+      AddOffsetIfNotIgnored(offsets, pos, disp);
+    }
+    ++pos;
+  }
+
+  // Add offsets from successors.
+  if (bb->out_edges().size() == 1) {
+    for (const auto& [succ_pos, succ_offset] :
+         outer_ref_.offsets_used_.at(bb->out_edges().front()->dst()->id())) {
+      AddOffsetIfNotIgnored(offsets, pos + succ_pos, succ_offset);
+    }
+  } else if (bb->out_edges().size() == 2) {
+    auto edge_it = bb->out_edges().begin();
+    auto& offsets_used_left = outer_ref_.offsets_used_.at((*edge_it++)->dst()->id());
+    auto& offsets_used_right = outer_ref_.offsets_used_.at((*edge_it)->dst()->id());
+
+    auto it_left = offsets_used_left.begin();
+    auto it_right = offsets_used_right.begin();
+
+    // Add offsets ordered by position.
+    while (it_left != offsets_used_left.end() || it_right != offsets_used_right.end()) {
+      int32_t left_pos, left_offset, right_pos, right_offset;
+      left_pos = left_offset = right_pos = right_offset = std::numeric_limits<int32_t>::max();
+
+      if (it_right != offsets_used_right.end()) {
+        right_pos = (*it_right).first;
+        right_offset = (*it_right).second;
+      }
+      if (it_left != offsets_used_left.end()) {
+        left_pos = (*it_left).first;
+        left_offset = (*it_left).second;
+      }
+
+      if (it_right == offsets_used_right.end() || left_pos < right_pos) {
+        AddOffsetIfNotIgnored(offsets, pos + left_pos, left_offset);
+        it_left++;
+      } else {
+        AddOffsetIfNotIgnored(offsets, pos + right_pos, right_offset);
+        it_right++;
+      }
+    }
+  } else {
+    CHECK(bb->out_edges().empty());
   }
 }
 
@@ -214,65 +266,8 @@ void LocalGuestContextOptimizer::PopulateOffsetsUsed(const MachineBasicBlockList
       continue;
     }
 
-    auto& offsets = offsets_used_.at(bb->id());
-    size_t gen_regs_added = 0;
-    size_t simd_regs_added = 0;
-
-    size_t pos = 0;
-    // Keep track of registers we PUT to and those we have already seen as they should be ignored.
-    std::bitset<sizeof(CPUState)> ignored;
-    for (auto* insn : bb->insn_list()) {
-      if (machine_ir_->IsCPUStatePut(insn)) {
-        ignored.set(AsMachineInsnX86_64(insn)->disp());
-      } else if (machine_ir_->IsCPUStateGet(insn)) {
-        auto disp = AsMachineInsnX86_64(insn)->disp();
-        AddOffsetIfNotIgnored(ignored, offsets, gen_regs_added, simd_regs_added, pos, disp);
-      }
-      ++pos;
-    }
-
-    // Add offsets from successors.
-    if (bb->out_edges().size() == 1) {
-      for (const auto& [succ_pos, succ_offset] :
-           offsets_used_.at(bb->out_edges().front()->dst()->id())) {
-        AddOffsetIfNotIgnored(
-            ignored, offsets, gen_regs_added, simd_regs_added, pos + succ_pos, succ_offset);
-      }
-    } else if (bb->out_edges().size() == 2) {
-      auto edge_it = bb->out_edges().begin();
-      auto& offsets_used_left = offsets_used_.at((*edge_it++)->dst()->id());
-      auto& offsets_used_right = offsets_used_.at((*edge_it)->dst()->id());
-
-      auto it_left = offsets_used_left.begin();
-      auto it_right = offsets_used_right.begin();
-
-      // Add offsets ordered by position.
-      while (it_left != offsets_used_left.end() || it_right != offsets_used_right.end()) {
-        int32_t left_pos, left_offset, right_pos, right_offset;
-        left_pos = left_offset = right_pos = right_offset = std::numeric_limits<int32_t>::max();
-
-        if (it_right != offsets_used_right.end()) {
-          right_pos = (*it_right).first;
-          right_offset = (*it_right).second;
-        }
-        if (it_left != offsets_used_left.end()) {
-          left_pos = (*it_left).first;
-          left_offset = (*it_left).second;
-        }
-
-        if (it_right == offsets_used_right.end() || left_pos < right_pos) {
-          AddOffsetIfNotIgnored(
-              ignored, offsets, gen_regs_added, simd_regs_added, pos + left_pos, left_offset);
-          it_left++;
-        } else {
-          AddOffsetIfNotIgnored(
-              ignored, offsets, gen_regs_added, simd_regs_added, pos + right_pos, right_offset);
-          it_right++;
-        }
-      }
-    } else {
-      CHECK(bb->out_edges().empty());
-    }
+    OffsetPopulator offset_populator(*this);
+    offset_populator.PopulateOffsetsUsed(bb);
   }
 }
 
