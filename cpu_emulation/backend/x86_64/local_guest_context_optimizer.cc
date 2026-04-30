@@ -308,15 +308,10 @@ MachineReg LocalGuestContextOptimizer::PropagatePredecessorReg(MachineBasicBlock
     // subset of predecessors contain mapping for an offset.
     if (pred_mapping == nullptr) {
       if (IsSimdOffset(disp)) {
-        pred_bb->insn_list().insert(
-            pos,
-            machine_ir_->NewInsn<MovdqaXRegOp>(
-                dst_reg, {.base = x86_64::kMachineRegRBP, .disp = static_cast<int32_t>(disp)}));
+        pred_bb->insn_list().insert(pos,
+                                    machine_ir_->GenGetSimd(dst_reg, static_cast<int32_t>(disp)));
       } else {
-        pred_bb->insn_list().insert(
-            pos,
-            machine_ir_->NewInsn<MovqRegOp>(
-                dst_reg, {.base = x86_64::kMachineRegRBP, .disp = static_cast<int32_t>(disp)}));
+        pred_bb->insn_list().insert(pos, machine_ir_->GenGet(dst_reg, static_cast<int32_t>(disp)));
       }
     } else {
       if (std::holds_alternative<uint64_t>(pred_mapping->value)) {

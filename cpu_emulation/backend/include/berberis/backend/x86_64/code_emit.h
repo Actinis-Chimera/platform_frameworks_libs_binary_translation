@@ -21,7 +21,7 @@
 
 #include "berberis/assembler/x86_64.h"
 #include "berberis/backend/code_emitter.h"
-#include "berberis/backend/x86_64/machine_ir.h"
+#include "berberis/backend/common/machine_ir.h"
 #include "berberis/intrinsics/intrinsics_float.h"
 
 namespace berberis::x86_64 {

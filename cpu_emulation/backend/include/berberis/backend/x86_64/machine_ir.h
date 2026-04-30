@@ -1026,6 +1026,14 @@ class MachineIR : public berberis::MachineIR {
   void set_insn_folding_executed() { insn_folding_executed_ = true; }
   void set_contains_irreducible_loops() { contains_irreducible_loops_ = true; }
 
+  [[nodiscard]] auto GenGet(MachineReg dst_reg, int32_t offset) {
+    return NewInsn<MovqRegOp>(dst_reg, {.base = kMachineRegRBP, .disp = offset});
+  }
+
+  [[nodiscard]] auto GenGetSimd(MachineReg dst_reg, int32_t offset) {
+    return NewInsn<MovdqaXRegOp>(dst_reg, {.base = kMachineRegRBP, .disp = offset});
+  }
+
   using berberis::MachineIR::NewInsn;
 
   template <typename T>
