@@ -21,7 +21,7 @@
 #include <variant>
 #include <vector>
 
-#include "berberis/backend/x86_64/local_guest_context_optimizer.h"
+#include "berberis/backend/x86_64/scalar_guest_context_optimizer.h"
 
 #include "berberis/backend/x86_64/machine_ir.h"
 #include "berberis/backend/x86_64/machine_ir_analysis.h"
@@ -45,7 +45,7 @@ bool IsOffsetMappedToReg(size_t offset,
          (std::get<MachineReg>(mem_reg_map.at(offset).value().value) == reg);
 }
 
-TEST(MachineIRLocalGuestContextOptimizer, UnmapOlderThan) {
+TEST(MachineIRScalarGuestContextOptimizer, UnmapOlderThan) {
   Arena arena;
   x86_64::MachineIR machine_ir(&arena);
   x86_64::MachineIRBuilder builder(&machine_ir);
@@ -61,7 +61,7 @@ TEST(MachineIRLocalGuestContextOptimizer, UnmapOlderThan) {
   builder.GenGet(reg2, GetThreadStateRegOffset(2));
   builder.Gen<Jump>(kNullGuestAddr);
 
-  auto optimizer = x86_64::LocalGuestContextOptimizer(&machine_ir, x86_64::OptimizeLocalParams());
+  auto optimizer = x86_64::ScalarGuestContextOptimizer(&machine_ir, x86_64::OptimizeLocalParams());
   optimizer.RemoveLocalGuestContextAccesses();
   ASSERT_EQ(x86_64::CheckMachineIR(machine_ir), x86_64::kMachineIRCheckSuccess);
 
@@ -80,7 +80,7 @@ TEST(MachineIRLocalGuestContextOptimizer, UnmapOlderThan) {
   EXPECT_TRUE(mem_reg_map[GetThreadStateRegOffset(2)].has_value());
 }
 
-TEST(MachineIRLocalGuestContextOptimizer, UnmapPredecessorReg) {
+TEST(MachineIRScalarGuestContextOptimizer, UnmapPredecessorReg) {
   Arena arena;
   x86_64::MachineIR machine_ir(&arena);
   x86_64::MachineIRBuilder builder(&machine_ir);
@@ -102,7 +102,7 @@ TEST(MachineIRLocalGuestContextOptimizer, UnmapPredecessorReg) {
   builder.GenGet(machine_ir.AllocVReg(), GetThreadStateRegOffset(0));
   builder.Gen<Jump>(kNullGuestAddr);
 
-  auto optimizer = x86_64::LocalGuestContextOptimizer(
+  auto optimizer = x86_64::ScalarGuestContextOptimizer(
       &machine_ir, x86_64::OptimizeLocalParams{.general_reg_limit = 2});
   optimizer.RemoveLocalGuestContextAccesses();
   ASSERT_EQ(x86_64::CheckMachineIR(machine_ir), x86_64::kMachineIRCheckSuccess);
@@ -112,7 +112,7 @@ TEST(MachineIRLocalGuestContextOptimizer, UnmapPredecessorReg) {
   ASSERT_FALSE(IsOffsetMappedToReg(GetThreadStateRegOffset(0), mem_reg_map, reg1));
 }
 
-TEST(MachineIRLocalGuestContextOptimizer, RemoveReadAfterWrite) {
+TEST(MachineIRScalarGuestContextOptimizer, RemoveReadAfterWrite) {
   Arena arena;
   x86_64::MachineIR machine_ir(&arena);
 
@@ -144,7 +144,7 @@ TEST(MachineIRLocalGuestContextOptimizer, RemoveReadAfterWrite) {
   ASSERT_EQ(load_copy_insn->RegAt(1), replaced_reg);
 }
 
-TEST(MachineIRLocalGuestContextOptimizer, RemoveReadAfterWriteImmediate) {
+TEST(MachineIRScalarGuestContextOptimizer, RemoveReadAfterWriteImmediate) {
   Arena arena;
   x86_64::MachineIR machine_ir(&arena);
 
@@ -175,7 +175,7 @@ TEST(MachineIRLocalGuestContextOptimizer, RemoveReadAfterWriteImmediate) {
   ASSERT_EQ(x86_64::AsMachineInsnX86_64(load_copy_insn)->imm(), imm);
 }
 
-TEST(MachineIRLocalGuestContextOptimizer, RemoveReadAfterRead) {
+TEST(MachineIRScalarGuestContextOptimizer, RemoveReadAfterRead) {
   Arena arena;
   x86_64::MachineIR machine_ir(&arena);
 
@@ -205,7 +205,7 @@ TEST(MachineIRLocalGuestContextOptimizer, RemoveReadAfterRead) {
   ASSERT_EQ(copy_insn->RegAt(1), reg1);
 }
 
-TEST(MachineIRLocalGuestContextOptimizer, RemoveWriteBeforeWrite) {
+TEST(MachineIRScalarGuestContextOptimizer, RemoveWriteBeforeWrite) {
   Arena arena;
   x86_64::MachineIR machine_ir(&arena);
 
@@ -230,7 +230,7 @@ TEST(MachineIRLocalGuestContextOptimizer, RemoveWriteBeforeWrite) {
   ASSERT_EQ(store_insn->RegAt(0), x86_64::kMachineRegRBP);
 }
 
-TEST(MachineIRLocalGuestContextOptimizer, RemoveWriteImmediateBeforeWrite) {
+TEST(MachineIRScalarGuestContextOptimizer, RemoveWriteImmediateBeforeWrite) {
   Arena arena;
   x86_64::MachineIR machine_ir(&arena);
 
@@ -262,7 +262,7 @@ TEST(MachineIRLocalGuestContextOptimizer, RemoveWriteImmediateBeforeWrite) {
   ASSERT_EQ(store_insn->RegAt(0), x86_64::kMachineRegRBP);
 }
 
-TEST(MachineIRLocalGuestContextOptimizer, RemoveWriteBeforeWriteImmediate) {
+TEST(MachineIRScalarGuestContextOptimizer, RemoveWriteBeforeWriteImmediate) {
   Arena arena;
   x86_64::MachineIR machine_ir(&arena);
 
@@ -294,7 +294,7 @@ TEST(MachineIRLocalGuestContextOptimizer, RemoveWriteBeforeWriteImmediate) {
   ASSERT_EQ(store_insn->RegAt(0), x86_64::kMachineRegRBP);
 }
 
-TEST(MachineIRLocalGuestContextOptimizer, DoNotRemoveAccessToMonitorValue) {
+TEST(MachineIRScalarGuestContextOptimizer, DoNotRemoveAccessToMonitorValue) {
   Arena arena;
   x86_64::MachineIR machine_ir(&arena);
 
@@ -323,7 +323,7 @@ TEST(MachineIRLocalGuestContextOptimizer, DoNotRemoveAccessToMonitorValue) {
 }
 
 // Test that we don't optimize nodes which are not eligible.
-TEST(MachineIRLocalGuestContextOptimizer, EligibleForGlobalOpt) {
+TEST(MachineIRScalarGuestContextOptimizer, EligibleForGlobalOpt) {
   Arena arena;
   x86_64::MachineIR machine_ir(&arena);
 
@@ -354,7 +354,7 @@ TEST(MachineIRLocalGuestContextOptimizer, EligibleForGlobalOpt) {
 
   ASSERT_EQ(x86_64::CheckMachineIR(machine_ir), x86_64::kMachineIRCheckSuccess);
 
-  auto optimizer = x86_64::LocalGuestContextOptimizer(&machine_ir, x86_64::OptimizeLocalParams{});
+  auto optimizer = x86_64::ScalarGuestContextOptimizer(&machine_ir, x86_64::OptimizeLocalParams{});
   optimizer.RemoveLocalGuestContextAccesses();
   ASSERT_EQ(x86_64::CheckMachineIR(machine_ir), x86_64::kMachineIRCheckSuccess);
 
@@ -367,7 +367,7 @@ TEST(MachineIRLocalGuestContextOptimizer, EligibleForGlobalOpt) {
   ASSERT_FALSE(mem_reg_map3.at(GetThreadStateRegOffset(1)).has_value());
 }
 
-TEST(MachineIRLocalGuestContextOptimizer, GlobalGuestContextOptimization) {
+TEST(MachineIRScalarGuestContextOptimizer, GlobalGuestContextOptimization) {
   Arena arena;
   x86_64::MachineIR machine_ir(&arena);
   x86_64::MachineIRBuilder builder(&machine_ir);
@@ -429,7 +429,7 @@ TEST(MachineIRLocalGuestContextOptimizer, GlobalGuestContextOptimization) {
   EXPECT_EQ(x86_64::AsMachineInsnX86_64(*insn_it)->imm(), 12321UL);
 }
 
-TEST(MachineIRLocalGuestContextOptimizer, PopulateOffsetsUsed) {
+TEST(MachineIRScalarGuestContextOptimizer, PopulateOffsetsUsed) {
   Arena arena;
   x86_64::MachineIR machine_ir(&arena);
   x86_64::MachineIRBuilder builder(&machine_ir);
@@ -467,7 +467,7 @@ TEST(MachineIRLocalGuestContextOptimizer, PopulateOffsetsUsed) {
 
   ASSERT_EQ(x86_64::CheckMachineIR(machine_ir), x86_64::kMachineIRCheckSuccess);
 
-  auto optimizer = x86_64::LocalGuestContextOptimizer(&machine_ir, x86_64::OptimizeLocalParams());
+  auto optimizer = x86_64::ScalarGuestContextOptimizer(&machine_ir, x86_64::OptimizeLocalParams());
   ReorderBasicBlocksInReversePostOrder(&machine_ir);
   auto nonloop_nodes = FindNonloopNodes(&machine_ir);
   optimizer.PopulateOffsetsUsedForTesting(nonloop_nodes);
@@ -495,7 +495,7 @@ TEST(MachineIRLocalGuestContextOptimizer, PopulateOffsetsUsed) {
 }
 
 // Make sure we sort the offsets from successors when populating offsets_used_.
-TEST(MachineIRLocalGuestContextOptimizer, PopulateOffsetsUsedSorted) {
+TEST(MachineIRScalarGuestContextOptimizer, PopulateOffsetsUsedSorted) {
   Arena arena;
   x86_64::MachineIR machine_ir(&arena);
   x86_64::MachineIRBuilder builder(&machine_ir);
@@ -519,10 +519,10 @@ TEST(MachineIRLocalGuestContextOptimizer, PopulateOffsetsUsedSorted) {
   builder.GenGet(machine_ir.AllocVReg(), GetThreadStateRegOffset(3));
   builder.Gen<Jump>(kNullGuestAddr);
 
-  auto optimizer = x86_64::LocalGuestContextOptimizer(&machine_ir,
-                                                      x86_64::OptimizeLocalParams{
-                                                          .general_reg_limit = 2,
-                                                      });
+  auto optimizer = x86_64::ScalarGuestContextOptimizer(&machine_ir,
+                                                       x86_64::OptimizeLocalParams{
+                                                           .general_reg_limit = 2,
+                                                       });
   ReorderBasicBlocksInReversePostOrder(&machine_ir);
   auto nonloop_nodes = FindNonloopNodes(&machine_ir);
   optimizer.PopulateOffsetsUsedForTesting(nonloop_nodes);
@@ -537,7 +537,7 @@ TEST(MachineIRLocalGuestContextOptimizer, PopulateOffsetsUsedSorted) {
 }
 
 // Test global guest context optimization when registers come from indirect predecessors.
-TEST(MachineIRLocalGuestContextOptimizer, IndirectGlobalContextOptimization) {
+TEST(MachineIRScalarGuestContextOptimizer, IndirectGlobalContextOptimization) {
   Arena arena;
   x86_64::MachineIR machine_ir(&arena);
   x86_64::MachineIRBuilder builder(&machine_ir);
@@ -573,7 +573,7 @@ TEST(MachineIRLocalGuestContextOptimizer, IndirectGlobalContextOptimization) {
 
   ASSERT_EQ(x86_64::CheckMachineIR(machine_ir), x86_64::kMachineIRCheckSuccess);
 
-  auto optimizer = x86_64::LocalGuestContextOptimizer(&machine_ir, x86_64::OptimizeLocalParams());
+  auto optimizer = x86_64::ScalarGuestContextOptimizer(&machine_ir, x86_64::OptimizeLocalParams());
   optimizer.RemoveLocalGuestContextAccesses();
   ASSERT_EQ(x86_64::CheckMachineIR(machine_ir), x86_64::kMachineIRCheckSuccess);
 
@@ -585,7 +585,7 @@ TEST(MachineIRLocalGuestContextOptimizer, IndirectGlobalContextOptimization) {
   EXPECT_EQ((*insn_it)->opcode(), kMachineOpCopy);
 }
 
-TEST(MachineIRLocalGuestContextOptimizer, SuccessorsHaveDuplicateOffsets) {
+TEST(MachineIRScalarGuestContextOptimizer, SuccessorsHaveDuplicateOffsets) {
   Arena arena;
   x86_64::MachineIR machine_ir(&arena);
   x86_64::MachineIRBuilder builder(&machine_ir);
@@ -614,7 +614,7 @@ TEST(MachineIRLocalGuestContextOptimizer, SuccessorsHaveDuplicateOffsets) {
 
   ASSERT_EQ(x86_64::CheckMachineIR(machine_ir), x86_64::kMachineIRCheckSuccess);
 
-  auto optimizer = x86_64::LocalGuestContextOptimizer(&machine_ir, x86_64::OptimizeLocalParams());
+  auto optimizer = x86_64::ScalarGuestContextOptimizer(&machine_ir, x86_64::OptimizeLocalParams());
   optimizer.RemoveLocalGuestContextAccesses();
   ASSERT_EQ(x86_64::CheckMachineIR(machine_ir), x86_64::kMachineIRCheckSuccess);
 
@@ -629,7 +629,7 @@ TEST(MachineIRLocalGuestContextOptimizer, SuccessorsHaveDuplicateOffsets) {
 }
 
 // Test support for multiple predecessors.
-TEST(MachineIRLocalGuestContextOptimizer, GlobalContextOptimizationMultiplePreds) {
+TEST(MachineIRScalarGuestContextOptimizer, GlobalContextOptimizationMultiplePreds) {
   Arena arena;
   x86_64::MachineIR machine_ir(&arena);
   x86_64::MachineIRBuilder builder(&machine_ir);
@@ -750,7 +750,7 @@ TEST(MachineIRLocalGuestContextOptimizer, GlobalContextOptimizationMultiplePreds
 }
 
 // Test that we don't optimize when only a subset of predecessors has the mapping.
-TEST(MachineIRLocalGuestContextOptimizer, GlobalContextOptSomePredsMissing) {
+TEST(MachineIRScalarGuestContextOptimizer, GlobalContextOptSomePredsMissing) {
   Arena arena;
   x86_64::MachineIR machine_ir(&arena);
   x86_64::MachineIRBuilder builder(&machine_ir);
@@ -808,7 +808,7 @@ TEST(MachineIRLocalGuestContextOptimizer, GlobalContextOptSomePredsMissing) {
   EXPECT_EQ((*insn_it)->opcode(), kMachineOpCopy);
 }
 
-TEST(MachineIRLocalGuestContextOptimizer, LimitRegisters) {
+TEST(MachineIRScalarGuestContextOptimizer, LimitRegisters) {
   Arena arena;
   x86_64::MachineIR machine_ir(&arena);
 
@@ -874,7 +874,7 @@ TEST(MachineIRLocalGuestContextOptimizer, LimitRegisters) {
 
 // Test that PrepareGlobalMappingsForSuccessors prioritizes keeping offsets that
 // are closer in terms of position.
-TEST(MachineIRLocalGuestContextOptimizer, PrepareGlobalMappingsPrioritizesByPos) {
+TEST(MachineIRScalarGuestContextOptimizer, PrepareGlobalMappingsPrioritizesByPos) {
   Arena arena;
   x86_64::MachineIR machine_ir(&arena);
   x86_64::MachineIRBuilder builder(&machine_ir);
@@ -929,7 +929,7 @@ TEST(MachineIRLocalGuestContextOptimizer, PrepareGlobalMappingsPrioritizesByPos)
 
 // Test that we correctly clear mapping when the optimization pushes us over reg
 // limit.
-TEST(MachineIRLocalGuestContextOptimizer, LimitRegistersAfterOptimizing) {
+TEST(MachineIRScalarGuestContextOptimizer, LimitRegistersAfterOptimizing) {
   Arena arena;
   x86_64::MachineIR machine_ir(&arena);
 
@@ -976,7 +976,7 @@ TEST(MachineIRLocalGuestContextOptimizer, LimitRegistersAfterOptimizing) {
   ASSERT_EQ((*insn_it)->opcode(), kMachineOpJump);
 }
 
-TEST(MachineIRLocalGuestContextOptimizer, LimitRegistersWithOptimizedABI) {
+TEST(MachineIRScalarGuestContextOptimizer, LimitRegistersWithOptimizedABI) {
   Arena arena;
   x86_64::MachineIR machine_ir(&arena, x86_64::MachineIR::ABI::kOptimizedEnabled);
 
@@ -1023,7 +1023,7 @@ TEST(MachineIRLocalGuestContextOptimizer, LimitRegistersWithOptimizedABI) {
 
 // Test that we correctly clear mappings when the block uses too many registers
 // not caused by optimizations.
-TEST(MachineIRLocalGuestContextOptimizer, UnmapWhenOverused) {
+TEST(MachineIRScalarGuestContextOptimizer, UnmapWhenOverused) {
   Arena arena;
   x86_64::MachineIR machine_ir(&arena);
   x86_64::MachineIRBuilder builder(&machine_ir);
@@ -1061,17 +1061,17 @@ TEST(MachineIRLocalGuestContextOptimizer, UnmapWhenOverused) {
   ASSERT_EQ((*insn_it)->opcode(), kMachineOpJump);
 }
 
-TEST(MachineIRLocalGuestContextOptimizer, AddOffsetIfNotIgnored) {
+TEST(MachineIRScalarGuestContextOptimizer, AddOffsetIfNotIgnored) {
   Arena arena;
   x86_64::MachineIR machine_ir(&arena);
 
-  x86_64::LocalGuestContextOptimizer optimizer(&machine_ir,
-                                               x86_64::OptimizeLocalParams{
-                                                   .general_reg_limit = 2,
-                                                   .simd_reg_limit = 2,
-                                               });
+  x86_64::ScalarGuestContextOptimizer optimizer(&machine_ir,
+                                                x86_64::OptimizeLocalParams{
+                                                    .general_reg_limit = 2,
+                                                    .simd_reg_limit = 2,
+                                                });
 
-  x86_64::LocalGuestContextOptimizer::OffsetPopulator offset_populator(optimizer);
+  x86_64::ScalarGuestContextOptimizer::OffsetPopulator offset_populator(optimizer);
 
   ArenaVector<std::pair<uint32_t, uint16_t>> offsets(&arena);
   offset_populator.AddOffsetIfNotIgnored(offsets, 0, GetThreadStateRegOffset(0));
