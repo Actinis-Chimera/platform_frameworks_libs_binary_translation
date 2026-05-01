@@ -47,6 +47,23 @@ using MemRegUsageMap = ArenaVector<std::optional<MappedRegUsage>>;
 
 class LocalGuestContextOptimizer {
  public:
+  class OffsetPopulator {
+   public:
+    OffsetPopulator(LocalGuestContextOptimizer& outer) : outer_ref_(outer) {}
+
+    void AddOffsetIfNotIgnored(ArenaVector<std::pair<uint32_t, uint16_t>>& offsets,
+                               uint32_t pos,
+                               uint32_t disp);
+    void Ignore(uint32_t disp) { ignored_.set(disp); }
+    void PopulateOffsetsUsed(MachineBasicBlock* bb);
+
+   private:
+    LocalGuestContextOptimizer& outer_ref_;
+    std::bitset<sizeof(CPUState)> ignored_;
+    size_t gen_regs_added_;
+    size_t simd_regs_added_;
+  };
+
   struct DispRegMapping {
     uint32_t disp;
     MappedValue value;
@@ -96,12 +113,6 @@ class LocalGuestContextOptimizer {
     RegLifetimeCounter reg_counter;
   };
 
-  void AddOffsetIfNotIgnored(std::bitset<sizeof(CPUState)>& ignored,
-                             ArenaVector<std::pair<uint32_t, uint16_t>>& offsets,
-                             size_t& gen_regs_added,
-                             size_t& simd_regs_added,
-                             size_t pos,
-                             uint32_t disp);
   MachineReg PropagatePredecessorReg(MachineBasicBlock* bb,
                                      uint32_t disp,
                                      const MachineRegClass* reg_class);

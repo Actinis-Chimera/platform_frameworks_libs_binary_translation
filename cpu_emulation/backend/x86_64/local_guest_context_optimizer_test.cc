@@ -19,6 +19,7 @@
 
 #include <cstddef>
 #include <variant>
+#include <vector>
 
 #include "berberis/backend/x86_64/local_guest_context_optimizer.h"
 
@@ -1058,6 +1059,44 @@ TEST(MachineIRLocalGuestContextOptimizer, UnmapWhenOverused) {
   ASSERT_EQ((*insn_it++)->opcode(), kMachineOpMovqRegMemBaseDisp);
   ASSERT_EQ((*insn_it++)->opcode(), kMachineOpXorqRegReg);
   ASSERT_EQ((*insn_it)->opcode(), kMachineOpJump);
+}
+
+TEST(MachineIRLocalGuestContextOptimizer, AddOffsetIfNotIgnored) {
+  Arena arena;
+  x86_64::MachineIR machine_ir(&arena);
+
+  x86_64::LocalGuestContextOptimizer optimizer(&machine_ir,
+                                               x86_64::OptimizeLocalParams{
+                                                   .general_reg_limit = 2,
+                                                   .simd_reg_limit = 2,
+                                               });
+
+  x86_64::LocalGuestContextOptimizer::OffsetPopulator offset_populator(optimizer);
+
+  ArenaVector<std::pair<uint32_t, uint16_t>> offsets(&arena);
+  offset_populator.AddOffsetIfNotIgnored(offsets, 0, GetThreadStateRegOffset(0));
+  // Should be ignored due to duplicate.
+  offset_populator.AddOffsetIfNotIgnored(offsets, 1, GetThreadStateRegOffset(0));
+  offset_populator.AddOffsetIfNotIgnored(offsets, 1, GetThreadStateRegOffset(1));
+  // Should be ignored because full.
+  offset_populator.AddOffsetIfNotIgnored(offsets, 2, GetThreadStateRegOffset(2));
+
+  std::vector<std::pair<uint32_t, uint16_t>> expected_offsets{
+      std::pair{0, GetThreadStateRegOffset(0)}, std::pair{1, GetThreadStateRegOffset(1)}};
+
+  if (DoesCpuStateHaveDedicatedSimdRegs()) {
+    offset_populator.AddOffsetIfNotIgnored(offsets, 3, GetThreadStateSimdRegOffset(0));
+    // Should be ignored due to duplicate.
+    offset_populator.AddOffsetIfNotIgnored(offsets, 4, GetThreadStateSimdRegOffset(0));
+    offset_populator.AddOffsetIfNotIgnored(offsets, 4, GetThreadStateSimdRegOffset(4));
+    // Should be ignored because full.
+    offset_populator.AddOffsetIfNotIgnored(offsets, 5, GetThreadStateSimdRegOffset(5));
+
+    expected_offsets.push_back(std::pair{3, GetThreadStateSimdRegOffset(0)});
+    expected_offsets.push_back(std::pair{4, GetThreadStateSimdRegOffset(4)});
+  }
+
+  EXPECT_THAT(offsets, testing::ElementsAreArray(expected_offsets));
 }
 
 }  // namespace
