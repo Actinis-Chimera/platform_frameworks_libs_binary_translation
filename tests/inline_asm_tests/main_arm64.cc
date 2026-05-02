@@ -1311,7 +1311,7 @@ TEST(Arm64InsnTest, AsmConvertF32U32x4Truncate) {
   ASSERT_EQ(AsmFcvtzu(arg2), MakeUInt128(0x0000'0006'0000'0006ULL, 0x0000'0007'0000'0006ULL));
 }
 
-TEST(Arm64InsnTest, AsmConvertF64I64x4TieAway) {
+TEST(Arm64InsnTest, AsmConvertF64I64x2TieAway) {
   constexpr auto AsmFcvtas = ASM_INSN_WRAP_FUNC_W_RES_W_ARG("fcvtas %0.2d, %1.2d");
   __uint128_t arg1 = MakeF64x2(-7.50, -6.75);
   ASSERT_EQ(AsmFcvtas(arg1), MakeUInt128(0xffff'ffff'ffff'fff8ULL, 0xffff'ffff'ffff'fff9ULL));
@@ -1323,7 +1323,7 @@ TEST(Arm64InsnTest, AsmConvertF64I64x4TieAway) {
   ASSERT_EQ(AsmFcvtas(arg4), MakeUInt128(0x0000'0000'0000'0007ULL, 0x0000'0000'0000'0008ULL));
 }
 
-TEST(Arm64InsnTest, AsmConvertF64U64x4TieAway) {
+TEST(Arm64InsnTest, AsmConvertF64U64x2TieAway) {
   constexpr auto AsmFcvtau = ASM_INSN_WRAP_FUNC_W_RES_W_ARG("fcvtau %0.2d, %1.2d");
   __uint128_t arg1 = MakeF64x2(-7.50, -6.75);
   ASSERT_EQ(AsmFcvtau(arg1), MakeUInt128(0x0000'0000'0000'0000ULL, 0x0000'0000'0000'0000ULL));
@@ -1335,7 +1335,7 @@ TEST(Arm64InsnTest, AsmConvertF64U64x4TieAway) {
   ASSERT_EQ(AsmFcvtau(arg4), MakeUInt128(0x0000'0000'0000'0007ULL, 0x0000'0000'0000'0008ULL));
 }
 
-TEST(Arm64InsnTest, AsmConvertF64I64x4NegInf) {
+TEST(Arm64InsnTest, AsmConvertF64I64x2NegInf) {
   constexpr auto AsmFcvtms = ASM_INSN_WRAP_FUNC_W_RES_W_ARG("fcvtms %0.2d, %1.2d");
   __uint128_t arg1 = MakeF64x2(-7.50, -6.75);
   ASSERT_EQ(AsmFcvtms(arg1), MakeUInt128(0xffff'ffff'ffff'fff8ULL, 0xffff'ffff'ffff'fff9ULL));
@@ -1347,7 +1347,7 @@ TEST(Arm64InsnTest, AsmConvertF64I64x4NegInf) {
   ASSERT_EQ(AsmFcvtms(arg4), MakeUInt128(0x0000'0000'0000'0006ULL, 0x0000'0000'0000'0007ULL));
 }
 
-TEST(Arm64InsnTest, AsmConvertF64U64x4NegInf) {
+TEST(Arm64InsnTest, AsmConvertF64U64x2NegInf) {
   constexpr auto AsmFcvtmu = ASM_INSN_WRAP_FUNC_W_RES_W_ARG("fcvtmu %0.2d, %1.2d");
   __uint128_t arg1 = MakeF64x2(-7.50, -6.75);
   ASSERT_EQ(AsmFcvtmu(arg1), MakeUInt128(0x0000'0000'0000'0000ULL, 0x0000'0000'0000'0000ULL));
@@ -1359,7 +1359,7 @@ TEST(Arm64InsnTest, AsmConvertF64U64x4NegInf) {
   ASSERT_EQ(AsmFcvtmu(arg4), MakeUInt128(0x0000'0000'0000'0006ULL, 0x0000'0000'0000'0007ULL));
 }
 
-TEST(Arm64InsnTest, AsmConvertF64I64x4TieEven) {
+TEST(Arm64InsnTest, AsmConvertF64I64x2TieEven) {
   constexpr auto AsmFcvtns = ASM_INSN_WRAP_FUNC_W_RES_W_ARG("fcvtns %0.2d, %1.2d");
   __uint128_t arg1 = MakeF64x2(-7.50, -6.75);
   ASSERT_EQ(AsmFcvtns(arg1), MakeUInt128(0xffff'ffff'ffff'fff8ULL, 0xffff'ffff'ffff'fff9ULL));
@@ -1371,7 +1371,7 @@ TEST(Arm64InsnTest, AsmConvertF64I64x4TieEven) {
   ASSERT_EQ(AsmFcvtns(arg4), MakeUInt128(0x0000'0000'0000'0007ULL, 0x0000'0000'0000'0008ULL));
 }
 
-TEST(Arm64InsnTest, AsmConvertF64U64x4TieEven) {
+TEST(Arm64InsnTest, AsmConvertF64U64x2TieEven) {
   constexpr auto AsmFcvtnu = ASM_INSN_WRAP_FUNC_W_RES_W_ARG("fcvtnu %0.2d, %1.2d");
   __uint128_t arg1 = MakeF64x2(-7.50, -6.75);
   ASSERT_EQ(AsmFcvtnu(arg1), MakeUInt128(0x0000'0000'0000'0000ULL, 0x0000'0000'0000'0000ULL));
@@ -1383,7 +1383,7 @@ TEST(Arm64InsnTest, AsmConvertF64U64x4TieEven) {
   ASSERT_EQ(AsmFcvtnu(arg4), MakeUInt128(0x0000'0000'0000'0007ULL, 0x0000'0000'0000'0008ULL));
 }
 
-TEST(Arm64InsnTest, AsmConvertF64I64x4PosInf) {
+TEST(Arm64InsnTest, AsmConvertF64I64x2PosInf) {
   constexpr auto AsmFcvtps = ASM_INSN_WRAP_FUNC_W_RES_W_ARG("fcvtps %0.2d, %1.2d");
   __uint128_t arg1 = MakeF64x2(-7.50, -6.75);
   ASSERT_EQ(AsmFcvtps(arg1), MakeUInt128(0xffff'ffff'ffff'fff9ULL, 0xffff'ffff'ffff'fffaULL));
@@ -1395,7 +1395,7 @@ TEST(Arm64InsnTest, AsmConvertF64I64x4PosInf) {
   ASSERT_EQ(AsmFcvtps(arg4), MakeUInt128(0x0000'0000'0000'0007ULL, 0x0000'0000'0000'0008ULL));
 }
 
-TEST(Arm64InsnTest, AsmConvertF64U64x4PosInf) {
+TEST(Arm64InsnTest, AsmConvertF64U64x2PosInf) {
   constexpr auto AsmFcvtpu = ASM_INSN_WRAP_FUNC_W_RES_W_ARG("fcvtpu %0.2d, %1.2d");
   __uint128_t arg1 = MakeF64x2(-7.50, -6.75);
   ASSERT_EQ(AsmFcvtpu(arg1), MakeUInt128(0x0000'0000'0000'0000ULL, 0x0000'0000'0000'0000ULL));
@@ -1407,7 +1407,7 @@ TEST(Arm64InsnTest, AsmConvertF64U64x4PosInf) {
   ASSERT_EQ(AsmFcvtpu(arg4), MakeUInt128(0x0000'0000'0000'0007ULL, 0x0000'0000'0000'0008ULL));
 }
 
-TEST(Arm64InsnTest, AsmConvertF64I64x4Truncate) {
+TEST(Arm64InsnTest, AsmConvertF64I64x2Truncate) {
   constexpr auto AsmFcvtzs = ASM_INSN_WRAP_FUNC_W_RES_W_ARG("fcvtzs %0.2d, %1.2d");
   __uint128_t arg1 = MakeF64x2(-7.50, -6.75);
   ASSERT_EQ(AsmFcvtzs(arg1), MakeUInt128(0xffff'ffff'ffff'fff9ULL, 0xffff'ffff'ffff'fffaULL));
@@ -1419,7 +1419,7 @@ TEST(Arm64InsnTest, AsmConvertF64I64x4Truncate) {
   ASSERT_EQ(AsmFcvtzs(arg4), MakeUInt128(0x0000'0000'0000'0006ULL, 0x0000'0000'0000'0007ULL));
 }
 
-TEST(Arm64InsnTest, AsmConvertF64U64x4Truncate) {
+TEST(Arm64InsnTest, AsmConvertF64U64x2Truncate) {
   constexpr auto AsmFcvtzu = ASM_INSN_WRAP_FUNC_W_RES_W_ARG("fcvtzu %0.2d, %1.2d");
   __uint128_t arg1 = MakeF64x2(-7.50, -6.75);
   ASSERT_EQ(AsmFcvtzu(arg1), MakeUInt128(0x0000'0000'0000'0000ULL, 0x0000'0000'0000'0000ULL));
@@ -2041,7 +2041,7 @@ TEST(Arm64InsnTest, AsmConvertF32x4Truncate) {
   ASSERT_EQ(AsmFcvtz(arg2), MakeF32x4(6.00f, 6.00f, 6.00f, 7.00f));
 }
 
-TEST(Arm64InsnTest, AsmConvertF64x4TieAway) {
+TEST(Arm64InsnTest, AsmConvertF64x2TieAway) {
   constexpr auto AsmFcvta = ASM_INSN_WRAP_FUNC_W_RES_W_ARG("frinta %0.2d, %1.2d");
   __uint128_t arg1 = MakeF64x2(-7.50, -6.75);
   ASSERT_EQ(AsmFcvta(arg1), MakeF64x2(-8.00, -7.00));
@@ -2053,7 +2053,7 @@ TEST(Arm64InsnTest, AsmConvertF64x4TieAway) {
   ASSERT_EQ(AsmFcvta(arg4), MakeF64x2(7.00, 8.00));
 }
 
-TEST(Arm64InsnTest, AsmConvertF64x4NegInf) {
+TEST(Arm64InsnTest, AsmConvertF64x2NegInf) {
   constexpr auto AsmFcvtm = ASM_INSN_WRAP_FUNC_W_RES_W_ARG("frintm %0.2d, %1.2d");
   __uint128_t arg1 = MakeF64x2(-7.50, -6.75);
   ASSERT_EQ(AsmFcvtm(arg1), MakeF64x2(-8.00, -7.00));
@@ -2065,7 +2065,7 @@ TEST(Arm64InsnTest, AsmConvertF64x4NegInf) {
   ASSERT_EQ(AsmFcvtm(arg4), MakeF64x2(6.00, 7.00));
 }
 
-TEST(Arm64InsnTest, AsmConvertF64x4TieEven) {
+TEST(Arm64InsnTest, AsmConvertF64x2TieEven) {
   constexpr auto AsmFcvtn = ASM_INSN_WRAP_FUNC_W_RES_W_ARG("frintn %0.2d, %1.2d");
   __uint128_t arg1 = MakeF64x2(-7.50, -6.75);
   ASSERT_EQ(AsmFcvtn(arg1), MakeF64x2(-8.00, -7.00));
@@ -2077,7 +2077,7 @@ TEST(Arm64InsnTest, AsmConvertF64x4TieEven) {
   ASSERT_EQ(AsmFcvtn(arg4), MakeF64x2(7.00, 8.00));
 }
 
-TEST(Arm64InsnTest, AsmConvertF64x4PosInf) {
+TEST(Arm64InsnTest, AsmConvertF64x2PosInf) {
   constexpr auto AsmFcvtp = ASM_INSN_WRAP_FUNC_W_RES_W_ARG("frintp %0.2d, %1.2d");
   __uint128_t arg1 = MakeF64x2(-7.50, -6.75);
   ASSERT_EQ(AsmFcvtp(arg1), MakeF64x2(-7.00, -6.00));
@@ -2089,7 +2089,7 @@ TEST(Arm64InsnTest, AsmConvertF64x4PosInf) {
   ASSERT_EQ(AsmFcvtp(arg4), MakeF64x2(7.00, 8.00));
 }
 
-TEST(Arm64InsnTest, AsmConvertF64x4Truncate) {
+TEST(Arm64InsnTest, AsmConvertF64x2Truncate) {
   constexpr auto AsmFcvtz = ASM_INSN_WRAP_FUNC_W_RES_W_ARG("frintz %0.2d, %1.2d");
   __uint128_t arg1 = MakeF64x2(-7.50, -6.75);
   ASSERT_EQ(AsmFcvtz(arg1), MakeF64x2(-7.00, -6.00));
@@ -4673,7 +4673,7 @@ TEST(Arm64InsnTest, MultiplyAndAccumulateI8x8) {
   ASSERT_EQ(res, MakeUInt128(0xc76f'1035'1337'865dULL, 0x0000'0000'0000'0000ULL));
 }
 
-TEST(Arm64InsnTest, MultiplyAndAccumulateI8x8IndexedElem) {
+TEST(Arm64InsnTest, MultiplyAndAccumulateI16x4IndexedElem) {
   __uint128_t arg1 = MakeUInt128(0x4143'3345'4776'2416ULL, 0x8625'1898'3569'4855ULL);
   __uint128_t arg2 = MakeUInt128(0x5346'4620'8046'6842ULL, 0x5906'9491'2933'1367ULL);
   __uint128_t arg3 = MakeUInt128(0x0355'8764'0247'4964ULL, 0x7326'3914'1992'7260ULL);
@@ -4681,7 +4681,7 @@ TEST(Arm64InsnTest, MultiplyAndAccumulateI8x8IndexedElem) {
   ASSERT_EQ(res, MakeUInt128(0x0e9b'c72e'5eb3'8710ULL, 0x0000'0000'0000'0000ULL));
 }
 
-TEST(Arm64InsnTest, MultiplyAndAccumulateI8x8IndexedElemPosition2) {
+TEST(Arm64InsnTest, MultiplyAndAccumulateI32x2IndexedElemPosition2) {
   __uint128_t arg1 = MakeUInt128(0x1431'4298'0919'0659ULL, 0x2509'3722'1696'4615ULL);
   __uint128_t arg2 = MakeUInt128(0x2686'8386'8942'7741ULL, 0x5599'1855'9252'4595ULL);
   __uint128_t arg3 = MakeUInt128(0x6099'1246'0805'1243ULL, 0x8843'9045'1244'1365ULL);
@@ -4689,7 +4689,7 @@ TEST(Arm64InsnTest, MultiplyAndAccumulateI8x8IndexedElemPosition2) {
   ASSERT_EQ(res, MakeUInt128(0x6ce7'ccbe'dccd'c110ULL, 0x0000'0000'0000'0000ULL));
 }
 
-TEST(Arm64InsnTest, MultiplyAndSubtractI8x8IndexedElem) {
+TEST(Arm64InsnTest, MultiplyAndSubtractI16x4IndexedElem) {
   __uint128_t arg1 = MakeUInt128(0x8297'4555'7067'4983ULL, 0x8505'4945'8858'6926ULL);
   __uint128_t arg2 = MakeUInt128(0x6549'9119'8818'3479ULL, 0x7753'5663'6980'7426ULL);
   __uint128_t arg3 = MakeUInt128(0x4524'9192'1732'1721ULL, 0x4772'3501'4144'1973ULL);
@@ -6586,7 +6586,7 @@ TEST(Arm64InsnTest, SignedAbsoluteDifferenceInt16x8) {
   ASSERT_EQ(res, MakeUInt128(0x8ef2'08e1'7a01'd496ULL, 0x98e1'134f'1efe'1eb1ULL));
 }
 
-TEST(Arm64InsnTest, SignedAbsoluteDifferenceLongInt16x8) {
+TEST(Arm64InsnTest, SignedAbsoluteDifferenceLongInt16x4) {
   __uint128_t arg1 = MakeUInt128(0x7419'8509'7334'6267ULL, 0x9332'1072'6868'7076ULL);
   __uint128_t arg2 = MakeUInt128(0x8062'6399'1936'1965ULL, 0x0440'9954'2167'6278ULL);
   __uint128_t res = ASM_INSN_WRAP_FUNC_W_RES_WW_ARG("sabdl %0.4s, %1.4h, %2.4h")(arg1, arg2);
@@ -6671,7 +6671,7 @@ TEST(Arm64InsnTest, UnsignedAbsoluteDifferenceInt16x8) {
   ASSERT_EQ(res, MakeUInt128(0x052d'1c0e'3104'10c4ULL, 0x63c4'0114'2bec'044fULL));
 }
 
-TEST(Arm64InsnTest, UnsignedAbsoluteDifferenceLongInt16x8) {
+TEST(Arm64InsnTest, UnsignedAbsoluteDifferenceLongInt16x4) {
   __uint128_t arg1 = MakeUInt128(0x1614'5855'0583'9727ULL, 0x4209'8090'9781'7293ULL);
   __uint128_t arg2 = MakeUInt128(0x2393'0106'7663'8682ULL, 0x4040'1113'0402'4700ULL);
   __uint128_t res = ASM_INSN_WRAP_FUNC_W_RES_WW_ARG("uabdl %0.4s, %1.4h, %2.4h")(arg1, arg2);
@@ -6929,35 +6929,35 @@ TEST(Arm64InsnTest, UnsignedMultiplyLongInt8x8Upper) {
   ASSERT_EQ(res, MakeUInt128(0x07e8'0fc0'04f8'4598ULL, 0x3018'1ccd'0bae'26b8ULL));
 }
 
-TEST(Arm64InsnTest, SignedMultiplyLongInt8x8IndexedElem) {
+TEST(Arm64InsnTest, SignedMultiplyLongInt16x4IndexedElemPosition2) {
   __uint128_t arg1 = MakeUInt128(0x9293'4595'8897'0695ULL, 0x3653'4940'6034'0216ULL);
   __uint128_t arg2 = MakeUInt128(0x6544'3755'8900'4563ULL, 0x2882'2505'4525'5640ULL);
   __uint128_t res = ASM_INSN_WRAP_FUNC_W_RES_WW_ARG("smull %0.4s, %1.4h, %2.h[2]")(arg1, arg2);
   ASSERT_EQ(res, MakeUInt128(0xe630'cb23'016c'3279ULL, 0xe859'3fcf'0f0a'1d79ULL));
 }
 
-TEST(Arm64InsnTest, SignedMultiplyLongInt8x8IndexedElemUpper) {
+TEST(Arm64InsnTest, SignedMultiplyLongInt16x8IndexedElemUpperPosition2) {
   __uint128_t arg1 = MakeUInt128(0x9279'0682'1207'3883ULL, 0x7781'4233'5628'2360ULL);
   __uint128_t arg2 = MakeUInt128(0x8963'2080'6822'2468ULL, 0x0122'4826'1177'1858ULL);
   __uint128_t res = ASM_INSN_WRAP_FUNC_W_RES_WW_ARG("smull2 %0.4s, %1.8h, %2.h[2]")(arg1, arg2);
   ASSERT_EQ(res, MakeUInt128(0x0af0'1400'047d'b000ULL, 0x0f2b'e080'0867'7980ULL));
 }
 
-TEST(Arm64InsnTest, UnsignedMultiplyLongInt8x8IndexedElem) {
+TEST(Arm64InsnTest, UnsignedMultiplyLongInt16x4IndexedElemPosition2) {
   __uint128_t arg1 = MakeUInt128(0x9086'9960'3302'7634ULL, 0x7870'8108'1754'5011ULL);
   __uint128_t arg2 = MakeUInt128(0x9307'1412'2339'0866ULL, 0x3938'3395'2942'5786ULL);
   __uint128_t res = ASM_INSN_WRAP_FUNC_W_RES_WW_ARG("umull %0.4s, %1.4h, %2.h[2]")(arg1, arg2);
   ASSERT_EQ(res, MakeUInt128(0x03ff'be24'0944'5fa8ULL, 0x0b54'a16c'0c06'48c0ULL));
 }
 
-TEST(Arm64InsnTest, UnsignedMultiplyLongInt8x8IndexedElem2) {
+TEST(Arm64InsnTest, UnsignedMultiplyLongInt16x4IndexedElemPosition4) {
   __uint128_t arg1 = MakeUInt128(0x9132'7104'9547'8599ULL, 0x1801'9696'7835'3214ULL);
   __uint128_t arg2 = MakeUInt128(0x6444'1189'2606'3152ULL, 0x6618'1674'4319'3550ULL);
   __uint128_t res = ASM_INSN_WRAP_FUNC_W_RES_WW_ARG("umull %0.4s, %1.4h, %2.h[4]")(arg1, arg2);
   ASSERT_EQ(res, MakeUInt128(0x1f16'5930'1bd2'6cd0ULL, 0x1e3c'b9a0'1789'2540ULL));
 }
 
-TEST(Arm64InsnTest, UnsignedMultiplyLongInt8x8IndexedElemUpper) {
+TEST(Arm64InsnTest, UnsignedMultiplyLongInt16x8IndexedElemUpperPosition2) {
   __uint128_t arg1 = MakeUInt128(0x9815'7936'7897'6697ULL, 0x4220'5750'5968'3440ULL);
   __uint128_t arg2 = MakeUInt128(0x8697'3502'0141'0206ULL, 0x7235'8502'0072'4522ULL);
   __uint128_t res = ASM_INSN_WRAP_FUNC_W_RES_WW_ARG("umull2 %0.4s, %1.8h, %2.h[2]")(arg1, arg2);
@@ -6985,7 +6985,7 @@ TEST(Arm64InsnTest, UnsignedMultiplyLongInt16x4IndexedElem) {
   ASSERT_EQ(res, MakeUInt128(0x01ac'62cc'03e0'b8b8ULL, 0x04bd'c564'0508'1c40ULL));
 }
 
-TEST(Arm64InsnTest, UnsignedMultiplyLongInt16x4IndexedElemUpper) {
+TEST(Arm64InsnTest, UnsignedMultiplyLongInt16x8IndexedElemPosition2Upper) {
   __uint128_t arg1 = MakeUInt128(0x9815'7936'7897'6697ULL, 0x4220'5750'5968'3440ULL);
   __uint128_t arg2 = MakeUInt128(0x8697'3502'0141'0206ULL, 0x7235'8502'0072'4522ULL);
   __uint128_t res = ASM_INSN_WRAP_FUNC_W_RES_WW_ARG("umull2 %0.4s, %1.8h, %2.h[2]")(arg1, arg2);
@@ -8087,7 +8087,7 @@ TEST(Arm64InsnTest, UnsignedSaturatingShiftRightNarrowInt16x8) {
   ASSERT_TRUE(IsQcBitSet(fpsr2));
 }
 
-TEST(Arm64InsnTest, UnignedSaturatingShiftRightNarrowInt16x8Upper) {
+TEST(Arm64InsnTest, UnsignedSaturatingShiftRightNarrowInt16x8Upper) {
   constexpr auto AsmUqshrn2 = ASM_INSN_WRAP_FUNC_WQ_RES_W0_ARG("uqshrn2 %0.16b, %2.8h, #4");
 
   __uint128_t arg1 = MakeUInt128(0x0441'0184'0741'0768ULL, 0x0981'0663'0724'0048ULL);
