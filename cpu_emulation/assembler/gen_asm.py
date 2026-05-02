@@ -199,6 +199,9 @@ def _gen_register_read_write_info(insn, arch):
   for usage in ('use', 'def'):
     arg_count = 0
     for arg in insn.get('args'):
+      # This code is not intended for macro instructions, so we don't need to
+      # process def_early_clobber.
+      assert(arg.get('usage') != 'def_early_clobber')
       if asm_defs.is_implicit_reg(arg.get('class')):
         implicit_fixed_reg = _get_implicit_fixed_register(arg.get('class'))
         if implicit_fixed_reg and (arg.get('usage') == usage or arg.get('usage') == "use_def"):
