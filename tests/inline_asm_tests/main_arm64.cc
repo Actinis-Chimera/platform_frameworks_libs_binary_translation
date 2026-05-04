@@ -6929,6 +6929,20 @@ TEST(Arm64InsnTest, UnsignedMultiplyLongInt8x8Upper) {
   ASSERT_EQ(res, MakeUInt128(0x07e8'0fc0'04f8'4598ULL, 0x3018'1ccd'0bae'26b8ULL));
 }
 
+TEST(Arm64InsnTest, SignedMultiplyLongInt32x2) {
+  __uint128_t arg1 = MakeUInt128(0x8765'4321'1234'5678ULL, 0x0000'0000'0000'0000ULL);
+  __uint128_t arg2 = MakeUInt128(0xffff'ffff'0000'0002ULL, 0x0000'0000'0000'0000ULL);
+  __uint128_t res = ASM_INSN_WRAP_FUNC_W_RES_WW_ARG("smull %0.2d, %1.2s, %2.2s")(arg1, arg2);
+  ASSERT_EQ(res, MakeUInt128(0x0000'0000'2468'acf0ULL, 0x0000'0000'789a'bcdfULL));
+}
+
+TEST(Arm64InsnTest, UnsignedMultiplyLongInt32x2) {
+  __uint128_t arg1 = MakeUInt128(0x8765'4321'1234'5678ULL, 0x0000'0000'0000'0000ULL);
+  __uint128_t arg2 = MakeUInt128(0xffff'ffff'0000'0002ULL, 0x0000'0000'0000'0000ULL);
+  __uint128_t res = ASM_INSN_WRAP_FUNC_W_RES_WW_ARG("umull %0.2d, %1.2s, %2.2s")(arg1, arg2);
+  ASSERT_EQ(res, MakeUInt128(0x0000'0000'2468'acf0ULL, 0x8765'4320'789a'bcdfULL));
+}
+
 TEST(Arm64InsnTest, SignedMultiplyLongInt16x4IndexedElemPosition2) {
   __uint128_t arg1 = MakeUInt128(0x9293'4595'8897'0695ULL, 0x3653'4940'6034'0216ULL);
   __uint128_t arg2 = MakeUInt128(0x6544'3755'8900'4563ULL, 0x2882'2505'4525'5640ULL);
