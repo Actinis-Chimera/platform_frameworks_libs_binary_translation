@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-#include "berberis/backend/x86_64/local_guest_context_optimizer.h"
+#include "berberis/backend/x86_64/scalar_guest_context_optimizer.h"
 
 #include <bitset>
 #include <cstddef>
@@ -32,7 +32,7 @@ namespace berberis::x86_64 {
 
 using OffsetCounterMap = ArenaVector<std::pair<size_t, int>>;
 
-void LocalGuestContextOptimizer::UnmapOlderThan(size_t pos, RegType reg_type_to_unmap) {
+void ScalarGuestContextOptimizer::UnmapOlderThan(size_t pos, RegType reg_type_to_unmap) {
   MemRegUsageMap& mem_reg_map = context_map_.mem_reg_map;
   RegLifetimeCounter& reg_counter = context_map_.reg_counter;
   for (auto& mapping : mem_reg_map) {
@@ -60,7 +60,7 @@ void LocalGuestContextOptimizer::UnmapOlderThan(size_t pos, RegType reg_type_to_
   }
 }
 
-void LocalGuestContextOptimizer::RemoveLocalGuestContextAccesses() {
+void ScalarGuestContextOptimizer::RemoveLocalGuestContextAccesses() {
   MachineBasicBlockList nonloop_nodes(machine_ir_->arena());
   // We need reverse post order for global guest context optimization.
   ReorderBasicBlocksInReversePostOrder(machine_ir_);
@@ -117,8 +117,8 @@ void LocalGuestContextOptimizer::RemoveLocalGuestContextAccesses() {
   }
 }
 
-bool LocalGuestContextOptimizer::EligibleForGlobalOpt(const MachineBasicBlockList& nonloop_nodes,
-                                                      MachineBasicBlock* bb) {
+bool ScalarGuestContextOptimizer::EligibleForGlobalOpt(const MachineBasicBlockList& nonloop_nodes,
+                                                       MachineBasicBlock* bb) {
   if (!Contains(nonloop_nodes, bb)) {
     return false;
   }
@@ -131,9 +131,8 @@ bool LocalGuestContextOptimizer::EligibleForGlobalOpt(const MachineBasicBlockLis
   return true;
 }
 
-LocalGuestContextOptimizer::DispRegMapping* LocalGuestContextOptimizer::FindGlobalMappingWithOffset(
-    MachineBasicBlock* bb,
-    uint32_t offset) {
+ScalarGuestContextOptimizer::DispRegMapping*
+ScalarGuestContextOptimizer::FindGlobalMappingWithOffset(MachineBasicBlock* bb, uint32_t offset) {
   auto& pred_mappings = global_mappings_.at(bb->id());
   for (auto& m : pred_mappings) {
     if (m.disp == offset) {
@@ -143,7 +142,7 @@ LocalGuestContextOptimizer::DispRegMapping* LocalGuestContextOptimizer::FindGlob
   return nullptr;
 }
 
-void LocalGuestContextOptimizer::InitMemRegMapFromPreds(MachineBasicBlock* bb) {
+void ScalarGuestContextOptimizer::InitMemRegMapFromPreds(MachineBasicBlock* bb) {
   MemRegUsageMap& mem_reg_map = context_map_.mem_reg_map;
   if (bb->in_edges().size() == 1) {
     auto* pred_bb = bb->in_edges().front()->src();
@@ -181,7 +180,7 @@ void LocalGuestContextOptimizer::InitMemRegMapFromPreds(MachineBasicBlock* bb) {
   }
 }
 
-void LocalGuestContextOptimizer::OffsetPopulator::AddOffsetIfNotIgnored(
+void ScalarGuestContextOptimizer::OffsetPopulator::AddOffsetIfNotIgnored(
     ArenaVector<std::pair<uint32_t, uint16_t>>& offsets,
     uint32_t pos,
     uint32_t disp) {
@@ -202,7 +201,7 @@ void LocalGuestContextOptimizer::OffsetPopulator::AddOffsetIfNotIgnored(
   }
 }
 
-void LocalGuestContextOptimizer::OffsetPopulator::PopulateOffsetsUsed(MachineBasicBlock* bb) {
+void ScalarGuestContextOptimizer::OffsetPopulator::PopulateOffsetsUsed(MachineBasicBlock* bb) {
   auto& offsets = outer_ref_.offsets_used_.at(bb->id());
   size_t pos = 0;
   for (auto* insn : bb->insn_list()) {
@@ -257,7 +256,7 @@ void LocalGuestContextOptimizer::OffsetPopulator::PopulateOffsetsUsed(MachineBas
   }
 }
 
-void LocalGuestContextOptimizer::PopulateOffsetsUsed(const MachineBasicBlockList& nonloop_nodes) {
+void ScalarGuestContextOptimizer::PopulateOffsetsUsed(const MachineBasicBlockList& nonloop_nodes) {
   CHECK(machine_ir_->bb_order() == MachineIR::BasicBlockOrder::kReversePostOrder);
 
   for (auto it = machine_ir_->bb_list().rbegin(); it != machine_ir_->bb_list().rend(); it++) {
@@ -271,9 +270,9 @@ void LocalGuestContextOptimizer::PopulateOffsetsUsed(const MachineBasicBlockList
   }
 }
 
-MachineReg LocalGuestContextOptimizer::PropagatePredecessorReg(MachineBasicBlock* bb,
-                                                               uint32_t disp,
-                                                               const MachineRegClass* reg_class) {
+MachineReg ScalarGuestContextOptimizer::PropagatePredecessorReg(MachineBasicBlock* bb,
+                                                                uint32_t disp,
+                                                                const MachineRegClass* reg_class) {
   if (bb->in_edges().size() == 1) {
     MachineBasicBlock* pred_bb = bb->in_edges().front()->src();
 
@@ -342,7 +341,7 @@ MachineReg LocalGuestContextOptimizer::PropagatePredecessorReg(MachineBasicBlock
 // Optimizes a GET instruction if possible by replacing with COPY, while
 // also setting up the mapping for future optimizations. On successful
 // optimization, returns the source register we made a copy from.
-std::optional<MachineReg> LocalGuestContextOptimizer::ReplaceGetAndUpdateMap(
+std::optional<MachineReg> ScalarGuestContextOptimizer::ReplaceGetAndUpdateMap(
     MachineBasicBlock* bb,
     const MachineInsnList::iterator insn_it) {
   auto* insn = AsMachineInsnX86_64(*insn_it);
@@ -376,8 +375,8 @@ std::optional<MachineReg> LocalGuestContextOptimizer::ReplaceGetAndUpdateMap(
   return std::nullopt;
 }
 
-void LocalGuestContextOptimizer::ReplacePutAndUpdateMap(MachineBasicBlock* bb,
-                                                        const MachineInsnList::iterator insn_it) {
+void ScalarGuestContextOptimizer::ReplacePutAndUpdateMap(MachineBasicBlock* bb,
+                                                         const MachineInsnList::iterator insn_it) {
   auto* insn = AsMachineInsnX86_64(*insn_it);
   auto disp = insn->disp();
   auto& mem_reg_map = context_map_.mem_reg_map;
@@ -397,7 +396,7 @@ void LocalGuestContextOptimizer::ReplacePutAndUpdateMap(MachineBasicBlock* bb,
   mem_reg_map[disp] = {new_value, {insn_it}};
 }
 
-void LocalGuestContextOptimizer::PrepareGlobalMappingsForSuccessors(MachineBasicBlock* bb) {
+void ScalarGuestContextOptimizer::PrepareGlobalMappingsForSuccessors(MachineBasicBlock* bb) {
   auto& used_offsets = offsets_reservation_;
   auto& mem_reg_map = context_map_.mem_reg_map;
   auto& reg_counter = context_map_.reg_counter;
@@ -449,7 +448,9 @@ void LocalGuestContextOptimizer::PrepareGlobalMappingsForSuccessors(MachineBasic
   }
 }
 
-void LocalGuestContextOptimizer::UpdateRegLastUse(MachineReg reg, size_t new_pos, uint32_t offset) {
+void ScalarGuestContextOptimizer::UpdateRegLastUse(MachineReg reg,
+                                                   size_t new_pos,
+                                                   uint32_t offset) {
   const size_t kLimit = IsSimdOffset(offset) ? params_.simd_reg_limit : params_.general_reg_limit;
   std::optional<size_t> pos_over_limit =
       context_map_.reg_counter.UpdateLastUse(reg, new_pos, kLimit);
@@ -461,7 +462,7 @@ void LocalGuestContextOptimizer::UpdateRegLastUse(MachineReg reg, size_t new_pos
 
 void RemoveLocalGuestContextAccesses(x86_64::MachineIR* machine_ir,
                                      const OptimizeLocalParams& params) {
-  LocalGuestContextOptimizer optimizer(machine_ir, params);
+  ScalarGuestContextOptimizer optimizer(machine_ir, params);
   optimizer.RemoveLocalGuestContextAccesses();
 }
 

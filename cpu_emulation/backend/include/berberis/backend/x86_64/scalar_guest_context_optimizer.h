@@ -14,8 +14,8 @@
  * limitations under the License.
  */
 
-#ifndef BERBERIS_BACKEND_X86_64_LOCAL_GUEST_CONTEXT_OPTIMIZER_H_
-#define BERBERIS_BACKEND_X86_64_LOCAL_GUEST_CONTEXT_OPTIMIZER_H_
+#ifndef BERBERIS_BACKEND_X86_64_SCALAR_GUEST_CONTEXT_OPTIMIZER_H_
+#define BERBERIS_BACKEND_X86_64_SCALAR_GUEST_CONTEXT_OPTIMIZER_H_
 
 #include <bitset>
 #include <cstddef>
@@ -45,11 +45,11 @@ struct MappedRegUsage {
 
 using MemRegUsageMap = ArenaVector<std::optional<MappedRegUsage>>;
 
-class LocalGuestContextOptimizer {
+class ScalarGuestContextOptimizer {
  public:
   class OffsetPopulator {
    public:
-    OffsetPopulator(LocalGuestContextOptimizer& outer) : outer_ref_(outer) {}
+    OffsetPopulator(ScalarGuestContextOptimizer& outer) : outer_ref_(outer) {}
 
     void AddOffsetIfNotIgnored(ArenaVector<std::pair<uint32_t, uint16_t>>& offsets,
                                uint32_t pos,
@@ -58,7 +58,7 @@ class LocalGuestContextOptimizer {
     void PopulateOffsetsUsed(MachineBasicBlock* bb);
 
    private:
-    LocalGuestContextOptimizer& outer_ref_;
+    ScalarGuestContextOptimizer& outer_ref_;
     std::bitset<sizeof(CPUState)> ignored_;
     size_t gen_regs_added_;
     size_t simd_regs_added_;
@@ -69,8 +69,8 @@ class LocalGuestContextOptimizer {
     MappedValue value;
   };
 
-  explicit LocalGuestContextOptimizer(x86_64::MachineIR* machine_ir,
-                                      const OptimizeLocalParams& params)
+  explicit ScalarGuestContextOptimizer(x86_64::MachineIR* machine_ir,
+                                       const OptimizeLocalParams& params)
       : machine_ir_(machine_ir),
         context_map_(
             ContextMapping{MemRegUsageMap(sizeof(CPUState), std::nullopt, machine_ir->arena()),
@@ -146,4 +146,4 @@ void RemoveLocalGuestContextAccesses(x86_64::MachineIR* machine_ir,
 
 }  // namespace berberis::x86_64
 
-#endif  // BERBERIS_BACKEND_X86_64_LOCAL_GUEST_CONTEXT_OPTIMIZER_H_
+#endif  // BERBERIS_BACKEND_X86_64_SCALAR_GUEST_CONTEXT_OPTIMIZER_H_
