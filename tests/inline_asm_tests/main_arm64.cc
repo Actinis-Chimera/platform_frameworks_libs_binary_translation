@@ -3182,37 +3182,9 @@ TEST(Arm64InsnTest, MaxNumberF32x4) {
                                std::bit_cast<uint32_t>(-1.0f));
   ASSERT_EQ(AsmFmaxnm(arg3, arg4), MakeF32x4(1.0f, -1.0f, 1.0f, -1.0f));
 
-  __uint128_t arg5 = MakeU32x4(std::bit_cast<uint32_t>(1.0f),
-                               std::bit_cast<uint32_t>(-1.0f),
-                               kSignalingNaN32AsInteger_1,
-                               kQuietNaN32AsInteger);
-  __uint128_t arg6 = MakeU32x4(kSignalingNaN32AsInteger_1,
-                               kQuietNaN32AsInteger,
-                               std::bit_cast<uint32_t>(1.0f),
-                               std::bit_cast<uint32_t>(-1.0f));
-  ASSERT_EQ(AsmFmaxnm(arg5, arg6),
-            MakeF32x4(std::bit_cast<float>(kDefaultNaN32AsInteger),
-                      -1.0f,
-                      std::bit_cast<float>(kDefaultNaN32AsInteger),
-                      -1.0f));
-
-  __uint128_t arg7 = MakeU32x4(kSignalingNaN32AsInteger_1,
-                               kSignalingNaN32AsInteger_1,
-                               kQuietNaN32AsInteger,
-                               kQuietNaN32AsInteger);
-  __uint128_t arg8 = MakeU32x4(kSignalingNaN32AsInteger_1,
-                               kQuietNaN32AsInteger,
-                               kSignalingNaN32AsInteger_1,
-                               kQuietNaN32AsInteger);
-  ASSERT_EQ(AsmFmaxnm(arg7, arg8),
-            MakeF32x4(std::bit_cast<float>(kDefaultNaN32AsInteger),
-                      std::bit_cast<float>(kDefaultNaN32AsInteger),
-                      std::bit_cast<float>(kDefaultNaN32AsInteger),
-                      std::bit_cast<float>(kDefaultNaN32AsInteger)));
-
-  __uint128_t arg9 = MakeF32x4(-0.0f, -0.0f, 0.0f, 0.0f);
-  __uint128_t arg10 = MakeF32x4(-0.0f, 0.0f, -0.0f, 0.0f);
-  ASSERT_EQ(AsmFmaxnm(arg9, arg10), MakeF32x4(-0.0f, 0.0f, 0.0f, 0.0f));
+  __uint128_t arg5 = MakeF32x4(-0.0f, -0.0f, 0.0f, 0.0f);
+  __uint128_t arg6 = MakeF32x4(-0.0f, 0.0f, -0.0f, 0.0f);
+  ASSERT_EQ(AsmFmaxnm(arg5, arg6), MakeF32x4(-0.0f, 0.0f, 0.0f, 0.0f));
 }
 
 TEST(Arm64InsnTest, MaxNumberF64x2) {
@@ -3242,37 +3214,9 @@ TEST(Arm64InsnTest, MinNumberF32x4) {
                                std::bit_cast<uint32_t>(-1.0f));
   ASSERT_EQ(AsmFminnm(arg3, arg4), MakeF32x4(1.0f, -1.0f, 1.0f, -1.0f));
 
-  __uint128_t arg5 = MakeU32x4(std::bit_cast<uint32_t>(1.0f),
-                               std::bit_cast<uint32_t>(-1.0f),
-                               kSignalingNaN32AsInteger_1,
-                               kQuietNaN32AsInteger);
-  __uint128_t arg6 = MakeU32x4(kSignalingNaN32AsInteger_1,
-                               kQuietNaN32AsInteger,
-                               std::bit_cast<uint32_t>(1.0f),
-                               std::bit_cast<uint32_t>(-1.0f));
-  ASSERT_EQ(AsmFminnm(arg5, arg6),
-            MakeF32x4(std::bit_cast<float>(kDefaultNaN32AsInteger),
-                      -1.0f,
-                      std::bit_cast<float>(kDefaultNaN32AsInteger),
-                      -1.0f));
-
-  __uint128_t arg7 = MakeU32x4(kSignalingNaN32AsInteger_1,
-                               kSignalingNaN32AsInteger_1,
-                               kQuietNaN32AsInteger,
-                               kQuietNaN32AsInteger);
-  __uint128_t arg8 = MakeU32x4(kSignalingNaN32AsInteger_1,
-                               kQuietNaN32AsInteger,
-                               kSignalingNaN32AsInteger_1,
-                               kQuietNaN32AsInteger);
-  ASSERT_EQ(AsmFminnm(arg7, arg8),
-            MakeF32x4(std::bit_cast<float>(kDefaultNaN32AsInteger),
-                      std::bit_cast<float>(kDefaultNaN32AsInteger),
-                      std::bit_cast<float>(kDefaultNaN32AsInteger),
-                      std::bit_cast<float>(kDefaultNaN32AsInteger)));
-
-  __uint128_t arg9 = MakeF32x4(-0.0f, -0.0f, 0.0f, 0.0f);
-  __uint128_t arg10 = MakeF32x4(-0.0f, 0.0f, -0.0f, 0.0f);
-  ASSERT_EQ(AsmFminnm(arg9, arg10), MakeF32x4(-0.0f, -0.0f, -0.0f, 0.0f));
+  __uint128_t arg5 = MakeF32x4(-0.0f, -0.0f, 0.0f, 0.0f);
+  __uint128_t arg6 = MakeF32x4(-0.0f, 0.0f, -0.0f, 0.0f);
+  ASSERT_EQ(AsmFminnm(arg5, arg6), MakeF32x4(-0.0f, -0.0f, -0.0f, 0.0f));
 }
 
 TEST(Arm64InsnTest, MinNumberF64x2) {
