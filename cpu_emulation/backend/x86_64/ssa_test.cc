@@ -16,7 +16,7 @@
 
 #include "gtest/gtest.h"
 
-#include "berberis/backend/x86_64/lower_ssa_instructions.h"
+#include "berberis/backend/x86_64/ssa.h"
 
 #include "berberis/backend/code_emitter.h"  // for CodeEmitter::Condition
 #include "berberis/backend/x86_64/machine_ir.h"

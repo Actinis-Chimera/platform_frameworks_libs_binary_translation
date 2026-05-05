@@ -151,7 +151,6 @@ filegroup {
         "x86_64/liveness_analyzer.cc",
         "x86_64/scalar_guest_context_optimizer.cc",
         "x86_64/loop_guest_context_optimizer.cc",
-        "x86_64/lower_ssa_instructions.cc",
         "x86_64/machine_ir_analysis.cc",
         "x86_64/machine_ir_check.cc",
         "x86_64/machine_ir_opt.cc",
@@ -160,6 +159,7 @@ filegroup {
         "x86_64/reg_lifetime.cc",
         "x86_64/rename_copy_uses.cc",
         "x86_64/rename_vregs.cc",
+        "x86_64/ssa.cc",
     ],
 }
 
@@ -206,7 +206,6 @@ filegroup {
         "x86_64/liveness_analyzer_test.cc",
         "x86_64/scalar_guest_context_optimizer_test.cc",
         "x86_64/loop_guest_context_optimizer_test.cc",
-        "x86_64/lower_ssa_instructions_test.cc",
         "x86_64/machine_ir_analysis_test.cc",
         "x86_64/machine_ir_check_test.cc",
         "x86_64/machine_ir_debug_test.cc",
@@ -219,6 +218,7 @@ filegroup {
         "x86_64/reg_lifetime_test.cc",
         "x86_64/rename_copy_uses_test.cc",
         "x86_64/rename_vregs_test.cc",
+        "x86_64/ssa_test.cc",
     ],
 }
 

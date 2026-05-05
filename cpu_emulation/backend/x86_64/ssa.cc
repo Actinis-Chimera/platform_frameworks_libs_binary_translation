@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-#include "berberis/backend/x86_64/lower_ssa_instructions.h"
+#include "berberis/backend/x86_64/ssa.h"
 
 #include <cstddef>
 #include <utility>
