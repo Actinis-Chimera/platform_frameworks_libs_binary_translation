@@ -740,7 +740,7 @@ TEST(Arm64InsnTest, UnsignedMultiplySubtractLongElemI32x2) {
   __uint128_t arg3 = MakeUInt128(0x4657'8671'1694'1477ULL, 0x6421'4411'1126'3583ULL);
   __uint128_t res =
       ASM_INSN_WRAP_FUNC_W_RES_WW0_ARG("umlsl %0.2d, %1.2s, %2.s[0]")(arg1, arg2, arg3);
-  ASSERT_EQ(res, MakeUInt128(0x267eae5395490c8ULL, 0x1875f49155257f85ULL));
+  ASSERT_EQ(res, MakeUInt128(0x267'eae5'3954'90c8ULL, 0x1875'f491'5525'7f85ULL));
 }
 
 TEST(Arm64InsnTest, UnsignedMultiplySubtractLongElemI32x2Upper) {
@@ -6759,6 +6759,19 @@ TEST(Arm64InsnTest, UnsignedAddAccumulateLongPairwiseInt8x16) {
   __uint128_t arg2 = MakeUInt128(0x5207'6657'3882'5139ULL, 0x6391'6357'6723'1510ULL);
   __uint128_t res = ASM_INSN_WRAP_FUNC_W_RES_W0_ARG("uadalp %0.8h, %1.16b")(arg1, arg2);
   ASSERT_EQ(res, MakeUInt128(0x52e2'66b2'3976'51acULL, 0x6402'6413'6808'15bcULL));
+}
+
+TEST(Arm64InsnTest, UnsignedAddLongPairwiseInt32x4) {
+  __uint128_t arg = MakeUInt128(0x0000'0002'0000'0001ULL, 0x0000'0004'0000'0003ULL);
+  __uint128_t res = ASM_INSN_WRAP_FUNC_W_RES_W_ARG("uaddlp %0.2d, %1.4s")(arg);
+  ASSERT_EQ(res, MakeUInt128(3ULL, 7ULL));
+}
+
+TEST(Arm64InsnTest, UnsignedAddAccumulateLongPairwiseInt32x4) {
+  __uint128_t arg1 = MakeUInt128(0x10ULL, 0x20ULL);
+  __uint128_t arg2 = MakeUInt128(0x0000'0002'0000'0001ULL, 0x0000'0004'0000'0003ULL);
+  __uint128_t res = ASM_INSN_WRAP_FUNC_W_RES_W0_ARG("uadalp %0.2d, %1.4s")(arg2, arg1);
+  ASSERT_EQ(res, MakeUInt128(0x13ULL, 0x27ULL));
 }
 
 TEST(Arm64InsnTest, SignedAddLong) {
