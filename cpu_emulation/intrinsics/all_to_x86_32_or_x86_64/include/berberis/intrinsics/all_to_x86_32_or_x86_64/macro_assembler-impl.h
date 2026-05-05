@@ -95,6 +95,27 @@ MacroAssemblerX86GuestAgnostic<Assembler, AssemblerBase, SpecificMacroAssembler>
   Sahf();
 }
 
+template <typename Assembler, typename AssemblerBase, typename SpecificMacroAssembler>
+constexpr void
+MacroAssemblerX86GuestAgnostic<Assembler, AssemblerBase, SpecificMacroAssembler>::ZeroGPR(
+    Register result) {
+  Xorl(result, result);
+}
+
+template <typename Assembler, typename AssemblerBase, typename SpecificMacroAssembler>
+constexpr void
+MacroAssemblerX86GuestAgnostic<Assembler, AssemblerBase, SpecificMacroAssembler>::ZeroXMM(
+    XMMRegister result) {
+  Pxor(result, result);
+}
+
+template <typename Assembler, typename AssemblerBase, typename SpecificMacroAssembler>
+constexpr void
+MacroAssemblerX86GuestAgnostic<Assembler, AssemblerBase, SpecificMacroAssembler>::ZeroXMMAVX(
+    XMMRegister result) {
+  Vpxor(result, result, result);
+}
+
 }  // namespace berberis
 
 #endif  // BERBERIS_INTRINSICS_ALL_TO_X86_32_OR_X86_64_MACRO_ASSEMBLER_IMPL_H_
