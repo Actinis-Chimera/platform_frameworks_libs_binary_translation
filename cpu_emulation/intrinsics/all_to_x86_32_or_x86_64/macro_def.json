@@ -56,6 +56,31 @@
       ],
       "asm": "WriteFlags",
       "mnemo": "WRITE_FLAGS"
+    },
+    {
+      "name": "ZeroGPR",
+      "args": [
+        { "class": "GeneralReg32", "usage": "def" },
+        { "class": "FLAGS", "usage": "def" }
+      ],
+      "asm": "ZeroGPR",
+      "mnemo": "ZERO"
+    },
+    {
+      "name": "ZeroXMM",
+      "args": [
+        { "class": "XmmReg", "usage": "def" }
+      ],
+      "asm": "ZeroXMM",
+      "mnemo": "ZERO"
+    },
+    {
+      "name": "ZeroXMMAVX",
+      "args": [
+        { "class": "XmmReg", "usage": "def" }
+      ],
+      "asm": "ZeroXMMAVX",
+      "mnemo": "ZERO"
     }
   ]
 }
