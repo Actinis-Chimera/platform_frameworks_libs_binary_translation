@@ -6267,6 +6267,76 @@ TEST(Arm64InsnTest, SimdVectorElemInsert) {
   ASSERT_EQ(res, MakeUInt128(0x7656'1809'3773'4440ULL, 0x3070'7469'7120'8443ULL));
 }
 
+TEST(Arm64InsnTest, VectorShiftRightByScalarAccumulateU16x8) {
+  __uint128_t arg1 = MakeUInt128(0x0001'0002'0003'0004ULL, 0x0005'0006'0007'0008ULL);
+  __uint128_t arg2 = MakeUInt128(0x0010'0020'0030'0040ULL, 0x0050'0060'0070'0080ULL);
+  __uint128_t res = ASM_INSN_WRAP_FUNC_W_RES_W0_ARG("usra %0.8h, %1.8h, #4")(arg2, arg1);
+  ASSERT_EQ(res, MakeUInt128(0x0002'0004'0006'0008ULL, 0x000a'000c'000e'0010ULL));
+}
+
+TEST(Arm64InsnTest, VectorShiftRightByScalarAccumulateI32x4) {
+  __uint128_t arg1 = MakeUInt128(0x0000'0001'0000'0002ULL, 0x0000'0003'0000'0004ULL);
+  __uint128_t arg2 = MakeUInt128(0x0000'0080'0000'00c0ULL, 0x0000'0100'0000'0140ULL);
+  __uint128_t res = ASM_INSN_WRAP_FUNC_W_RES_W0_ARG("ssra %0.4s, %1.4s, #6")(arg2, arg1);
+  ASSERT_EQ(res, MakeUInt128(0x0000'0003'0000'0005ULL, 0x0000'0007'0000'0009ULL));
+}
+
+TEST(Arm64InsnTest, VectorSaturatingRoundingDoublingMultiplyReturningHighHalfI16x1) {
+  __uint128_t arg1 = MakeUInt128(0x4000ULL, 0ULL);
+  __uint128_t arg2 = MakeUInt128(0x4000ULL, 0ULL);
+  auto [res1, fpsr1] = ASM_INSN_WRAP_FUNC_WQ_RES_WW_ARG("sqrdmulh %h0, %h2, %h3")(arg1, arg2);
+  ASSERT_EQ(res1, MakeUInt128(0x2000ULL, 0ULL));
+  ASSERT_EQ(fpsr1 & kFpsrQcBit, 0U);
+
+  __uint128_t arg3 = MakeUInt128(0x8000ULL, 0ULL);
+  __uint128_t arg4 = MakeUInt128(0x8000ULL, 0ULL);
+  auto [res2, fpsr2] = ASM_INSN_WRAP_FUNC_WQ_RES_WW_ARG("sqrdmulh %h0, %h2, %h3")(arg3, arg4);
+  ASSERT_EQ(res2, MakeUInt128(0x7fffULL, 0ULL));
+  ASSERT_EQ(fpsr2 & kFpsrQcBit, kFpsrQcBit);
+}
+
+TEST(Arm64InsnTest, VectorSaturatingRoundingDoublingMultiplyReturningHighHalfI32x1) {
+  __uint128_t arg1 = MakeUInt128(0x4000'0000ULL, 0ULL);
+  __uint128_t arg2 = MakeUInt128(0x4000'0000ULL, 0ULL);
+  auto [res1, fpsr1] = ASM_INSN_WRAP_FUNC_WQ_RES_WW_ARG("sqrdmulh %s0, %s2, %s3")(arg1, arg2);
+  ASSERT_EQ(res1, MakeUInt128(0x2000'0000ULL, 0ULL));
+  ASSERT_EQ(fpsr1 & kFpsrQcBit, 0U);
+
+  __uint128_t arg3 = MakeUInt128(0x8000'0000ULL, 0ULL);
+  __uint128_t arg4 = MakeUInt128(0x8000'0000ULL, 0ULL);
+  auto [res2, fpsr2] = ASM_INSN_WRAP_FUNC_WQ_RES_WW_ARG("sqrdmulh %s0, %s2, %s3")(arg3, arg4);
+  ASSERT_EQ(res2, MakeUInt128(0x7fff'ffffULL, 0ULL));
+  ASSERT_EQ(fpsr2 & kFpsrQcBit, kFpsrQcBit);
+}
+
+TEST(Arm64InsnTest, VectorSaturatingRoundingDoublingMultiplyReturningHighHalfI32x2) {
+  __uint128_t arg1 = MakeUInt128(0x4000'0000'4000'0000ULL, 0ULL);
+  __uint128_t arg2 = MakeUInt128(0x4000'0000'4000'0000ULL, 0ULL);
+  auto [res1, fpsr1] = ASM_INSN_WRAP_FUNC_WQ_RES_WW_ARG("sqrdmulh %0.2s, %2.2s, %3.2s")(arg1, arg2);
+  ASSERT_EQ(res1, MakeUInt128(0x2000'0000'2000'0000ULL, 0ULL));
+  ASSERT_EQ(fpsr1 & kFpsrQcBit, 0U);
+
+  __uint128_t arg3 = MakeUInt128(0x4000'0000'8000'0000ULL, 0ULL);
+  __uint128_t arg4 = MakeUInt128(0x4000'0000'8000'0000ULL, 0ULL);
+  auto [res2, fpsr2] = ASM_INSN_WRAP_FUNC_WQ_RES_WW_ARG("sqrdmulh %0.2s, %2.2s, %3.2s")(arg3, arg4);
+  ASSERT_EQ(res2, MakeUInt128(0x2000'0000'7fff'ffffULL, 0ULL));
+  ASSERT_EQ(fpsr2 & kFpsrQcBit, kFpsrQcBit);
+}
+
+TEST(Arm64InsnTest, VectorSaturatingRoundingDoublingMultiplyReturningHighHalfI32x4) {
+  __uint128_t arg1 = MakeUInt128(0x4000'0000'4000'0000ULL, 0x4000'0000'4000'0000ULL);
+  __uint128_t arg2 = MakeUInt128(0x4000'0000'4000'0000ULL, 0x4000'0000'4000'0000ULL);
+  auto [res1, fpsr1] = ASM_INSN_WRAP_FUNC_WQ_RES_WW_ARG("sqrdmulh %0.4s, %2.4s, %3.4s")(arg1, arg2);
+  ASSERT_EQ(res1, MakeUInt128(0x2000'0000'2000'0000ULL, 0x2000'0000'2000'0000ULL));
+  ASSERT_EQ(fpsr1 & kFpsrQcBit, 0U);
+
+  __uint128_t arg3 = MakeUInt128(0x4000'0000'4000'0000ULL, 0x4000'0000'8000'0000ULL);
+  __uint128_t arg4 = MakeUInt128(0x4000'0000'4000'0000ULL, 0x4000'0000'8000'0000ULL);
+  auto [res2, fpsr2] = ASM_INSN_WRAP_FUNC_WQ_RES_WW_ARG("sqrdmulh %0.4s, %2.4s, %3.4s")(arg3, arg4);
+  ASSERT_EQ(res2, MakeUInt128(0x2000'0000'2000'0000ULL, 0x2000'0000'7fff'ffffULL));
+  ASSERT_EQ(fpsr2 & kFpsrQcBit, kFpsrQcBit);
+}
+
 TEST(Arm64InsnTest, NegateInt64x1) {
   constexpr auto AsmNeg = ASM_INSN_WRAP_FUNC_W_RES_W_ARG("neg %d0, %d1");
   __uint128_t arg1 = MakeUInt128(0x8389'5228'6847'8312ULL, 0x3552'6582'1314'4957ULL);
