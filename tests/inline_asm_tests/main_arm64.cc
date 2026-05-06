@@ -576,6 +576,11 @@ TEST(Arm64InsnTest, DuplicateRegIntoSimd128) {
   ASSERT_EQ(res, MakeUInt128(0xabab'abab'abab'ababULL, 0xabab'abab'abab'ababULL));
 }
 
+TEST(Arm64InsnTest, DuplicateInt32x4FromGpr) {
+  __uint128_t res = ASM_INSN_WRAP_FUNC_W_RES_R_ARG("dup %0.4s, %w1")(0x1234'5678U);
+  ASSERT_EQ(res, MakeUInt128(0x1234'5678'1234'5678ULL, 0x1234'5678'1234'5678ULL));
+}
+
 TEST(Arm64InsnTest, MoveSimd128ElemToRegSigned) {
   uint64_t res = 0;
   __uint128_t arg = MakeUInt128(0x9796'9594'9392'9190ULL, 0x9f'9e9d'9c9b'9a99ULL);
@@ -6225,6 +6230,12 @@ TEST(Arm64InsnTest, Cnt) {
   ASSERT_EQ(res, MakeUInt128(0x0304'0202'0503'0303ULL, 0x0502'0304'0206'0404ULL));
 }
 
+TEST(Arm64InsnTest, UnsignedCountBits8x8) {
+  __uint128_t arg = MakeUInt128(0x1203'5780'ff00'55aaULL, 0ULL);
+  __uint128_t res = ASM_INSN_WRAP_FUNC_W_RES_W_ARG("cnt %0.8b, %1.8b")(arg);
+  ASSERT_EQ(res, MakeUInt128(0x0202'0501'0800'0404ULL, 0ULL));
+}
+
 TEST(Arm64InsnTest, SimdScalarMove) {
   __uint128_t arg = MakeUInt128(0x1433'3454'7762'4168ULL, 0x6251'8983'5694'8556ULL);
   __uint128_t res = ASM_INSN_WRAP_FUNC_W_RES_W_ARG("mov %b0, %1.b[5]")(arg);
@@ -6241,6 +6252,12 @@ TEST(Arm64InsnTest, SimdVectorElemDuplicateInt16AtIndex7) {
   __uint128_t arg = MakeUInt128(0x2582'2620'5224'8940ULL, 0x7726'7194'7826'8482ULL);
   __uint128_t res = ASM_INSN_WRAP_FUNC_W_RES_W_ARG("dup %0.4h, %1.h[7]")(arg);
   ASSERT_EQ(res, MakeUInt128(0x7726'7726'7726'7726ULL, 0x0000'0000'0000'0000ULL));
+}
+
+TEST(Arm64InsnTest, DuplicateInt32x4FromElem) {
+  __uint128_t arg = MakeUInt128(0x0000'0014'0000'000aULL, 0x0000'0028'0000'001eULL);
+  __uint128_t res = ASM_INSN_WRAP_FUNC_W_RES_W_ARG("dup %0.4s, %1.s[2]")(arg);
+  ASSERT_EQ(res, MakeUInt128(0x0000'001e'0000'001eULL, 0x0000'001e'0000'001eULL));
 }
 
 TEST(Arm64InsnTest, SimdVectorElemInsert) {
@@ -6263,6 +6280,12 @@ TEST(Arm64InsnTest, NegateInt16x8) {
   __uint128_t arg = MakeUInt128(0x4411'0104'4682'3252ULL, 0x7162'0105'2652'2721ULL);
   __uint128_t res = ASM_INSN_WRAP_FUNC_W_RES_W_ARG("neg %0.8h, %1.8h")(arg);
   ASSERT_EQ(res, MakeUInt128(0xbbef'fefc'b97e'cdaeULL, 0x8e9e'fefb'd9ae'd8dfULL));
+}
+
+TEST(Arm64InsnTest, NegateInt32x4) {
+  __uint128_t arg = MakeUInt128(0xffff'fffe'0000'0001ULL, 0xffff'fffc'0000'0003ULL);
+  __uint128_t res = ASM_INSN_WRAP_FUNC_W_RES_W_ARG("neg %0.4s, %1.4s")(arg);
+  ASSERT_EQ(res, MakeUInt128(0x0000'0002'ffff'ffffULL, 0x0000'0004'ffff'fffdULL));
 }
 
 TEST(Arm64InsnTest, NotI8x8) {
