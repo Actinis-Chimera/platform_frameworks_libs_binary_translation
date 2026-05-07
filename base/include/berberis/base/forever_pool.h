@@ -29,24 +29,24 @@ namespace berberis {
 // To be used for small objects of few different types.
 // Thread-safe, signal-safe, reentrant.
 // Singleton interface (no non-static members).
-template <typename T>
+template <typename Type>
 class ForeverPool {
  public:
-  static T* Alloc() {
+  static Type* Alloc() {
     Node* p = g_free_list_.Pop();
     if (p) {
-      return std::bit_cast<T*>(p);
+      return std::bit_cast<Type*>(p);
     }
-    return std::bit_cast<T*>(AllocateForever(sizeof(Node), alignof(Node)));
+    return std::bit_cast<Type*>(AllocateForever(sizeof(Node), alignof(Node)));
   }
 
-  static void Free(T* p) { g_free_list_.Push(std::bit_cast<Node*>(p)); }
+  static void Free(Type* p) { g_free_list_.Push(std::bit_cast<Node*>(p)); }
 
  private:
   // LockFreeStack requires 'next' data member.
   union Node {
     Node* next;
-    T value;
+    Type value;
   };
 
   static LockFreeStack<Node> g_free_list_;
@@ -54,41 +54,41 @@ class ForeverPool {
   ForeverPool() = delete;
 };
 
-template <typename T>
-LockFreeStack<typename ForeverPool<T>::Node> ForeverPool<T>::g_free_list_;
+template <typename Type>
+LockFreeStack<typename ForeverPool<Type>::Node> ForeverPool<Type>::g_free_list_;
 
 // Allocator for STL containers on top of berberis runtime's memory pool.
 // ATTENTION: if allocate/deallocate more than 1 element at once, memory is NOT reused!
-template <class T>
+template <typename Type>
 class ForeverPoolAllocator {
  public:
-  using value_type = T;
+  using value_type = Type;
 
   ForeverPoolAllocator() {}
 
   template <typename U>
   ForeverPoolAllocator(const ForeverPoolAllocator<U>&) {}
 
-  T* allocate(size_t n) {
+  Type* allocate(size_t n) {
     if (n == 1) {
-      return ForeverPool<T>::Alloc();
+      return ForeverPool<Type>::Alloc();
     } else {
       // ATTENTION: allocate directly from underlying ForeverAllocator!
-      return static_cast<T*>(AllocateForever(n * sizeof(T), alignof(T)));
+      return static_cast<Type*>(AllocateForever(n * sizeof(Type), alignof(Type)));
     }
   }
 
-  void deallocate(T* p, size_t n) {
+  void deallocate(Type* p, size_t n) {
     if (n == 1) {
-      ForeverPool<T>::Free(p);
+      ForeverPool<Type>::Free(p);
     } else {
       // ATTENTION: waste!
     }
   }
 
-  bool operator==(const ForeverPoolAllocator<T>&) const { return true; }
+  bool operator==(const ForeverPoolAllocator&) const { return true; }
 
-  bool operator!=(const ForeverPoolAllocator<T>&) const { return false; }
+  bool operator!=(const ForeverPoolAllocator&) const { return false; }
 };
 
 }  // namespace berberis
