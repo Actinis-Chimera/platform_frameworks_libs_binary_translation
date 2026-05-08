@@ -23,7 +23,7 @@
 
 namespace berberis {
 
-template <class Type>
+template <typename Type>
 using ArenaDeque = std::deque<Type, ArenaAllocator<Type> >;
 
 }  // namespace berberis
