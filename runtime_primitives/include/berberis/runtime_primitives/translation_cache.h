@@ -121,17 +121,15 @@ class TranslationCache {
   [[nodiscard]] static TranslationCache* GetInstance();
 
   bool SetStop(GuestAddr pc) {
-    auto expected = kEntryNotTranslated;  // expect default value.
-    auto host_code_ptr = GetHostCodePtrWritable(pc);
-    if (host_code_ptr->compare_exchange_strong(expected, kEntryStop)) {
-      return true;
+    auto* entry = AddAndLockForTranslation(pc, 0);
+    if (!entry) {
+      return false;
     }
-    return expected == kEntryStop;
+    SetTranslatedAndUnlock(pc, entry, 1, GuestCodeEntry::Kind::kSpecialHandler, {kEntryStop, 1});
+    return true;
   }
 
-  void TestingClearStop(GuestAddr pc) {
-    GetHostCodePtrWritable(pc)->store(kEntryNotTranslated);  // set default value.
-  }
+  void TestingClearStop(GuestAddr pc) { InvalidateGuestRange(pc, pc + 1); }
 
   // Inserts NotTranslated entry for the given PC if not inserted already. Then transitions from
   // NotTranslated state to Translating, or returns nullptr if the entry has not yet been
