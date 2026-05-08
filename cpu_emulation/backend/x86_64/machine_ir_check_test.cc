@@ -60,7 +60,7 @@ TEST(MachineIRCheckTest, BasicBlockMislinkedWithInOrOutEdge) {
 
   auto [bb1, bb2] = MakeTwoConsecutiveBlocks(&machine_ir);
 
-  auto* bad_edge = NewInArena<MachineEdge>(&arena, &arena, bb1, bb2);
+  auto* bad_edge = NewInArena<MachineEdge>(&arena, bb1, bb2);
   bb1->in_edges().push_back(bad_edge);
 
   EXPECT_EQ(x86_64::CheckMachineIR(machine_ir), x86_64::kMachineIRMislinkedEdge);
@@ -101,7 +101,7 @@ TEST(MachineIRCheckTest, EdgeIsNotIncomingForItsDst) {
   auto* bb1 = machine_ir.NewBasicBlock();
   auto* bb2 = machine_ir.NewBasicBlock();
 
-  auto* bb1_to_bb2_edge = NewInArena<MachineEdge>(&arena, &arena, bb1, bb2);
+  auto* bb1_to_bb2_edge = NewInArena<MachineEdge>(&arena, bb1, bb2);
   bb1->out_edges().push_back(bb1_to_bb2_edge);
 
   x86_64::MachineIRBuilder builder(&machine_ir);
@@ -120,8 +120,8 @@ TEST(MachineIRCheckTest, EdgeIsNotOutgoingForItsSrc) {
   auto* bb1 = machine_ir.NewBasicBlock();
   auto* bb2 = machine_ir.NewBasicBlock();
   // Create two edges so that we don't encounter dongling basic block error.
-  auto* bb1_to_bb2_edge = NewInArena<MachineEdge>(&arena, &arena, bb1, bb2);
-  auto* bb2_to_bb1_edge = NewInArena<MachineEdge>(&arena, &arena, bb2, bb1);
+  auto* bb1_to_bb2_edge = NewInArena<MachineEdge>(&arena, bb1, bb2);
+  auto* bb2_to_bb1_edge = NewInArena<MachineEdge>(&arena, bb2, bb1);
   bb2->in_edges().push_back(bb1_to_bb2_edge);
   bb1->in_edges().push_back(bb2_to_bb1_edge);
 

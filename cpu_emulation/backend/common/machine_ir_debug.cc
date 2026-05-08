@@ -94,9 +94,7 @@ std::string MachineBasicBlock::GetDebugString() const {
   }
 
   for (const auto* edge : in_edges()) {
-    out += StringPrintf("    MachineEdge %d -> %d [\n", edge->src()->id(), edge->dst()->id());
-    out += GetInsnListDebugString("      ", edge->insn_list());
-    out += "    ]\n";
+    out += StringPrintf("    MachineEdge %d -> %d\n", edge->src()->id(), edge->dst()->id());
   }
 
   out += GetInsnListDebugString("    ", insn_list());

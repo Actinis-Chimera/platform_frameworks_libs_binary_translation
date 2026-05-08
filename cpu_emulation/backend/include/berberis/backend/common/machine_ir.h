@@ -321,8 +321,7 @@ class MachineInsnListPosition {
 
 class MachineEdge {
  public:
-  MachineEdge(Arena* arena, MachineBasicBlock* src, MachineBasicBlock* dst)
-      : src_(src), dst_(dst), insn_list_(arena) {}
+  MachineEdge(MachineBasicBlock* src, MachineBasicBlock* dst) : src_(src), dst_(dst) {}
 
   void set_src(MachineBasicBlock* bb) { src_ = bb; }
   void set_dst(MachineBasicBlock* bb) { dst_ = bb; }
@@ -330,13 +329,9 @@ class MachineEdge {
   [[nodiscard]] MachineBasicBlock* src() const { return src_; }
   [[nodiscard]] MachineBasicBlock* dst() const { return dst_; }
 
-  [[nodiscard]] const MachineInsnList& insn_list() const { return insn_list_; }
-  [[nodiscard]] MachineInsnList& insn_list() { return insn_list_; }
-
  private:
   MachineBasicBlock* src_;
   MachineBasicBlock* dst_;
-  MachineInsnList insn_list_;
 };
 
 using MachineEdgeVector = ArenaVector<MachineEdge*>;
