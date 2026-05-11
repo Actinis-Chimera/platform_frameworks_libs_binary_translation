@@ -332,6 +332,22 @@ class Assembler : public x86_32_or_x86_64::Assembler<Assembler> {
     }
   }
 
+  // Emit short relative call to an absolute address.
+  //
+  // This is used to shorten calls in the code installed in lower 2G address space.
+  // Use this if the target is also within this address space.
+  void Call32(uintptr_t target) {
+    Emit8(0xe8);
+    Emit32(0xcccc'cccc);
+    if (kJumpOptimizations() == x86_32_or_x86_64::JumpOptimizations::kAllJumps) {
+      jumps_.push_back(Jump{.non_label_payload = target, pc(), kRelocAbsToDisp32});
+    } else {
+      // Set last 4 bytes to displacement from current pc to 'target'.
+      AddRelocation(
+          pc() - 4, RelocationType::RelocAbsToDisp32, pc(), std::bit_cast<intptr_t>(target));
+    }
+  }
+
   void Jmp(const void* target) { Jmp(std::bit_cast<uintptr_t>(target)); }
 
 #endif

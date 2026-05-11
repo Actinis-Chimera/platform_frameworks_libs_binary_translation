@@ -565,6 +565,9 @@ bool AssemblerTest(x86_32_or_x86_64::JumpOptimizations kJumpOptimizations) {
   assembler.Movl({.base = Assembler::rax, .disp = 16}, 239);
   assembler.Movq(Assembler::r11, {.base = Assembler::rsp});
   assembler.Addq(Assembler::rsp, 16);
+#if defined(__amd64__)
+  assembler.Call32(0x12345678);
+#endif
   assembler.Ret();
   assembler.Finalize();
 
@@ -578,6 +581,9 @@ bool AssemblerTest(x86_32_or_x86_64::JumpOptimizations kJumpOptimizations) {
     0x00, 0x00,
     0x4c, 0x8b, 0x1c, 0x24,         // mov (%rsp), r11
     0x48, 0x83, 0xc4, 0x10,         // add $0x10, %rsp
+#if defined(__amd64__)
+    0xe8, 0xcc, 0xcc, 0xcc, 0xcc,   // call32 0x12345678
+#endif
     0xc3                            // ret
   };
   // clang-format on
@@ -1392,6 +1398,62 @@ bool MemShiftTest() {
   return result == 0x20;
 }
 
+bool Call32Test() {
+  MachineCode mc;
+  Assembler assembler(&mc);
+
+  uint8_t out[128]{};
+  constexpr int32_t kTargetOffset = 64;
+  uintptr_t target = std::bit_cast<uintptr_t>(&out[kTargetOffset]);
+
+  assembler.Call32(target);
+  assembler.Finalize();
+
+  uint8_t* call_bytes = mc.AddrAs<uint8_t>(0);
+  if (call_bytes[0] != 0xe8 || call_bytes[1] != 0xcc || call_bytes[2] != 0xcc ||
+      call_bytes[3] != 0xcc || call_bytes[4] != 0xcc) {
+    return false;
+  }
+
+  mc.InstallUnsafe(out, nullptr);
+
+  int32_t expected_disp = kTargetOffset - /* insn size */ 5;
+  int32_t actual_disp = *std::bit_cast<int32_t*>(&out[1]);
+  return expected_disp == actual_disp;
+}
+
+bool Call32RelocTest() {
+  MachineCode mc;
+  Assembler assembler(&mc);
+
+  uint8_t out[256]{};
+  constexpr int32_t kTargetOffset = 200;
+  uintptr_t target = std::bit_cast<uintptr_t>(&out[kTargetOffset]);
+
+  // 1-byte disp is not enough to jump over the gap.
+  Assembler::Label l;
+  constexpr int32_t kExpectedJmpSize = 5;
+  assembler.Jmp(l);
+  constexpr int32_t kGapSize = 128;
+  assembler.Nop(kGapSize);
+  assembler.Bind(&l);
+  constexpr int32_t kExpectedCallPos = kExpectedJmpSize + kGapSize;
+  assembler.Call32(target);
+  assembler.Finalize();
+
+  uint8_t* call_bytes = mc.AddrAs<uint8_t>(kExpectedCallPos);
+  if (call_bytes[0] != 0xe8 || call_bytes[1] != 0xcc || call_bytes[2] != 0xcc ||
+      call_bytes[3] != 0xcc || call_bytes[4] != 0xcc) {
+    return false;
+  }
+
+  mc.InstallUnsafe(out, nullptr);
+
+  int32_t expected_disp = kTargetOffset - kExpectedCallPos - /* insn size */ 5;
+  int32_t actual_disp = *std::bit_cast<int32_t*>(&out[kExpectedCallPos + 1]);
+  return expected_disp == actual_disp;
+}
+
 }  // namespace x86_64
 
 #endif
@@ -1521,6 +1583,8 @@ TEST(Assembler, AssemblerTest) {
   EXPECT_TRUE(berberis::x86_64::ShrdlRexTest());
   EXPECT_TRUE(berberis::x86_64::ReadGlobalTest());
   EXPECT_TRUE(berberis::x86_64::MemShiftTest());
+  EXPECT_TRUE(berberis::x86_64::Call32Test());
+  EXPECT_TRUE(berberis::x86_64::Call32RelocTest());
 #endif
   // Currently we don't support these tests for riscv.
   // TODO(b/352784623): Implement for riscv.
