@@ -23,9 +23,11 @@
 
 #include "berberis/base/checks.h"
 #include "berberis/base/config.h"
+#include "berberis/base/config_globals.h"
 #include "berberis/base/forever_alloc.h"
-#include "berberis/guest_state/guest_addr.h"
+#include "berberis/base/tracing.h"
 #include "berberis/cpu_emulation_library/cpu_emulation_library.h"
+#include "berberis/guest_state/guest_addr.h"
 #include "berberis/runtime_primitives/host_code.h"
 
 namespace berberis {
@@ -259,6 +261,12 @@ void TranslationCache::InvalidateEntriesBeingTranslatedUnsafe() {
 }
 
 void TranslationCache::InvalidateGuestRange(GuestAddr start, GuestAddr end) {
+  if (IsConfigFlagSet(kLinkDirectJumpsUnsafe)) {
+    TRACE(
+        "link-direct-jumps-unsafe is enabled: code cache invalidation is unsafe because we don't "
+        "invalidate source regions of direct jumps");
+  }
+
   std::lock_guard<std::mutex> lock(mutex_);
 
   // Also invalidate all entries being translated, since they may possibly overlap with the
