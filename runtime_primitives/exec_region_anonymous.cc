@@ -38,7 +38,7 @@ ExecRegion ExecRegionAnonymousFactory::Create(size_t size) {
 #endif  // defined(__x86_64__)
 
   int prot = PROT_READ | PROT_EXEC;
-  if (IsConfigFlagSet(kLinkDirectJumpsUnsafe)) {
+  if (IsConfigFlagSet(kLinkDirectJumpsUnsafePrototype)) {
     prot |= PROT_WRITE;
   }
 

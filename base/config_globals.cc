@@ -174,8 +174,8 @@ std::string ToString(ConfigFlag flag) {
       return "disable-link-jumps-between-regions";
     case kDisableLinkJumpsWithinRegion:
       return "disable-link-jumps-within-region";
-    case kLinkDirectJumpsUnsafe:
-      return "link-direct-jumps-unsafe";
+    case kLinkDirectJumpsUnsafePrototype:
+      return "link-direct-jumps-unsafe-prototype";
     case kNumConfigFlags:
       break;
   }

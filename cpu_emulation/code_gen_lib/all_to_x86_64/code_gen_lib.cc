@@ -154,7 +154,7 @@ void EmitDirectDispatch(x86_64::Assembler* as,
   }
 
   CHECK_EQ(pc & 0xffff'0000'0000'0000, 0);
-  if (IsConfigFlagSet(kLinkDirectJumpsUnsafe)) {
+  if (IsConfigFlagSet(kLinkDirectJumpsUnsafePrototype)) {
     // Call is used to provide the location to patch via the return address.
     as->Call32(kEntryPatchDirectJump);
   } else {

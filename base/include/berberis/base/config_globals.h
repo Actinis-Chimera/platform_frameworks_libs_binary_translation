@@ -80,7 +80,7 @@ enum ConfigFlag {
   // current region. Instead we dispatch to another region. Also
   // disables loops (back jumps).
   kDisableLinkJumpsWithinRegion,
-  kLinkDirectJumpsUnsafe,
+  kLinkDirectJumpsUnsafePrototype,
   kNumConfigFlags
 };
 

@@ -261,7 +261,7 @@ void TranslationCache::InvalidateEntriesBeingTranslatedUnsafe() {
 }
 
 void TranslationCache::InvalidateGuestRange(GuestAddr start, GuestAddr end) {
-  if (IsConfigFlagSet(kLinkDirectJumpsUnsafe)) {
+  if (IsConfigFlagSet(kLinkDirectJumpsUnsafePrototype)) {
     TRACE(
         "link-direct-jumps-unsafe is enabled: code cache invalidation is unsafe because we don't "
         "invalidate source regions of direct jumps");

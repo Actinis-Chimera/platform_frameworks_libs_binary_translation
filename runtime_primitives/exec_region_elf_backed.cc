@@ -78,7 +78,7 @@ ExecRegion ExecRegionElfBackedFactory::Create(size_t size) {
   FtruncateOrDie(fd, static_cast<off64_t>(region_size));
 
   int prot = PROT_READ | PROT_EXEC;
-  if (IsConfigFlagSet(kLinkDirectJumpsUnsafe)) {
+  if (IsConfigFlagSet(kLinkDirectJumpsUnsafePrototype)) {
     prot |= PROT_WRITE;
   }
 
