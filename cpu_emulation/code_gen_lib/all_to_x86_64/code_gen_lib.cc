@@ -103,7 +103,7 @@ void GenTrampolineAdaptor(MachineCode* mc,
   as.Movq(as.rdx, {.base = as.rbp, .disp = kReturnAddressRegisterOffset});
   // We are returning to generated code.
   as.Movq({.base = as.rbp, .disp = offsetof(ThreadState, residence)}, kInsideGeneratedCode);
-  EmitIndirectDispatch(&as, as.rdx);
+  EmitIndirectDispatch(&as, as.rdx, /* is_return */ true);
   as.Finalize();
 }
 
@@ -131,7 +131,12 @@ void EmitSyscall(x86_64::Assembler* as, GuestAddr pc) {
   EmitDirectDispatch(as, pc + 4, /*check_pending_signals=*/true);
 }
 
-void EmitDirectDispatch(x86_64::Assembler* as, GuestAddr pc, bool check_pending_signals) {
+void EmitDirectDispatch(x86_64::Assembler* as,
+                        GuestAddr pc,
+                        bool check_pending_signals,
+                        [[maybe_unused]] bool is_call,
+                        [[maybe_unused]] GuestAddr return_address,
+                        [[maybe_unused]] bool target_in_rax) {
   // insn_addr is passed between regions in rax.
   // TODO(b/505115225): After the successful region linking this sync is only needed if we also
   // check signals.
@@ -170,7 +175,11 @@ void EmitExitGeneratedCode(x86_64::Assembler* as, x86_64::Assembler::Register ta
   as->Jmp32(kEntryExitGeneratedCode);
 }
 
-void EmitIndirectDispatch(x86_64::Assembler* as, x86_64::Assembler::Register target) {
+void EmitIndirectDispatch(x86_64::Assembler* as,
+                          x86_64::Assembler::Register target,
+                          [[maybe_unused]] bool is_return,
+                          [[maybe_unused]] bool is_call,
+                          [[maybe_unused]] GuestAddr return_address) {
   // insn_addr is passed between regions in rax.
   if (target != as->rax) {
     as->Movq(as->rax, target);

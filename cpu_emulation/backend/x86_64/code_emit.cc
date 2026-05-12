@@ -269,6 +269,12 @@ void Jump::Emit(CodeEmitter* as) const {
     case Kind::kJumpWithoutPendingSignalsCheck:
       EmitDirectDispatch(as, target_, false);
       break;
+    case Kind::kCall: {
+      GuestAddr call_addr = return_address_ - 4;
+      bool check_signals = target_ <= call_addr;
+      EmitDirectDispatch(as, target_, check_signals, /* is_call */ true, return_address_);
+      break;
+    }
     case Kind::kSyscall:
       EmitSyscall(as, target_);
       break;
@@ -288,7 +294,13 @@ void IndirectJump::Emit(CodeEmitter* as) const {
     as->Jmp(*as->exit_label_for_testing());
     return;
   }
-  EmitIndirectDispatch(as, x86_64::GetGReg(RegAt(0)));
+
+  if (kind_ == Kind::kCall) {
+    EmitIndirectDispatch(
+        as, x86_64::GetGReg(RegAt(0)), /* is_return */ false, /* is_call */ true, return_address_);
+  } else {
+    EmitIndirectDispatch(as, x86_64::GetGReg(RegAt(0)), kind_ == Kind::kReturn, false);
+  }
 }
 
 void Copy::Emit(CodeEmitter* as) const {

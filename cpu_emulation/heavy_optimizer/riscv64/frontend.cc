@@ -120,7 +120,7 @@ void HeavyOptimizerFrontend::ExitGeneratedCode(GuestAddr target) {
 }
 
 void HeavyOptimizerFrontend::ExitRegionIndirect(Register target) {
-  builder_.Gen<IndirectJump>(target);
+  builder_.Gen<IndirectJump>(target, IndirectJump::Kind::kJump);
 }
 
 void HeavyOptimizerFrontend::Undefined() {

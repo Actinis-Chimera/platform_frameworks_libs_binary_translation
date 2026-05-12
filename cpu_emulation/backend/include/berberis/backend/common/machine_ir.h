@@ -555,20 +555,25 @@ class Jump final : public MachineInsn {
     kJumpWithoutPendingSignalsCheck,
     kExitGeneratedCode,
     kSyscall,
+    kCall,
   };
 
   struct WithOptimizedABI {};
 
-  Jump(GuestAddr target, Kind kind = Kind::kJumpWithPendingSignalsCheck);
   Jump(GuestAddr target,
-             WithOptimizedABI tag,
-             Kind kind = Kind::kJumpWithPendingSignalsCheck);
+       Kind kind = Kind::kJumpWithPendingSignalsCheck,
+       GuestAddr return_address = kNullGuestAddr);
+  Jump(GuestAddr target,
+       WithOptimizedABI tag,
+       Kind kind = Kind::kJumpWithPendingSignalsCheck,
+       GuestAddr return_address = kNullGuestAddr);
 
   std::string GetDebugString() const override;
   void Emit(CodeEmitter* as) const override;
 
   GuestAddr target() const { return target_; }
   Kind kind() const { return kind_; }
+  GuestAddr return_address() const { return return_address_; }
 
  private:
   friend Jump* NewInArena<Jump, const Jump&>(Arena*, const Jump&);
@@ -577,19 +582,34 @@ class Jump final : public MachineInsn {
   MachineInsnList Lower(Arena* arena) const override;
   GuestAddr target_;
   Kind kind_;
+  GuestAddr return_address_ = kNullGuestAddr;
   // ABI outputs.
   MachineReg args_[6];
 };
 
 class IndirectJump final : public MachineInsn {
  public:
+  enum class Kind {
+    kJump,
+    kCall,
+    kReturn,
+  };
+
   struct WithOptimizedABI {};
 
-  explicit IndirectJump(MachineReg src);
-  IndirectJump(MachineReg src, WithOptimizedABI tag);
+  explicit IndirectJump(MachineReg src,
+                        Kind kind = Kind::kJump,
+                        GuestAddr return_address = kNullGuestAddr);
+  IndirectJump(MachineReg src,
+               WithOptimizedABI tag,
+               Kind kind = Kind::kJump,
+               GuestAddr return_address = kNullGuestAddr);
 
   [[nodiscard]] std::string GetDebugString() const override;
   void Emit(CodeEmitter* as) const override;
+
+  Kind kind() const { return kind_; }
+  GuestAddr return_address() const { return return_address_; }
 
  private:
   friend IndirectJump* NewInArena<IndirectJump, const IndirectJump&>(
@@ -598,6 +618,8 @@ class IndirectJump final : public MachineInsn {
   IndirectJump(const IndirectJump&);
   MachineInsn* Clone(Arena* arena) const override;
   MachineInsnList Lower(Arena* arena) const override;
+  Kind kind_;
+  GuestAddr return_address_ = kNullGuestAddr;
   // Target and ABI outputs.
   MachineReg regs_[1 + 6];
 };
