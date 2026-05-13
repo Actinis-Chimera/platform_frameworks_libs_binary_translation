@@ -18,6 +18,7 @@
 
 #include <sys/mman.h>
 
+#include "berberis/base/config_globals.h"
 #include "berberis/base/fd.h"
 #include "berberis/base/mmap.h"
 
@@ -36,9 +37,14 @@ ExecRegion ExecRegionAnonymousFactory::Create(size_t size) {
   constexpr int kBerberisFlags = 0;
 #endif  // defined(__x86_64__)
 
+  int prot = PROT_READ | PROT_EXEC;
+  if (IsConfigFlagSet(kLinkDirectJumpsUnsafe)) {
+    prot |= PROT_WRITE;
+  }
+
   ExecRegion result{
       static_cast<uint8_t*>(MmapImplOrDie({.size = size,
-                                           .prot = PROT_READ | PROT_EXEC,
+                                           .prot = prot,
                                            .flags = MAP_SHARED,
                                            .fd = fd,
                                            .berberis_flags = kBerberisFlags})),

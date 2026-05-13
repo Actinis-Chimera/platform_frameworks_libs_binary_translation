@@ -28,6 +28,7 @@
 #include "berberis/calling_conventions/calling_conventions_x86_64.h"
 #include "berberis/code_gen_lib/code_gen_lib_arch.h"
 #include "berberis/code_gen_lib/gen_adaptor.h"
+#include "berberis/cpu_emulation_library/cpu_emulation_library.h"
 #include "berberis/guest_state/guest_addr.h"
 #include "berberis/guest_state/guest_state.h"
 #include "berberis/instrument/trampolines.h"
@@ -132,6 +133,8 @@ void EmitSyscall(x86_64::Assembler* as, GuestAddr pc) {
 
 void EmitDirectDispatch(x86_64::Assembler* as, GuestAddr pc, bool check_pending_signals) {
   // insn_addr is passed between regions in rax.
+  // TODO(b/505115225): After the successful region linking this sync is only needed if we also
+  // check signals.
   as->Movq(as->rax, pc);
 
   if (IsConfigFlagSet(kDisableLinkJumpsBetweenRegions)) {
@@ -140,14 +143,22 @@ void EmitDirectDispatch(x86_64::Assembler* as, GuestAddr pc, bool check_pending_
   }
 
   if (check_pending_signals) {
+    // TODO(b/505115225): After the successful region linking we don't need to check signals if the
+    // target region already checks them on all paths.
     EmitCheckSignalsAndMaybeReturn(as);
   }
 
   CHECK_EQ(pc & 0xffff'0000'0000'0000, 0);
-  as->Movq(as->rcx,
-           reinterpret_cast<uint64_t>(TranslationCache::GetInstance()->GetHostCodePtr(pc)));
-  as->Movl(as->rcx, {.base = as->rcx});
-  as->Jmp(as->rcx);
+  if (IsConfigFlagSet(kLinkDirectJumpsUnsafe)) {
+    // Call is used to provide the location to patch via the return address.
+    as->Call32(kEntryPatchDirectJump);
+  } else {
+    // Safe version: indirect jump via translation cache pointer
+    as->Movq(as->rcx,
+             reinterpret_cast<uint64_t>(TranslationCache::GetInstance()->GetHostCodePtr(pc)));
+    as->Movl(as->rcx, {.base = as->rcx});
+    as->Jmp(as->rcx);
+  }
 }
 
 void EmitExitGeneratedCode(x86_64::Assembler* as, x86_64::Assembler::Register target) {

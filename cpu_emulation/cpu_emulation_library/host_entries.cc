@@ -32,6 +32,9 @@ HostCodeAddr kEntryNotTranslated;
 HostCodeAddr kEntryTranslating;
 HostCodeAddr kEntryInvalidating;
 HostCodeAddr kEntryWrapping;
+#if defined(__x86_64__)
+HostCodeAddr kEntryPatchDirectJump;
+#endif
 
 namespace {
 // This function installs a trampoline in the CodePool address space.
@@ -60,6 +63,9 @@ void InitHostEntries() {
   kEntryTranslating = InstallEntryTrampoline(AsHostCode(berberis_entry_Translating));
   kEntryInvalidating = InstallEntryTrampoline(AsHostCode(berberis_entry_Invalidating));
   kEntryWrapping = InstallEntryTrampoline(AsHostCode(berberis_entry_Wrapping));
+#if defined(__x86_64__)
+  kEntryPatchDirectJump = InstallEntryTrampoline(AsHostCode(berberis_entry_PatchDirectJump));
+#endif
 }
 
 }  // namespace berberis

@@ -96,6 +96,7 @@ cc_defaults {
         "libberberis_base_headers",
         "libberberis_calling_conventions_headers",
         "libberberis_code_gen_lib_headers",
+        "libberberis_cpu_emulation_library_headers",
         "libberberis_kernel_api_headers",
         "libberberis_instrument_headers",
     ],

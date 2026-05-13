@@ -303,6 +303,26 @@ extern "C" [[gnu::naked]] [[gnu::noinline]] void berberis_entry_Interpret() {
   END_GENERATED_CODE("jmp berberis_HandleLiteCounterThresholdReached");
 }
 
+extern "C" __attribute__((__visibility__("hidden"))) void berberis_PatchDirectJump(
+    ThreadState* state,
+    void* patch_site_end);
+
+[[gnu::naked]] [[gnu::noinline]] void berberis_entry_PatchDirectJump() {
+  // void berberis_PatchDirectJump(ThreadState* state, void* patch_site_end);
+  // Perform a sibling call to berberis_PatchDirectJump.
+  // ThreadState* is saved in %rdi by END_GENERATED_CODE.
+  // Before END_GENERATED_CODE, we must extract the return address from the stack
+  // and adjust %rsp to what END_GENERATED_CODE expects (as if reached via jmp).
+  // TODO(b/505115225): an optimization would be to dispatch right here without exiting generated
+  // code.
+  // Passing berberis_PatchDirectJump as a symbolic asm operand ("s") forces LLVM IR
+  // to register an explicit reference to the symbol. This prevents LTO passes from
+  // internalizing it or stripping it into an absolute reference when its only standard
+  // uses are hidden inside inline assembly strings.
+  asm("pop %%rsi\n" ::"s"(berberis_PatchDirectJump) : "rsi");
+  END_GENERATED_CODE("jmp berberis_PatchDirectJump\n");
+}
+
 }  // extern "C"
 
 }  // namespace berberis

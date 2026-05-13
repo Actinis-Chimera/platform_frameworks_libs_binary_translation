@@ -30,6 +30,9 @@ void berberis_entry_ExitGeneratedCode();
 void berberis_entry_Stop();
 void berberis_entry_NoExec();
 void berberis_entry_HandleLiteCounterThresholdReached();
+#if defined(__x86_64__)
+void berberis_entry_PatchDirectJump();
+#endif
 
 // TODO(b/232598137): use status variable instead?
 void berberis_entry_NotTranslated();
@@ -51,6 +54,9 @@ extern HostCodeAddr kEntryNotTranslated;
 extern HostCodeAddr kEntryTranslating;
 extern HostCodeAddr kEntryInvalidating;
 extern HostCodeAddr kEntryWrapping;
+#if defined(__x86_64__)
+extern HostCodeAddr kEntryPatchDirectJump;
+#endif
 
 void InitHostEntries();
 
