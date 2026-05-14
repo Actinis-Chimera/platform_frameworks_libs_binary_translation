@@ -270,9 +270,8 @@ void Jump::Emit(CodeEmitter* as) const {
       EmitDirectDispatch(as, target_, false);
       break;
     case Kind::kCall: {
-      GuestAddr call_addr = return_address_ - 4;
-      bool check_signals = target_ <= call_addr;
-      EmitDirectDispatch(as, target_, check_signals, /* is_call */ true, return_address_);
+      EmitDirectDispatch(
+          as, target_, /* check_signals */ false, /* is_call */ true, return_address_);
       break;
     }
     case Kind::kSyscall:

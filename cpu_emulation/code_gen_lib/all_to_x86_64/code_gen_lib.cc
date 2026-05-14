@@ -134,7 +134,7 @@ void EmitSyscall(x86_64::Assembler* as, GuestAddr pc) {
 void EmitDirectDispatch(x86_64::Assembler* as,
                         GuestAddr pc,
                         bool check_pending_signals,
-                        [[maybe_unused]] bool is_call,
+                        bool is_call,
                         [[maybe_unused]] GuestAddr return_address,
                         [[maybe_unused]] bool target_in_rax) {
   // insn_addr is passed between regions in rax.
@@ -147,7 +147,12 @@ void EmitDirectDispatch(x86_64::Assembler* as,
     return;
   }
 
-  if (check_pending_signals) {
+  // Calls don't need pending signals checks because recursive calls cannot wait on a signal (guest
+  // stack would overflow). Theoretically it's possible to write a signal waiting loop using call as
+  // the back branch without returns, not saving link-register, so that stack doesn't grow. But
+  // since this is something very exotic, we explicitly don't guarantee signal delivery in this
+  // case.
+  if (!is_call && check_pending_signals) {
     // TODO(b/505115225): After the successful region linking we don't need to check signals if the
     // target region already checks them on all paths.
     EmitCheckSignalsAndMaybeReturn(as);
@@ -177,8 +182,8 @@ void EmitExitGeneratedCode(x86_64::Assembler* as, x86_64::Assembler::Register ta
 
 void EmitIndirectDispatch(x86_64::Assembler* as,
                           x86_64::Assembler::Register target,
-                          [[maybe_unused]] bool is_return,
-                          [[maybe_unused]] bool is_call,
+                          bool is_return,
+                          bool is_call,
                           [[maybe_unused]] GuestAddr return_address) {
   // insn_addr is passed between regions in rax.
   if (target != as->rax) {
@@ -190,7 +195,10 @@ void EmitIndirectDispatch(x86_64::Assembler* as,
     return;
   }
 
-  EmitCheckSignalsAndMaybeReturn(as);
+  // See the comment inside EmitDirectDispatch. Same logic applies to returns.
+  if (!is_call && !is_return) {
+    EmitCheckSignalsAndMaybeReturn(as);
+  }
 
   auto main_table_ptr = TranslationCache::GetInstance()->main_table_ptr();
 
