@@ -918,7 +918,7 @@ class MachineIR : public berberis::MachineIR {
         contains_irreducible_loops_(false) {}
 
   void AddEdge(MachineBasicBlock* src, MachineBasicBlock* dst) {
-    MachineEdge* edge = NewInArena<MachineEdge>(arena(), arena(), src, dst);
+    MachineEdge* edge = NewInArena<MachineEdge>(arena(), src, dst);
     src->out_edges().push_back(edge);
     dst->in_edges().push_back(edge);
     bb_order_ = BasicBlockOrder::kUnordered;
