@@ -561,6 +561,7 @@ constexpr bool VerifyIntrinsic() {
   }
   success &= as.CheckLabelsAreBound();
   success &= as.CheckNonLinearIntrinsicsUseDefRegisters();
+  success &= CheckAllOperandsUsedAreValid<IntrinsicBindingInfo>(&as, register_numbers);
   success &= as.success();
   return success;
 }

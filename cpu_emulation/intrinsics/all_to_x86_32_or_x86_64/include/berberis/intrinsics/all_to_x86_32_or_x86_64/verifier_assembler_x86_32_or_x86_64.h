@@ -1022,6 +1022,9 @@ class VerifierAssembler {
       success_ = false;
       return;
     }
+    if (reg.arg_no() >= 0) {
+      written_registers_.at(reg.arg_no()) = true;
+    }
     if (reg.get_binding_kind() == device_arch_info::kDef ||
         reg.get_binding_kind() == device_arch_info::kDefEarlyClobber) {
       register_usage_flags.UpdateIntrinsicDefOrDefEarlyClobberRegister(reg.arg_no());
@@ -1055,6 +1058,30 @@ class VerifierAssembler {
       success_ = false;
       return;
     }
+    if (reg.arg_no() >= 0) {
+      written_registers_.at(reg.arg_no()) = true;
+    }
+    if (reg.get_binding_kind() == device_arch_info::kDef ||
+        reg.get_binding_kind() == device_arch_info::kDefEarlyClobber) {
+      register_usage_flags.UpdateIntrinsicDefOrDefEarlyClobberRegister(reg.arg_no());
+    }
+    if (reg.get_binding_kind() == device_arch_info::kDef) {
+      instructions.at(num_instructions_).UpdateInstructionXMMRegisterDef();
+      register_usage_flags.UpdateIntrinsicXMMRegisterDef();
+    } else if (reg.get_binding_kind() == device_arch_info::kDefEarlyClobber) {
+      register_usage_flags.UpdateIntrinsicXMMRegisterDefEarlyClobber(reg.arg_no());
+    }
+  }
+
+  constexpr void RegisterDef(YMMRegister reg, [[maybe_unused]] bool is_zero_extended = false) {
+    if (reg.get_binding_kind() == device_arch_info::kUse) {
+      fprintf(stderr, "error: intrinsic defined a 'use' YMM register\n");
+      success_ = false;
+      return;
+    }
+    if (reg.arg_no() >= 0) {
+      written_registers_.at(reg.arg_no()) = true;
+    }
     if (reg.get_binding_kind() == device_arch_info::kDef ||
         reg.get_binding_kind() == device_arch_info::kDefEarlyClobber) {
       register_usage_flags.UpdateIntrinsicDefOrDefEarlyClobberRegister(reg.arg_no());
@@ -1068,6 +1095,9 @@ class VerifierAssembler {
   }
 
   constexpr void RegisterUse(Register reg) {
+    if (reg.arg_no() >= 0) {
+      read_registers_.at(reg.arg_no()) = true;
+    }
     if (reg.get_binding_kind() == device_arch_info::kUse) {
       instructions.at(num_instructions_).UpdateInstructionRegisterUse(RegisterIsFixed(reg));
     }
@@ -1089,6 +1119,33 @@ class VerifierAssembler {
   }
 
   constexpr void RegisterUse(XMMRegister reg) {
+    if (reg.arg_no() >= 0) {
+      read_registers_.at(reg.arg_no()) = true;
+    }
+    if (reg.get_binding_kind() == device_arch_info::kUse) {
+      instructions.at(num_instructions_).UpdateInstructionXMMRegisterUse();
+    }
+    if (intrinsic_is_non_linear) {
+      return;
+    }
+    if (reg.get_binding_kind() == device_arch_info::kUse) {
+      if (!register_usage_flags.CheckValidXMMRegisterUse()) {
+        success_ = false;
+      }
+      register_usage_flags.UpdateIntrinsicXMMRegisterUse();
+    }
+    if (reg.get_binding_kind() == device_arch_info::kDef ||
+        reg.get_binding_kind() == device_arch_info::kDefEarlyClobber) {
+      if (!register_usage_flags.CheckValidDefOrDefEarlyClobberRegisterUse(reg.arg_no())) {
+        success_ = false;
+      }
+    }
+  }
+
+  constexpr void RegisterUse(YMMRegister reg) {
+    if (reg.arg_no() >= 0) {
+      read_registers_.at(reg.arg_no()) = true;
+    }
     if (reg.get_binding_kind() == device_arch_info::kUse) {
       instructions.at(num_instructions_).UpdateInstructionXMMRegisterUse();
     }
@@ -1159,7 +1216,27 @@ class VerifierAssembler {
   static constexpr int kMaxInstructions = 300;
   std::array<Instruction, kMaxInstructions> instructions{};
   bool success_ = true;
+  std::array<bool, kMaxRegisters> written_registers_{};
+  std::array<bool, kMaxRegisters> read_registers_{};
 
+ public:
+  constexpr bool CheckRegisterIsWritten(int arg_no) const {
+    if (!written_registers_.at(arg_no)) {
+      fprintf(stderr, "error: intrinsic never wrote to a def/def_early_clobber/use_def operand\n");
+      return false;
+    }
+    return true;
+  }
+
+  constexpr bool CheckRegisterIsRead(int arg_no) const {
+    if (!read_registers_.at(arg_no)) {
+      fprintf(stderr, "error: intrinsic never read from a use/use_def operand\n");
+      return false;
+    }
+    return true;
+  }
+
+ private:
   VerifierAssembler(const VerifierAssembler&) = delete;
   VerifierAssembler(VerifierAssembler&&) = delete;
   void operator=(const VerifierAssembler&) = delete;

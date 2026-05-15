@@ -195,7 +195,7 @@ def _is_32_bit_implicit_fixed_register(arg_class):
 def _gen_register_read_write_info(insn, arch):
   # Process register uses before register defs. This ensures valid register uses are verified
   # against register definitions that occurred only before the current instruction.
-  register_types_to_gen = ['Register', 'XMMRegister']
+  register_types_to_gen = ['Register', 'XMMRegister', 'FpRegister', 'YMMRegister']
   for usage in ('use', 'def'):
     arg_count = 0
     for arg in insn.get('args'):
@@ -210,13 +210,16 @@ def _gen_register_read_write_info(insn, arch):
           else:
             yield '  Register%s(%s);' % (usage.capitalize(), implicit_fixed_reg)
         continue
-      if (_get_arg_type_name(arg, insn.get('type', None)) in register_types_to_gen
-          and 'x86' in arch):
-        if arg.get('usage') == usage or arg.get('usage') == "use_def":
-          if usage == 'def' and arg.get('class') == "GeneralReg32":
-            yield '  Register%s(arg%d, true);' % (usage.capitalize(), arg_count)
-          else:
-            yield '  Register%s(arg%d);' % (usage.capitalize(), arg_count)
+      if 'x86' in arch:
+        if _get_arg_type_name(arg, insn.get('type', None)) in register_types_to_gen:
+          if arg.get('usage') == usage or arg.get('usage') == "use_def":
+            if usage == 'def' and arg.get('class') == "GeneralReg32":
+              yield '  Register%s(arg%d, true);' % (usage.capitalize(), arg_count)
+            else:
+              yield '  Register%s(arg%d);' % (usage.capitalize(), arg_count)
+        elif asm_defs.is_mem_op(arg.get('class')):
+          yield '  if (arg%d.base.has_value()) RegisterUse(*arg%d.base);' % (arg_count, arg_count)
+          yield '  if (arg%d.index.has_value()) RegisterUse(*arg%d.index);' % (arg_count, arg_count)
       arg_count += 1
 
 def _check_insn_uses_xmm(insn, arch):
