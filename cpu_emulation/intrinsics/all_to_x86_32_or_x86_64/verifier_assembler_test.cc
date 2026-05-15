@@ -279,20 +279,27 @@ constexpr void VerifyIntrinsic() {
   MacroAssembler<VerifierAssembler> as;
   CallVerifierAssembler<IntrinsicBindingInfo, MacroAssembler<VerifierAssembler>>(&as,
                                                                                  register_numbers);
+  bool success = true;
   // Verify CPU vendor and SSE restrictions.
-  as.CheckCPUIDRestriction<typename IntrinsicBindingInfo::CPUIDRestriction>();
+  success &= as.CheckCPUIDRestriction<typename IntrinsicBindingInfo::CPUIDRestriction>();
 
   // Verify that intrinsic's bindings correctly states that intrinsic uses/doesn't use FLAGS
   // register.
   bool expect_flags = CheckIntrinsicHasFlagsBinding<IntrinsicBindingInfo>();
-  as.CheckFlagsBinding(expect_flags);
-  as.CheckAppropriateDefEarlyClobbers();
+  success &= as.CheckFlagsBinding(expect_flags);
+  success &= as.CheckAppropriateDefEarlyClobbers();
   if (sizeof(MacroAssembler<VerifierAssembler>::AddressType) == sizeof(int64_t)) {
-    Check32BitRegistersAreZeroExtended<IntrinsicBindingInfo, MacroAssembler<VerifierAssembler>>(
-        &as);
+    success &=
+        Check32BitRegistersAreZeroExtended<IntrinsicBindingInfo, MacroAssembler<VerifierAssembler>>(
+            &as);
   }
-  as.CheckLabelsAreBound();
-  as.CheckNonLinearIntrinsicsUseDefRegisters();
+  success &= as.CheckLabelsAreBound();
+  success &= as.CheckNonLinearIntrinsicsUseDefRegisters();
+  success &= as.success();
+
+  if (!success) {
+    FATAL("Safety violation detected");
+  }
 }
 
 static constexpr const char kBindingName[] = "TestInstruction";

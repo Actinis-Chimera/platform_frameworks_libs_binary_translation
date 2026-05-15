@@ -161,6 +161,8 @@ class VerifierAssembler {
 
   constexpr VerifierAssembler() {}
 
+  constexpr bool success() const { return success_; }
+
   // These start as Register::kNoRegister but can be changed if they are used as arguments to
   // something else.
   // If they are not coming as arguments then using them is compile-time error!
@@ -221,51 +223,63 @@ class VerifierAssembler {
 
   class RegisterUsageFlags {
    public:
-    constexpr void CheckValidRegisterUse(bool is_fixed) {
+    constexpr bool CheckValidRegisterUse(bool is_fixed) const {
       if (intrinsic_defined_def_general_register ||
           (intrinsic_defined_def_fixed_register && !is_fixed)) {
-        FATAL(
-            "error: intrinsic used a 'use' general register after writing to a 'def' general "
-            "register");
+        fprintf(stderr,
+                "error: intrinsic used a 'use' general register after writing to a 'def' general "
+                "register\n");
+        return false;
       }
+      return true;
     }
 
-    constexpr void CheckValidXMMRegisterUse() {
+    constexpr bool CheckValidXMMRegisterUse() const {
       if (intrinsic_defined_def_xmm_register) {
-        FATAL(
-            "error: intrinsic used a 'use' xmm register after writing to a 'def' xmm "
-            "register");
+        fprintf(stderr,
+                "error: intrinsic used a 'use' xmm register after writing to a 'def' xmm "
+                "register\n");
+        return false;
       }
+      return true;
     }
 
-    constexpr void CheckAppropriateDefEarlyClobbers() {
+    constexpr bool CheckAppropriateDefEarlyClobbers() const {
+      bool success = true;
       for (int i = 0; i < kMaxRegisters; i++) {
         if (intrinsic_defined_def_early_clobber_fixed_register.at(i) &&
             !valid_def_early_clobber_register.at(i)) {
-          FATAL(
-              "error: intrinsic never used a 'use' general register after writing to a "
-              "'def_early_clobber' fixed register");
+          fprintf(stderr,
+                  "error: intrinsic never used a 'use' general register after writing to a "
+                  "'def_early_clobber' fixed register\n");
+          success = false;
         }
         if (intrinsic_defined_def_early_clobber_general_register.at(i) &&
             !valid_def_early_clobber_register.at(i)) {
-          FATAL(
-              "error: intrinsic never used a 'use' general/fixed register after writing to a "
-              "'def_early_clobber' general register");
+          fprintf(stderr,
+                  "error: intrinsic never used a 'use' general/fixed register after writing to a "
+                  "'def_early_clobber' general register\n");
+          success = false;
         }
         if (intrinsic_defined_def_early_clobber_xmm_register.at(i) &&
             !valid_def_early_clobber_register.at(i)) {
-          FATAL(
-              "error: intrinsic never used a 'use' xmm register after writing to a "
-              "'def_early_clobber' xmm register");
+          fprintf(stderr,
+                  "error: intrinsic never used a 'use' xmm register after writing to a "
+                  "'def_early_clobber' xmm register\n");
+          success = false;
         }
       }
+      return success;
     }
 
-    constexpr void CheckValidDefOrDefEarlyClobberRegisterUse(int reg_arg_no) {
+    constexpr bool CheckValidDefOrDefEarlyClobberRegisterUse(int reg_arg_no) const {
       if (!intrinsic_defined_def_or_def_early_clobber_register.at(reg_arg_no) &&
           !intrinsic_pseudo_defined_xmm_register.at(reg_arg_no)) {
-        FATAL("error: intrinsic read a def/def_early_clobber register before writing to it");
+        fprintf(stderr,
+                "error: intrinsic read a def/def_early_clobber register before writing to it\n");
+        return false;
       }
+      return true;
     }
 
     constexpr void UpdateIntrinsicRegisterDef(bool is_fixed) {
@@ -340,7 +354,7 @@ class VerifierAssembler {
       kNumStateBits,
     };
 
-    constexpr int GetNonLinearUseDefState() {
+    constexpr int GetNonLinearUseDefState() const {
       int state = 0;
       if (intrinsic_defined_def_fixed_register) {
         state += 1 << kFixedRegisterShift;
@@ -354,27 +368,28 @@ class VerifierAssembler {
       return state;
     }
 
-    constexpr void Check32BitGeneralRegisterIsZeroExtended(int reg_no) {
+    constexpr bool Check32BitGeneralRegisterIsZeroExtended(int reg_no) const {
       if (!zero_extended_general_register.at(reg_no)) {
-        FATAL("error: intrinsic didn't zero extend 32 bit output register");
+        fprintf(stderr, "error: intrinsic didn't zero extend 32 bit output register\n");
+        return false;
       }
+      return true;
     }
 
-    constexpr void Check32BitFixedRegisterIsZeroExtended(int fixed_reg_index) {
+    constexpr bool Check32BitFixedRegisterIsZeroExtended(int fixed_reg_index) const {
       if (!zero_extended_fixed_register.at(fixed_reg_index)) {
         if (fixed_reg_index == 0) {
-          FATAL("error: intrinsic didn't zero extend 32 bit EAX output");
+          fprintf(stderr, "error: intrinsic didn't zero extend 32 bit EAX output\n");
+        } else if (fixed_reg_index == 1) {
+          fprintf(stderr, "error: intrinsic didn't zero extend 32 bit EBX output\n");
+        } else if (fixed_reg_index == 2) {
+          fprintf(stderr, "error: intrinsic didn't zero extend 32 bit ECX output\n");
+        } else if (fixed_reg_index == 3) {
+          fprintf(stderr, "error: intrinsic didn't zero extend 32 bit EDX output\n");
         }
-        if (fixed_reg_index == 1) {
-          FATAL("error: intrinsic didn't zero extend 32 bit EBX output");
-        }
-        if (fixed_reg_index == 2) {
-          FATAL("error: intrinsic didn't zero extend 32 bit ECX output");
-        }
-        if (fixed_reg_index == 3) {
-          FATAL("error: intrinsic didn't zero extend 32 bit EDX output");
-        }
+        return false;
       }
+      return true;
     }
 
    private:
@@ -463,15 +478,16 @@ class VerifierAssembler {
       }
     }
 
-    constexpr void ProcessInstructionUseDefs(RegisterUsageFlags& use_def_flags) {
+    constexpr bool ProcessInstructionUseDefs(RegisterUsageFlags& use_def_flags) const {
+      bool success = true;
       if (instruction_used_use_fixed_register) {
-        use_def_flags.CheckValidRegisterUse(true);
+        success &= use_def_flags.CheckValidRegisterUse(true);
       }
       if (instruction_used_use_general_register) {
-        use_def_flags.CheckValidRegisterUse(false);
+        success &= use_def_flags.CheckValidRegisterUse(false);
       }
       if (instruction_used_use_xmm_register) {
-        use_def_flags.CheckValidXMMRegisterUse();
+        success &= use_def_flags.CheckValidXMMRegisterUse();
       }
       if (instruction_defined_def_fixed_register) {
         use_def_flags.UpdateIntrinsicRegisterDef(true);
@@ -482,6 +498,7 @@ class VerifierAssembler {
       if (instruction_defined_def_xmm_register) {
         use_def_flags.UpdateIntrinsicXMMRegisterDef();
       }
+      return success;
     }
 
     constexpr void ProcessInstructionZeroExtension(bool& register_currently_zero_extended,
@@ -540,89 +557,95 @@ class VerifierAssembler {
     std::array<bool, 2> zero_extension_register_checked{};
   };
 
-  constexpr void CheckAppropriateDefEarlyClobbers() {
+  constexpr bool CheckAppropriateDefEarlyClobbers() const {
     if (intrinsic_is_non_linear) {
-      return;
+      return true;
     }
-    register_usage_flags.CheckAppropriateDefEarlyClobbers();
+    return register_usage_flags.CheckAppropriateDefEarlyClobbers();
   }
 
-  constexpr void Check32BitGeneralRegisterIsZeroExtended(int reg_no) {
+  constexpr bool Check32BitGeneralRegisterIsZeroExtended(int reg_no) {
     if (!intrinsic_is_non_linear) {
-      register_usage_flags.Check32BitGeneralRegisterIsZeroExtended(reg_no);
+      return register_usage_flags.Check32BitGeneralRegisterIsZeroExtended(reg_no);
     } else {
-      CheckInstructionZeroExtensionRecursive(0, false, reg_no, false);
+      bool success = CheckInstructionZeroExtensionRecursive(0, false, reg_no, false);
       // If an intrinsic has multiple 32 bit outputs, this recursive check will be run more than
       // once. Therefore, the visited state is reset at the end of a check.
       for (int i = 0; i < num_instructions_; i++) {
         instructions.at(i).ResetZeroExtensionVisitedState();
       }
+      return success;
     }
   }
 
-  constexpr void Check32BitFixedRegisterIsZeroExtended(int fixed_reg_index) {
+  constexpr bool Check32BitFixedRegisterIsZeroExtended(int fixed_reg_index) {
     if (!intrinsic_is_non_linear) {
-      register_usage_flags.Check32BitFixedRegisterIsZeroExtended(fixed_reg_index);
+      return register_usage_flags.Check32BitFixedRegisterIsZeroExtended(fixed_reg_index);
     } else {
-      CheckInstructionZeroExtensionRecursive(0, false, fixed_reg_index, true);
+      bool success = CheckInstructionZeroExtensionRecursive(0, false, fixed_reg_index, true);
       // If an intrinsic has multiple 32 bit outputs, this recursive check will be run more than
       // once. Therefore, the visited state is reset at the end of a check.
       for (int i = 0; i < num_instructions_; i++) {
         instructions.at(i).ResetZeroExtensionVisitedState();
       }
+      return success;
     }
   }
 
-  constexpr void CheckLabelsAreBound() {
+  constexpr bool CheckLabelsAreBound() const {
     if (!intrinsic_is_non_linear) {
-      return;
+      return true;
     }
+    bool success = true;
     for (int i = 0; i < num_instructions_; i++) {
       if (instructions.at(i).is_conditional_jump || instructions.at(i).is_unconditional_jump) {
         if (instructions.at(i).jump_target->bound == false) {
-          FATAL("error: intrinsic jumps to a label that was never bound");
+          fprintf(stderr, "error: intrinsic jumps to a label that was never bound\n");
+          success = false;
         }
       }
     }
+    return success;
   }
 
-  constexpr void CheckNonLinearIntrinsicsUseDefRegisters() {
+  constexpr bool CheckNonLinearIntrinsicsUseDefRegisters() {
     if (!intrinsic_is_non_linear) {
-      return;
+      return true;
     }
     // Uses DFS to check that a 'use' register is never used after a 'def' register is written on
     // all paths of a non-linear intrinsic.
     RegisterUsageFlags use_def_flags{};
-    CheckInstructionUseDefRegistersRecursive(0, use_def_flags);
+    return CheckInstructionUseDefRegistersRecursive(0, use_def_flags);
   }
 
-  constexpr void CheckInstructionUseDefRegistersRecursive(int current_instruction,
+  constexpr bool CheckInstructionUseDefRegistersRecursive(int current_instruction,
                                                           RegisterUsageFlags use_def_flags) {
     CHECK_LE(current_instruction, num_instructions_);
     if (current_instruction == num_instructions_) {
       // Reached end of intrinsic.
-      return;
+      return true;
     }
     if (instructions.at(current_instruction).CheckVisited(use_def_flags)) {
       // Already visited this instruction with the same use_def state.
-      return;
+      return true;
     }
     instructions.at(current_instruction).SetVisited(use_def_flags);
-    instructions.at(current_instruction).ProcessInstructionUseDefs(use_def_flags);
+    bool success = instructions.at(current_instruction).ProcessInstructionUseDefs(use_def_flags);
     if (instructions.at(current_instruction).is_unconditional_jump ||
         instructions.at(current_instruction).is_conditional_jump) {
       // Explore execution path given that jump is taken.
-      CheckInstructionUseDefRegistersRecursive(
+      success &= CheckInstructionUseDefRegistersRecursive(
           instructions.at(current_instruction).jump_target->index, use_def_flags);
     }
     if (instructions.at(current_instruction).is_unconditional_jump) {
-      return;
+      return success;
     }
     // Explore execution path given that we move to the next instruction.
-    CheckInstructionUseDefRegistersRecursive(current_instruction + 1, use_def_flags);
+    success &= CheckInstructionUseDefRegistersRecursive(current_instruction + 1, use_def_flags);
+    return success;
   }
 
-  constexpr void CheckInstructionZeroExtensionRecursive(int current_instruction,
+  constexpr bool CheckInstructionZeroExtensionRecursive(int current_instruction,
                                                         bool register_currently_zero_extended,
                                                         int reg_no,
                                                         bool register_is_fixed) {
@@ -632,46 +655,46 @@ class VerifierAssembler {
       if (!register_currently_zero_extended) {
         if (register_is_fixed) {
           if (reg_no == 0) {
-            FATAL("error: intrinsic didn't zero extend 32 bit EAX output");
-          }
-          if (reg_no == 1) {
-            FATAL("error: intrinsic didn't zero extend 32 bit EBX output");
-          }
-          if (reg_no == 2) {
-            FATAL("error: intrinsic didn't zero extend 32 bit ECX output");
-          }
-          if (reg_no == 3) {
-            FATAL("error: intrinsic didn't zero extend 32 bit EDX output");
+            fprintf(stderr, "error: intrinsic didn't zero extend 32 bit EAX output\n");
+          } else if (reg_no == 1) {
+            fprintf(stderr, "error: intrinsic didn't zero extend 32 bit EBX output\n");
+          } else if (reg_no == 2) {
+            fprintf(stderr, "error: intrinsic didn't zero extend 32 bit ECX output\n");
+          } else if (reg_no == 3) {
+            fprintf(stderr, "error: intrinsic didn't zero extend 32 bit EDX output\n");
           }
         } else {
-          FATAL("error: intrinsic didn't zero extend 32 bit output general register");
+          fprintf(stderr, "error: intrinsic didn't zero extend 32 bit output general register\n");
         }
+        return false;
       }
-      return;
+      return true;
     }
     if (instructions.at(current_instruction).CheckVisited(register_currently_zero_extended)) {
       // Already visited this instruction with the same use_def state.
-      return;
+      return true;
     }
     instructions.at(current_instruction).SetVisited(register_currently_zero_extended);
     instructions.at(current_instruction)
         .ProcessInstructionZeroExtension(
             register_currently_zero_extended, reg_no, register_is_fixed);
+    bool success = true;
     if (instructions.at(current_instruction).is_unconditional_jump ||
         instructions.at(current_instruction).is_conditional_jump) {
       // Explore execution path given that jump is taken.
-      CheckInstructionZeroExtensionRecursive(
+      success &= CheckInstructionZeroExtensionRecursive(
           instructions.at(current_instruction).jump_target->index,
           register_currently_zero_extended,
           reg_no,
           register_is_fixed);
     }
     if (instructions.at(current_instruction).is_unconditional_jump) {
-      return;
+      return success;
     }
     // Explore execution path given that we move to the next instruction.
-    CheckInstructionZeroExtensionRecursive(
+    success &= CheckInstructionZeroExtensionRecursive(
         current_instruction + 1, register_currently_zero_extended, reg_no, register_is_fixed);
+    return success;
   }
 
   constexpr void Bind(Label* label) {
@@ -710,12 +733,14 @@ class VerifierAssembler {
 
   // Verify CPU vendor and SSE restrictions.
   template <typename CPUIDRestriction>
-  constexpr void CheckCPUIDRestriction() {
+  constexpr bool CheckCPUIDRestriction() const {
+    bool success = true;
     // Technically AVX implies SSE but mixing AVX and SSE instructions can cause a performance
     // penalty. Thus, we first ensure that AVX-using intrinsics don't use SSE instructions, before
     // propagating required feature dependencies correctly.
     if (need_avx && need_sse_or_sse2) {
-      FATAL("error: intrinsic used both AVX and SSE instructions");
+      fprintf(stderr, "error: intrinsic used both AVX and SSE instructions\n");
+      success = false;
     }
 
     constexpr bool expect_bmi = std::is_same_v<CPUIDRestriction, device_arch_info::HasBMI>;
@@ -749,65 +774,86 @@ class VerifierAssembler {
     // Note that we don't check SSE or SSE2, since we assume SSE2 is always available.
 
     if (expect_aesavx != need_aesavx) {
-      FATAL("error: expect_aesavx != need_aesavx");
+      fprintf(stderr, "error: expect_aesavx != need_aesavx\n");
+      success = false;
     }
     if (expect_aes != need_aes) {
-      FATAL("error: expect_aes != need_aes");
+      fprintf(stderr, "error: expect_aes != need_aes\n");
+      success = false;
     }
     if (expect_avx2 != need_avx2) {
-      FATAL("error: expect_avx2 != need_avx2");
+      fprintf(stderr, "error: expect_avx2 != need_avx2\n");
+      success = false;
     }
     if (expect_avx != need_avx) {
-      FATAL("error: expect_avx != need_avx");
+      fprintf(stderr, "error: expect_avx != need_avx\n");
+      success = false;
     }
     if (expect_bmi != need_bmi) {
-      FATAL("error: expect_bmi != need_bmi");
+      fprintf(stderr, "error: expect_bmi != need_bmi\n");
+      success = false;
     }
     if (expect_clmulavx != need_clmulavx) {
-      FATAL("error: expect_clmulavx != need_clmulavx");
+      fprintf(stderr, "error: expect_clmulavx != need_clmulavx\n");
+      success = false;
     }
     if (expect_clmul != need_clmul) {
-      FATAL("error: expect_clmul != need_clmul");
+      fprintf(stderr, "error: expect_clmul != need_clmul\n");
+      success = false;
     }
     if (expect_f16c != need_f16c) {
-      FATAL("error: expect_f16c != need_f16c");
+      fprintf(stderr, "error: expect_f16c != need_f16c\n");
+      success = false;
     }
     if (expect_fma != need_fma) {
-      FATAL("error: expect_fma != need_fma");
+      fprintf(stderr, "error: expect_fma != need_fma\n");
+      success = false;
     }
     if (expect_fma4 != need_fma4) {
-      FATAL("error: expect_fma4 != need_fma4");
+      fprintf(stderr, "error: expect_fma4 != need_fma4\n");
+      success = false;
     }
     if (expect_lzcnt != need_lzcnt) {
-      FATAL("error: expect_lzcnt != need_lzcnt");
+      fprintf(stderr, "error: expect_lzcnt != need_lzcnt\n");
+      success = false;
     }
     if (expect_popcnt != need_popcnt) {
-      FATAL("error: expect_popcnt != need_popcnt");
+      fprintf(stderr, "error: expect_popcnt != need_popcnt\n");
+      success = false;
     }
     if (expect_sse3 != need_sse3) {
-      FATAL("error: expect_sse3 != need_sse3");
+      fprintf(stderr, "error: expect_sse3 != need_sse3\n");
+      success = false;
     }
     if (expect_ssse3 != need_ssse3) {
-      FATAL("error: expect_ssse3 != need_ssse3");
+      fprintf(stderr, "error: expect_ssse3 != need_ssse3\n");
+      success = false;
     }
     if (expect_sse4_1 != need_sse4_1) {
-      FATAL("error: expect_sse4_1 != need_sse4_1");
+      fprintf(stderr, "error: expect_sse4_1 != need_sse4_1\n");
+      success = false;
     }
     if (expect_sse4_2 != need_sse4_2) {
-      FATAL("error: expect_sse4_2 != need_sse4_2");
+      fprintf(stderr, "error: expect_sse4_2 != need_sse4_2\n");
+      success = false;
     }
     if (expect_vaes != need_vaes) {
-      FATAL("error: expect_vaes != need_vaes");
+      fprintf(stderr, "error: expect_vaes != need_vaes\n");
+      success = false;
     }
     if (expect_vpclmulqd != need_vpclmulqd) {
-      FATAL("error: expect_vpclmulqd != need_vpclmulqd");
+      fprintf(stderr, "error: expect_vpclmulqd != need_vpclmulqd\n");
+      success = false;
     }
+    return success;
   }
 
-  constexpr void CheckFlagsBinding(bool expect_flags) {
+  constexpr bool CheckFlagsBinding(bool expect_flags) const {
     if (expect_flags != defines_flags) {
-      FATAL("error: expect_flags != defines_flags");
+      fprintf(stderr, "error: expect_flags != defines_flags\n");
+      return false;
     }
+    return true;
   }
 
 // Instructions.
@@ -972,7 +1018,9 @@ class VerifierAssembler {
 
   constexpr void RegisterDef(Register reg, bool is_zero_extended = false) {
     if (reg.get_binding_kind() == device_arch_info::kUse) {
-      FATAL("error: intrinsic defined a 'use' register");
+      fprintf(stderr, "error: intrinsic defined a 'use' register\n");
+      success_ = false;
+      return;
     }
     if (reg.get_binding_kind() == device_arch_info::kDef ||
         reg.get_binding_kind() == device_arch_info::kDefEarlyClobber) {
@@ -1003,7 +1051,9 @@ class VerifierAssembler {
 
   constexpr void RegisterDef(XMMRegister reg, [[maybe_unused]] bool is_zero_extended = false) {
     if (reg.get_binding_kind() == device_arch_info::kUse) {
-      FATAL("error: intrinsic defined a 'use' XMM register");
+      fprintf(stderr, "error: intrinsic defined a 'use' XMM register\n");
+      success_ = false;
+      return;
     }
     if (reg.get_binding_kind() == device_arch_info::kDef ||
         reg.get_binding_kind() == device_arch_info::kDefEarlyClobber) {
@@ -1025,12 +1075,16 @@ class VerifierAssembler {
       return;
     }
     if (reg.get_binding_kind() == device_arch_info::kUse) {
-      register_usage_flags.CheckValidRegisterUse(RegisterIsFixed(reg));
+      if (!register_usage_flags.CheckValidRegisterUse(RegisterIsFixed(reg))) {
+        success_ = false;
+      }
       register_usage_flags.UpdateIntrinsicRegisterUse(RegisterIsFixed(reg));
     }
     if (reg.get_binding_kind() == device_arch_info::kDef ||
         reg.get_binding_kind() == device_arch_info::kDefEarlyClobber) {
-      register_usage_flags.CheckValidDefOrDefEarlyClobberRegisterUse(reg.arg_no());
+      if (!register_usage_flags.CheckValidDefOrDefEarlyClobberRegisterUse(reg.arg_no())) {
+        success_ = false;
+      }
     }
   }
 
@@ -1042,12 +1096,16 @@ class VerifierAssembler {
       return;
     }
     if (reg.get_binding_kind() == device_arch_info::kUse) {
-      register_usage_flags.CheckValidXMMRegisterUse();
+      if (!register_usage_flags.CheckValidXMMRegisterUse()) {
+        success_ = false;
+      }
       register_usage_flags.UpdateIntrinsicXMMRegisterUse();
     }
     if (reg.get_binding_kind() == device_arch_info::kDef ||
         reg.get_binding_kind() == device_arch_info::kDefEarlyClobber) {
-      register_usage_flags.CheckValidDefOrDefEarlyClobberRegisterUse(reg.arg_no());
+      if (!register_usage_flags.CheckValidDefOrDefEarlyClobberRegisterUse(reg.arg_no())) {
+        success_ = false;
+      }
     }
   }
 
@@ -1083,7 +1141,8 @@ class VerifierAssembler {
   }
 
   constexpr void HandleUnconditionalJumpRegister() {
-    FATAL("error: intrinsic does jump to register");
+    fprintf(stderr, "error: intrinsic does jump to register\n");
+    success_ = false;
   }
 
   constexpr void EndInstruction() { num_instructions_++; }
@@ -1099,6 +1158,7 @@ class VerifierAssembler {
   int num_instructions_ = 0;
   static constexpr int kMaxInstructions = 300;
   std::array<Instruction, kMaxInstructions> instructions{};
+  bool success_ = true;
 
   VerifierAssembler(const VerifierAssembler&) = delete;
   VerifierAssembler(VerifierAssembler&&) = delete;

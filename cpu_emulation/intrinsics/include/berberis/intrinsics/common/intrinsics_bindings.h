@@ -88,9 +88,11 @@ class IntrinsicBindingInfo<kIntrinsic_,
 }  // namespace intrinsics::bindings
 
 template <typename IntrinsicBindingInfo, typename AssemblerType>
-constexpr void Check32BitRegistersAreZeroExtended(AssemblerType* as) {
+constexpr bool Check32BitRegistersAreZeroExtended(AssemblerType* as) {
+  bool success = true;
   TypesToValues::ForEachWithTemporary<typename IntrinsicBindingInfo::OperandsAndBindings,
-                                      /* id = */ int>([&as]<typename BindingInfo>(int& id) {
+                                      /* id = */ int>([&as,
+                                                       &success]<typename BindingInfo>(int& id) {
     using Operand = std::tuple_element_t<0, BindingInfo>;
     using Binding = std::tuple_element_t<1, BindingInfo>;
     if constexpr (!device_arch_info::kIsImmediate<Operand> &&
@@ -98,15 +100,15 @@ constexpr void Check32BitRegistersAreZeroExtended(AssemblerType* as) {
       if constexpr (HaveOutput(Binding::kArgInfo)) {
         static_assert(Operand::kUsage != device_arch_info::kUse);
         if constexpr (device_arch_info::kIsGeneralReg32<Operand>) {
-          as->Check32BitGeneralRegisterIsZeroExtended(id);
+          success &= as->Check32BitGeneralRegisterIsZeroExtended(id);
         } else if constexpr (device_arch_info::kIsEAX<Operand>) {
-          as->Check32BitFixedRegisterIsZeroExtended(0);
+          success &= as->Check32BitFixedRegisterIsZeroExtended(0);
         } else if constexpr (device_arch_info::kIsEBX<Operand>) {
-          as->Check32BitFixedRegisterIsZeroExtended(1);
+          success &= as->Check32BitFixedRegisterIsZeroExtended(1);
         } else if constexpr (device_arch_info::kIsECX<Operand>) {
-          as->Check32BitFixedRegisterIsZeroExtended(2);
+          success &= as->Check32BitFixedRegisterIsZeroExtended(2);
         } else if constexpr (device_arch_info::kIsEDX<Operand>) {
-          as->Check32BitFixedRegisterIsZeroExtended(3);
+          success &= as->Check32BitFixedRegisterIsZeroExtended(3);
         }
       }
       if constexpr (Operand::kUsage != device_arch_info::kUse) {
@@ -114,6 +116,7 @@ constexpr void Check32BitRegistersAreZeroExtended(AssemblerType* as) {
       }
     }
   });
+  return success;
 }
 
 template <typename DeviceInsnInfo>

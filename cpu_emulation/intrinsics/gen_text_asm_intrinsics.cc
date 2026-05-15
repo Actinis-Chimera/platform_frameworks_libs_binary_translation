@@ -537,7 +537,7 @@ constexpr bool NeedOutputShadow() {
 #include "text_asm_intrinsics_process_bindings-inl.h"
 
 template <typename IntrinsicBindingInfo>
-constexpr void VerifyIntrinsic() {
+constexpr bool VerifyIntrinsic() {
   int register_numbers[std::tuple_size_v<typename IntrinsicBindingInfo::Bindings> == 0
                            ? 1
                            : std::tuple_size_v<typename IntrinsicBindingInfo::Bindings>];
@@ -545,28 +545,36 @@ constexpr void VerifyIntrinsic() {
   MacroAssembler<VerifierAssembler> as;
   CallVerifierAssembler<IntrinsicBindingInfo, MacroAssembler<VerifierAssembler>>(&as,
                                                                                  register_numbers);
+  bool success = true;
   // Verify CPU vendor and SSE restrictions.
-  as.CheckCPUIDRestriction<typename IntrinsicBindingInfo::CPUIDRestriction>();
+  success &= as.CheckCPUIDRestriction<typename IntrinsicBindingInfo::CPUIDRestriction>();
 
   // Verify that intrinsic's bindings correctly states that intrinsic uses/doesn't use FLAGS
   // register.
   bool expect_flags = CheckIntrinsicHasFlagsBinding<IntrinsicBindingInfo>();
-  as.CheckFlagsBinding(expect_flags);
-  as.CheckAppropriateDefEarlyClobbers();
+  success &= as.CheckFlagsBinding(expect_flags);
+  success &= as.CheckAppropriateDefEarlyClobbers();
   if (sizeof(MacroAssembler<VerifierAssembler>::AddressType) == sizeof(int64_t)) {
-    Check32BitRegistersAreZeroExtended<IntrinsicBindingInfo, MacroAssembler<VerifierAssembler>>(
-        &as);
+    success &=
+        Check32BitRegistersAreZeroExtended<IntrinsicBindingInfo, MacroAssembler<VerifierAssembler>>(
+            &as);
   }
-  as.CheckLabelsAreBound();
-  as.CheckNonLinearIntrinsicsUseDefRegisters();
+  success &= as.CheckLabelsAreBound();
+  success &= as.CheckNonLinearIntrinsicsUseDefRegisters();
+  success &= as.success();
+  return success;
 }
 
 constexpr bool VerifyTextAsmIntrinsics() {
-  ProcessAllBindings<MacroAssembler<VerifierAssembler>::Assemblers>([](auto&& asm_call_generator) {
-    using IntrinsicBindingInfo = std::decay_t<decltype(asm_call_generator)>;
-    VerifyIntrinsic<IntrinsicBindingInfo>();
-  });
-  return true;
+  bool success = true;
+  ProcessAllBindings<MacroAssembler<VerifierAssembler>::Assemblers>(
+      [&success](auto&& asm_call_generator) {
+        using IntrinsicBindingInfo = std::decay_t<decltype(asm_call_generator)>;
+        if (!VerifyIntrinsic<IntrinsicBindingInfo>()) {
+          success = false;
+        }
+      });
+  return success;
 }
 
 void GenerateTextAsmIntrinsics(FILE* out) {

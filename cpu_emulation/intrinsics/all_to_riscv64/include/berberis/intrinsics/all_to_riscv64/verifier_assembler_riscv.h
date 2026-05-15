@@ -122,19 +122,31 @@ class VerifierAssembler {
 
   // Verify CPU vendor and SSE restrictions.
   template <typename CPUIDRestriction>
-  constexpr void CheckCPUIDRestriction() {}
+  constexpr bool CheckCPUIDRestriction() {
+    return true;
+  }
 
-  constexpr void CheckFlagsBinding([[maybe_unused]] bool expect_flags) {}
+  constexpr bool CheckFlagsBinding([[maybe_unused]] bool expect_flags) { return true; }
 
-  constexpr void CheckAppropriateDefEarlyClobbers() {}
+  constexpr bool CheckAppropriateDefEarlyClobbers() { return true; }
 
-  constexpr void Check32BitGeneralRegisterIsZeroExtended([[maybe_unused]] int reg_no) {}
+  constexpr bool Check32BitGeneralRegisterIsZeroExtended([[maybe_unused]] int reg_no) {
+    return true;
+  }
 
-  constexpr void Check32BitFixedRegisterIsZeroExtended([[maybe_unused]] int fixed_reg_index) {}
+  constexpr bool Check32BitFixedRegisterIsZeroExtended([[maybe_unused]] int fixed_reg_index) {
+    return true;
+  }
 
-  constexpr void CheckLabelsAreBound() {}
+  constexpr bool CheckLabelsAreBound() { return true; }
 
-  constexpr void CheckNonLinearIntrinsicsUseDefRegisters() {}
+  constexpr bool CheckNonLinearIntrinsicsUseDefRegisters() { return true; }
+
+  constexpr bool CheckRegisterIsWritten([[maybe_unused]] int arg_no) { return true; }
+
+  constexpr bool CheckRegisterIsRead([[maybe_unused]] int arg_no) { return true; }
+
+  constexpr bool success() const { return true; }
 
   // Translate CPU restrictions into string.
   template <typename CPUIDRestriction>
