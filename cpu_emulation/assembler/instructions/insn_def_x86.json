@@ -449,16 +449,6 @@
     },
     {
       "encodings": {
-        "Rsqrtps": { "opcodes": [ "0F", "52" ] },
-        "Vrsqrtps": { "feature": "AVX", "opcodes": [ "C4", "01", "00", "52" ] }
-      },
-      "args": [
-        { "class": "VecReg128", "usage": "def" },
-        { "class": "VecReg128/VecMem128", "usage": "use" }
-      ]
-    },
-    {
-      "encodings": {
         "Addsd": { "opcodes": [ "F2", "0F", "58" ] },
         "Cmpeqsd": { "opcodes": [ "F2", "0F", "C2", "00" ] },
         "Cmplesd": { "opcodes": [ "F2", "0F", "C2", "02" ] },
@@ -574,24 +564,6 @@
         { "class": "Imm8" },
         { "class": "FLAGS", "usage": "def" }
       ]
-    },
-    {
-      "encodings": {
-        "Movddup": { "feature": "SSE3", "opcodes": [ "F2", "0F", "12" ] },
-        "Movq": { "opcodes": [ "F3", "0F", "7E" ] },
-        "Pmovsxbw": { "feature": "SSE4_1", "opcodes": [ "66", "0F", "38", "20" ] },
-        "Pmovsxdq": { "feature": "SSE4_1", "opcodes": [ "66", "0F", "38", "25" ] },
-        "Pmovsxwd": { "feature": "SSE4_1", "opcodes": [ "66", "0F", "38", "23" ] },
-        "Pmovzxbw": { "feature": "SSE4_1", "opcodes": [ "66", "0F", "38", "30" ] },
-        "Pmovzxdq": { "feature": "SSE4_1", "opcodes": [ "66", "0F", "38", "35" ] },
-        "Pmovzxwd": { "feature": "SSE4_1", "opcodes": [ "66", "0F", "38", "33" ] },
-        "Vmovq": { "feature": "AVX", "opcodes": [ "C4", "01", "02", "7E" ] }
-      },
-      "args": [
-        { "class": "XmmReg", "usage": "def" },
-        { "class": "XmmReg/VecMem64", "usage": "use" }
-      ],
-      "comment": "Upper bits are zero-filled for Movq/Vmovq"
     },
     {
       "encodings": {
@@ -1668,6 +1640,16 @@
       ]
     },
     {
+      "encodings": {
+        "Insertps": { "feature": "SSE4_1", "opcodes": [ "66", "0F", "3A", "21" ] }
+      },
+      "args": [
+        { "class": "VecReg128", "usage": "use_def" },
+        { "class": "VecReg128/VecMem32", "usage": "use" },
+        { "class": "Imm8" }
+      ]
+    },
+    {
       "stems": [ "Jcc", "JccNear", "JccShort" ],
       "args": [
         { "class": "Cond" },
@@ -1676,17 +1658,17 @@
       ]
     },
     {
+      "stems": [ "Jmp", "JmpNear", "JmpShort" ],
+      "args": [
+        { "class": "Label" }
+      ]
+    },
+    {
       "encodings": {
         "Jmp": { "opcodes": [ "FF", "4" ] }
       },
       "args": [
         { "class": "GeneralReg", "usage": "use" }
-      ]
-    },
-    {
-      "stems": [ "Jmp", "JmpNear", "JmpShort" ],
-      "args": [
-        { "class": "Label" }
       ]
     },
     {
@@ -1862,6 +1844,24 @@
         { "class": "XmmReg", "usage": "def" },
         { "class": "GeneralReg32/Mem32", "usage": "use" }
       ]
+    },
+    {
+      "encodings": {
+        "Movddup": { "feature": "SSE3", "opcodes": [ "F2", "0F", "12" ] },
+        "Movq": { "opcodes": [ "F3", "0F", "7E" ] },
+        "Pmovsxbw": { "feature": "SSE4_1", "opcodes": [ "66", "0F", "38", "20" ] },
+        "Pmovsxdq": { "feature": "SSE4_1", "opcodes": [ "66", "0F", "38", "25" ] },
+        "Pmovsxwd": { "feature": "SSE4_1", "opcodes": [ "66", "0F", "38", "23" ] },
+        "Pmovzxbw": { "feature": "SSE4_1", "opcodes": [ "66", "0F", "38", "30" ] },
+        "Pmovzxdq": { "feature": "SSE4_1", "opcodes": [ "66", "0F", "38", "35" ] },
+        "Pmovzxwd": { "feature": "SSE4_1", "opcodes": [ "66", "0F", "38", "33" ] },
+        "Vmovq": { "feature": "AVX", "opcodes": [ "C4", "01", "02", "7E" ] }
+      },
+      "args": [
+        { "class": "XmmReg", "usage": "def" },
+        { "class": "XmmReg/VecMem64", "usage": "use" }
+      ],
+      "comment": "Upper bits are zero-filled for Movq/Vmovq"
     },
     {
       "name": "MovdqRegReg",
@@ -2146,27 +2146,6 @@
       "args": [
         { "class": "VecReg128", "usage": "use_def" },
         { "class": "VecReg128/VecMem128", "usage": "use" },
-        { "class": "Imm8" }
-      ]
-    },
-    {
-      "encodings": {
-        "Insertps": { "feature": "SSE4_1", "opcodes": [ "66", "0F", "3A", "21" ] }
-      },
-      "args": [
-        { "class": "VecReg128", "usage": "use_def" },
-        { "class": "VecReg128/VecMem32", "usage": "use" },
-        { "class": "Imm8" }
-      ]
-    },
-    {
-      "encodings": {
-        "Vinsertps": { "feature": "AVX", "opcodes": [ "C4", "03", "01", "21" ], "type": "vex_rm_to_reg" }
-      },
-      "args": [
-        { "class": "VecReg128", "usage": "def" },
-        { "class": "VecReg128", "usage": "use" },
-        { "class": "VecReg128/VecMem32", "usage": "use" },
         { "class": "Imm8" }
       ]
     },
@@ -2472,6 +2451,16 @@
     },
     {
       "encodings": {
+        "Rsqrtps": { "opcodes": [ "0F", "52" ] },
+        "Vrsqrtps": { "feature": "AVX", "opcodes": [ "C4", "01", "00", "52" ] }
+      },
+      "args": [
+        { "class": "VecReg128", "usage": "def" },
+        { "class": "VecReg128/VecMem128", "usage": "use" }
+      ]
+    },
+    {
+      "encodings": {
         "Sahf": { "opcode": "9E" }
       },
       "args": [
@@ -2694,16 +2683,16 @@
         "Vpsignb": { "feature": "AVX", "opcodes": [ "C4", "02", "01", "08" ], "type": "vex_rm_to_reg" },
         "Vpslld": { "feature": "AVX", "opcodes": [ "C4", "01", "01", "F2" ], "type": "vex_rm_to_reg" },
         "Vpsllq": { "feature": "AVX", "opcodes": [ "C4", "01", "01", "F3" ], "type": "vex_rm_to_reg" },
-	"Vpsllvd": { "feature": "AVX2", "opcodes": [ "C4", "02", "01", "47" ], "type": "vex_rm_to_reg" },
-	"Vpsllvq": { "feature": "AVX2", "opcodes": [ "C4", "02", "81", "47" ], "type": "vex_rm_to_reg" },
+        "Vpsllvd": { "feature": "AVX2", "opcodes": [ "C4", "02", "01", "47" ], "type": "vex_rm_to_reg" },
+        "Vpsllvq": { "feature": "AVX2", "opcodes": [ "C4", "02", "81", "47" ], "type": "vex_rm_to_reg" },
         "Vpsllw": { "feature": "AVX", "opcodes": [ "C4", "01", "01", "F1" ], "type": "vex_rm_to_reg" },
         "Vpsrad": { "feature": "AVX", "opcodes": [ "C4", "01", "01", "E2" ], "type": "vex_rm_to_reg" },
         "Vpsravd": { "feature": "AVX", "opcodes": [ "C4", "02", "01", "46" ], "type": "vex_rm_to_reg" },
-        "Vpsrlvd": { "feature": "AVX", "opcodes": [ "C4", "02", "01", "45" ], "type": "vex_rm_to_reg" },
-        "Vpsrlvq": { "feature": "AVX", "opcodes": [ "C4", "02", "81", "45" ], "type": "vex_rm_to_reg" },
         "Vpsraw": { "feature": "AVX", "opcodes": [ "C4", "01", "01", "E1" ], "type": "vex_rm_to_reg" },
         "Vpsrld": { "feature": "AVX", "opcodes": [ "C4", "01", "01", "D2" ], "type": "vex_rm_to_reg" },
         "Vpsrlq": { "feature": "AVX", "opcodes": [ "C4", "01", "01", "D3" ], "type": "vex_rm_to_reg" },
+        "Vpsrlvd": { "feature": "AVX", "opcodes": [ "C4", "02", "01", "45" ], "type": "vex_rm_to_reg" },
+        "Vpsrlvq": { "feature": "AVX", "opcodes": [ "C4", "02", "81", "45" ], "type": "vex_rm_to_reg" },
         "Vpsrlw": { "feature": "AVX", "opcodes": [ "C4", "01", "01", "D1" ], "type": "vex_rm_to_reg" },
         "Vpsubb": {
           "dependency_breaking": "true",
@@ -2939,28 +2928,6 @@
         { "class": "YmmReg", "usage": "use" },
         { "class": "YmmReg/VecMem256", "usage": "use" },
         { "class": "YmmReg", "usage": "use" }
-      ]
-    },
-    {
-      "encodings": {
-        "Vpblendw": { "feature": "AVX", "opcodes": [ "C4", "03", "01", "0E" ], "type": "vex_rm_imm_to_reg" }
-      },
-      "args": [
-        { "class": "XmmReg", "usage": "def" },
-        { "class": "XmmReg", "usage": "use" },
-        { "class": "XmmReg/VecMem128", "usage": "use" },
-        { "class": "Imm8" }
-      ]
-    },
-    {
-      "encodings": {
-        "Vpblendw": { "feature": "AVX", "opcodes": [ "C4", "03", "05", "0E" ] , "type": "vex_rm_imm_to_reg" }
-      },
-      "args": [
-        { "class": "YmmReg", "usage": "def" },
-        { "class": "YmmReg", "usage": "use" },
-        { "class": "YmmReg/VecMem256", "usage": "use" },
-        { "class": "Imm8" }
       ]
     },
     {
@@ -3445,6 +3412,17 @@
     },
     {
       "encodings": {
+        "Vinsertps": { "feature": "AVX", "opcodes": [ "C4", "03", "01", "21" ], "type": "vex_rm_to_reg" }
+      },
+      "args": [
+        { "class": "VecReg128", "usage": "def" },
+        { "class": "VecReg128", "usage": "use" },
+        { "class": "VecReg128/VecMem32", "usage": "use" },
+        { "class": "Imm8" }
+      ]
+    },
+    {
+      "encodings": {
         "Vmaskmovpd": { "feature": "AVX", "opcodes": [ "C4", "02", "01", "2F" ], "type": "vex_reg_to_rm" },
         "Vmaskmovps": { "feature": "AVX", "opcodes": [ "C4", "02", "01", "2E" ], "type": "vex_reg_to_rm" }
       },
@@ -3555,6 +3533,28 @@
       "args": [
         { "class": "GeneralReg32", "usage": "def" },
         { "class": "YmmReg", "usage": "use" }
+      ]
+    },
+    {
+      "encodings": {
+        "Vpblendw": { "feature": "AVX", "opcodes": [ "C4", "03", "01", "0E" ], "type": "vex_rm_imm_to_reg" }
+      },
+      "args": [
+        { "class": "XmmReg", "usage": "def" },
+        { "class": "XmmReg", "usage": "use" },
+        { "class": "XmmReg/VecMem128", "usage": "use" },
+        { "class": "Imm8" }
+      ]
+    },
+    {
+      "encodings": {
+        "Vpblendw": { "feature": "AVX", "opcodes": [ "C4", "03", "05", "0E" ], "type": "vex_rm_imm_to_reg" }
+      },
+      "args": [
+        { "class": "YmmReg", "usage": "def" },
+        { "class": "YmmReg", "usage": "use" },
+        { "class": "YmmReg/VecMem256", "usage": "use" },
+        { "class": "Imm8" }
       ]
     },
     {
