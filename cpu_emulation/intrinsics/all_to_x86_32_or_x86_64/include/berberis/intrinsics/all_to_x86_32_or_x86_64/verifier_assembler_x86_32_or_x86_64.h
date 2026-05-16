@@ -65,6 +65,8 @@ class VerifierAssembler {
       return arg_no_;
     }
 
+    constexpr bool IsRegular() const { return arg_no_ >= 0; }
+
     constexpr bool register_initialised() const { return (arg_no_ != kNoRegister); }
 
     constexpr bool operator==(const Register& other) const { return arg_no() == other.arg_no(); }
@@ -134,6 +136,8 @@ class VerifierAssembler {
     constexpr auto To256Bit() const {
       return std::enable_if_t<kBits != 256, SIMDRegister<256>>{arg_no_, binding_kind_};
     }
+
+    constexpr bool IsRegular() const { return arg_no_ >= 0; }
 
     constexpr device_arch_info::RegBindingKind get_binding_kind() const { return binding_kind_; }
 
@@ -1022,7 +1026,7 @@ class VerifierAssembler {
       success_ = false;
       return;
     }
-    if (reg.arg_no() >= 0) {
+    if (reg.IsRegular()) {
       written_registers_.at(reg.arg_no()) = true;
     }
     if (reg.get_binding_kind() == device_arch_info::kDef ||
@@ -1052,34 +1056,19 @@ class VerifierAssembler {
     }
   }
 
-  constexpr void RegisterDef(XMMRegister reg, [[maybe_unused]] bool is_zero_extended = false) {
+  template <int kBits>
+  constexpr void RegisterDef(SIMDRegister<kBits> reg,
+                             [[maybe_unused]] bool is_zero_extended = false) {
     if (reg.get_binding_kind() == device_arch_info::kUse) {
-      fprintf(stderr, "error: intrinsic defined a 'use' XMM register\n");
+      if constexpr (kBits == 128) {
+        fprintf(stderr, "error: intrinsic defined a 'use' XMM register\n");
+      } else {
+        fprintf(stderr, "error: intrinsic defined a 'use' YMM register\n");
+      }
       success_ = false;
       return;
     }
-    if (reg.arg_no() >= 0) {
-      written_registers_.at(reg.arg_no()) = true;
-    }
-    if (reg.get_binding_kind() == device_arch_info::kDef ||
-        reg.get_binding_kind() == device_arch_info::kDefEarlyClobber) {
-      register_usage_flags.UpdateIntrinsicDefOrDefEarlyClobberRegister(reg.arg_no());
-    }
-    if (reg.get_binding_kind() == device_arch_info::kDef) {
-      instructions.at(num_instructions_).UpdateInstructionXMMRegisterDef();
-      register_usage_flags.UpdateIntrinsicXMMRegisterDef();
-    } else if (reg.get_binding_kind() == device_arch_info::kDefEarlyClobber) {
-      register_usage_flags.UpdateIntrinsicXMMRegisterDefEarlyClobber(reg.arg_no());
-    }
-  }
-
-  constexpr void RegisterDef(YMMRegister reg, [[maybe_unused]] bool is_zero_extended = false) {
-    if (reg.get_binding_kind() == device_arch_info::kUse) {
-      fprintf(stderr, "error: intrinsic defined a 'use' YMM register\n");
-      success_ = false;
-      return;
-    }
-    if (reg.arg_no() >= 0) {
+    if (reg.IsRegular()) {
       written_registers_.at(reg.arg_no()) = true;
     }
     if (reg.get_binding_kind() == device_arch_info::kDef ||
@@ -1095,7 +1084,7 @@ class VerifierAssembler {
   }
 
   constexpr void RegisterUse(Register reg) {
-    if (reg.arg_no() >= 0) {
+    if (reg.IsRegular()) {
       read_registers_.at(reg.arg_no()) = true;
     }
     if (reg.get_binding_kind() == device_arch_info::kUse) {
@@ -1118,32 +1107,9 @@ class VerifierAssembler {
     }
   }
 
-  constexpr void RegisterUse(XMMRegister reg) {
-    if (reg.arg_no() >= 0) {
-      read_registers_.at(reg.arg_no()) = true;
-    }
-    if (reg.get_binding_kind() == device_arch_info::kUse) {
-      instructions.at(num_instructions_).UpdateInstructionXMMRegisterUse();
-    }
-    if (intrinsic_is_non_linear) {
-      return;
-    }
-    if (reg.get_binding_kind() == device_arch_info::kUse) {
-      if (!register_usage_flags.CheckValidXMMRegisterUse()) {
-        success_ = false;
-      }
-      register_usage_flags.UpdateIntrinsicXMMRegisterUse();
-    }
-    if (reg.get_binding_kind() == device_arch_info::kDef ||
-        reg.get_binding_kind() == device_arch_info::kDefEarlyClobber) {
-      if (!register_usage_flags.CheckValidDefOrDefEarlyClobberRegisterUse(reg.arg_no())) {
-        success_ = false;
-      }
-    }
-  }
-
-  constexpr void RegisterUse(YMMRegister reg) {
-    if (reg.arg_no() >= 0) {
+  template <int kBits>
+  constexpr void RegisterUse(SIMDRegister<kBits> reg) {
+    if (reg.IsRegular()) {
       read_registers_.at(reg.arg_no()) = true;
     }
     if (reg.get_binding_kind() == device_arch_info::kUse) {
