@@ -120,23 +120,26 @@ constexpr bool Check32BitRegistersAreZeroExtended(AssemblerType* as) {
 }
 
 template <typename IntrinsicBindingInfo, typename AssemblerType>
-constexpr bool CheckAllOperandsUsedAreValid(AssemblerType* as, const int* register_numbers) {
+constexpr bool CheckAllOperandsUsedAreValid(
+    AssemblerType* as,
+    const int* register_numbers,
+    const device_arch_info::RegBindingKind* override_usages = nullptr) {
   bool success = true;
   TypesToValues::ForEachWithTemporary<typename IntrinsicBindingInfo::OperandsAndBindings,
                                       /* arg_counter = */ int>(
-      [&as, register_numbers, &success]<typename BindingInfo>(int& arg_counter) {
+      [&as, register_numbers, override_usages, &success]<typename BindingInfo>(int& arg_counter) {
         using Operand = std::tuple_element_t<0, BindingInfo>;
         if constexpr (!device_arch_info::kIsImmediate<Operand> &&
                       !device_arch_info::kIsFLAGS<Operand>) {
           int arg_no = register_numbers[arg_counter];
           if constexpr (device_arch_info::kIsRegister<Operand>) {
-            if constexpr (Operand::kUsage == device_arch_info::kDef ||
-                          Operand::kUsage == device_arch_info::kDefEarlyClobber ||
-                          Operand::kUsage == device_arch_info::kUseDef) {
+            device_arch_info::RegBindingKind usage =
+                override_usages ? override_usages[arg_counter] : Operand::kUsage;
+            if (usage == device_arch_info::kDef || usage == device_arch_info::kDefEarlyClobber ||
+                usage == device_arch_info::kUseDef) {
               success &= as->CheckRegisterIsWritten(arg_no);
             }
-            if constexpr (Operand::kUsage == device_arch_info::kUse ||
-                          Operand::kUsage == device_arch_info::kUseDef) {
+            if (usage == device_arch_info::kUse || usage == device_arch_info::kUseDef) {
               success &= as->CheckRegisterIsRead(arg_no);
             }
           }
@@ -180,14 +183,20 @@ constexpr bool CheckIntrinsicHasFlagsBinding() {
 }
 
 template <typename DeviceInsnInfo, typename AssemblerType>
-constexpr void CallVerifierAssembler(AssemblerType* as, int* register_numbers) {
+constexpr void CallVerifierAssembler(
+    AssemblerType* as,
+    int* register_numbers,
+    const device_arch_info::RegBindingKind* override_usages = nullptr) {
   int gpr_macroassembler_constants_index =
       TypesToValues::Produce<typename DeviceInsnInfo::Operands>(
-          /* arg_counter = */ 0, [&as, register_numbers]<typename Operand>(int& arg_counter) {
+          /* arg_counter = */ 0,
+          [&as, register_numbers, override_usages]<typename Operand>(int& arg_counter) {
             if constexpr (device_arch_info::kIsImplicitReg<Operand> &&
                           !device_arch_info::kIsFLAGS<Operand>) {
+              device_arch_info::RegBindingKind usage =
+                  override_usages ? override_usages[arg_counter] : Operand::kUsage;
               as->*(Operand::Class::template kAssemblerRegisterPointer<AssemblerType>) =
-                  typename AssemblerType::Register{register_numbers[arg_counter], Operand::kUsage};
+                  typename AssemblerType::Register{register_numbers[arg_counter], usage};
             }
             ++arg_counter;
           });
@@ -201,7 +210,8 @@ constexpr void CallVerifierAssembler(AssemblerType* as, int* register_numbers) {
                      TypesToValues::FlatMapWithTemporary<
                          typename DeviceInsnInfo::Operands,
                          /* arg_counter, scratch_counter = */ std::pair<int, int>>(
-                         [&as, register_numbers]<typename Operand>(std::pair<int, int>& counters) {
+                         [&as, register_numbers, override_usages]<typename Operand>(
+                             std::pair<int, int>& counters) {
                            auto& [arg_counter, scratch_counter] = counters;
                            if constexpr (device_arch_info::kIsImmediate<Operand>) {
                              // TODO(b/394278175): We don't have access to the value of the
@@ -238,13 +248,16 @@ constexpr void CallVerifierAssembler(AssemblerType* as, int* register_numbers) {
                                  return std::tuple{};
                                } else {
                                  using RegisterClass = Operand::Class;
+                                 device_arch_info::RegBindingKind usage =
+                                     override_usages ? override_usages[arg_counter]
+                                                     : Operand::kUsage;
                                  if constexpr (RegisterClass::kAsRegister == 'q' ||
                                                RegisterClass::kAsRegister == 'r') {
                                    return std::tuple{typename AssemblerType::Register{
-                                       register_numbers[arg_counter++], Operand::kUsage}};
+                                       register_numbers[arg_counter++], usage}};
                                  } else if constexpr (RegisterClass::kAsRegister == 'x') {
                                    return std::tuple{typename AssemblerType::XRegister{
-                                       register_numbers[arg_counter++], Operand::kUsage}};
+                                       register_numbers[arg_counter++], usage}};
                                  } else {
                                    static_assert(kDependentValueFalse<RegisterClass::kAsRegister>);
                                  }

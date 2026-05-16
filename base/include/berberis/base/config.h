@@ -65,6 +65,8 @@ inline constexpr uint32_t kScratchAreaAlign = 16;
 inline constexpr uint32_t kScratchAreaSlotSize = 8;
 // Flag for testing mode of unimplemented instructions.
 inline constexpr bool kInstructionsBringupMode = false;
+// Flag to enable runtime intrinsic verification and binding deduction.
+inline constexpr bool kVerifyIntrinsicsAtRuntime = false;
 
 }  // namespace berberis::config
 

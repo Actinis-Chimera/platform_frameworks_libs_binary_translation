@@ -14,7 +14,9 @@
  * limitations under the License.
  */
 
+#include <fcntl.h>
 #include <stdio.h>
+#include <unistd.h>
 
 #include <algorithm>
 #include <iterator>
@@ -537,14 +539,12 @@ constexpr bool NeedOutputShadow() {
 #include "text_asm_intrinsics_process_bindings-inl.h"
 
 template <typename IntrinsicBindingInfo>
-constexpr bool VerifyIntrinsic() {
-  int register_numbers[std::tuple_size_v<typename IntrinsicBindingInfo::Bindings> == 0
-                           ? 1
-                           : std::tuple_size_v<typename IntrinsicBindingInfo::Bindings>];
+constexpr bool VerifyIntrinsic(const device_arch_info::RegBindingKind* override_usages = nullptr) {
+  int register_numbers[std::tuple_size_v<typename IntrinsicBindingInfo::Bindings> ?: 1];
   AssignRegisterNumbers<IntrinsicBindingInfo>(register_numbers);
   MacroAssembler<VerifierAssembler> as;
-  CallVerifierAssembler<IntrinsicBindingInfo, MacroAssembler<VerifierAssembler>>(&as,
-                                                                                 register_numbers);
+  CallVerifierAssembler<IntrinsicBindingInfo, MacroAssembler<VerifierAssembler>>(
+      &as, register_numbers, override_usages);
   bool success = true;
   // Verify CPU vendor and SSE restrictions.
   success &= as.CheckCPUIDRestriction<typename IntrinsicBindingInfo::CPUIDRestriction>();
@@ -561,7 +561,8 @@ constexpr bool VerifyIntrinsic() {
   }
   success &= as.CheckLabelsAreBound();
   success &= as.CheckNonLinearIntrinsicsUseDefRegisters();
-  success &= CheckAllOperandsUsedAreValid<IntrinsicBindingInfo>(&as, register_numbers);
+  success &=
+      CheckAllOperandsUsedAreValid<IntrinsicBindingInfo>(&as, register_numbers, override_usages);
   success &= as.success();
   return success;
 }
@@ -571,17 +572,135 @@ constexpr bool VerifyTextAsmIntrinsics() {
   ProcessAllBindings<MacroAssembler<VerifierAssembler>::Assemblers>(
       [&success](auto&& asm_call_generator) {
         using IntrinsicBindingInfo = std::decay_t<decltype(asm_call_generator)>;
-        if (!VerifyIntrinsic<IntrinsicBindingInfo>()) {
-          success = false;
+        if constexpr (berberis::kDependentTypeFalse<IntrinsicBindingInfo> ||
+                      !berberis::config::kVerifyIntrinsicsAtRuntime) {
+          if (!VerifyIntrinsic<IntrinsicBindingInfo>()) {
+            success = false;
+          }
         }
       });
   return success;
+}
+
+class ScopedStderrSilent {
+ public:
+  ScopedStderrSilent() {
+    old_stderr_ = dup(STDERR_FILENO);
+    int dev_null = open("/dev/null", O_WRONLY);
+    dup2(dev_null, STDERR_FILENO);
+    close(dev_null);
+  }
+  ~ScopedStderrSilent() {
+    dup2(old_stderr_, STDERR_FILENO);
+    close(old_stderr_);
+  }
+
+ private:
+  int old_stderr_;
+};
+
+template <size_t kNumOperands>
+void PrintUsageCombination(const device_arch_info::RegBindingKind (&combination)[kNumOperands]) {
+  for (size_t i = 0; i < kNumOperands; ++i) {
+    const char* usage_str = "";
+    switch (combination[i]) {
+      case device_arch_info::kUse:
+        usage_str = "use";
+        break;
+      case device_arch_info::kDef:
+        usage_str = "def";
+        break;
+      case device_arch_info::kUseDef:
+        usage_str = "use_def";
+        break;
+      case device_arch_info::kDefEarlyClobber:
+        usage_str = "def_early_clobber";
+        break;
+      default:
+        break;
+    }
+    fprintf(stderr, "  arg %zu: %s\n", i, usage_str);
+  }
+}
+
+// Recursively searches all 4^N binding combinations (use, def, def_early_clobber, use_def)
+// to find a valid configuration for an intrinsic that failed verification.
+template <typename IntrinsicBindingInfo>
+void FindCorrectBindingCombination() {
+  constexpr size_t kNumOperands = std::tuple_size_v<typename IntrinsicBindingInfo::Operands>;
+  device_arch_info::RegBindingKind current_combination[kNumOperands ?: 1];
+  const device_arch_info::RegBindingKind kPossibleUsages[] = {device_arch_info::kUse,
+                                                              device_arch_info::kDef,
+                                                              device_arch_info::kDefEarlyClobber,
+                                                              device_arch_info::kUseDef};
+
+  bool found = false;
+  auto try_combinations = [&](auto& self, size_t depth) -> void {
+    if (depth < kNumOperands) {
+      for (device_arch_info::RegBindingKind usage : kPossibleUsages) {
+        current_combination[depth] = usage;
+        self(self, depth + 1);
+        if (found) return;
+      }
+      return;
+    }
+
+    bool success = false;
+    {
+      ScopedStderrSilent silent;
+      success = VerifyIntrinsic<IntrinsicBindingInfo>(current_combination);
+    }
+
+    if (success) {
+      found = true;
+      fprintf(stderr,
+              "Found correct configuration for %s:\n",
+              static_cast<const char*>(IntrinsicBindingInfo::kIntrinsic));
+      PrintUsageCombination(current_combination);
+    }
+  };
+
+  try_combinations(try_combinations, 0);
+
+  // A valid combination might not be found if the intrinsic has a fundamental implementation flaw,
+  // such as declaring an operand but never reading or writing to it.
+  if (!found) {
+    fprintf(stderr,
+            "No valid configuration found for %s\n",
+            static_cast<const char*>(IntrinsicBindingInfo::kIntrinsic));
+  }
+}
+
+// Runtime verification is necessary because exponential combination search across millions of
+// possibilities is too slow for compile-time, and compile-time static_assert cannot print deduced
+// configurations to stderr for automated tooling to consume.
+void RuntimeVerifyTextAsmIntrinsicsOrSuggestCorrection() {
+  ProcessAllBindings<MacroAssembler<VerifierAssembler>::Assemblers>([](auto&& asm_call_generator) {
+    using IntrinsicBindingInfo = std::decay_t<decltype(asm_call_generator)>;
+    bool success = false;
+    {
+      ScopedStderrSilent silent;
+      success = VerifyIntrinsic<IntrinsicBindingInfo>();
+    }
+
+    if (success) {
+      return;
+    }
+    fprintf(stderr,
+            "Verification failed for %s, searching for correct configuration...\n",
+            static_cast<const char*>(IntrinsicBindingInfo::kIntrinsic));
+    FindCorrectBindingCombination<IntrinsicBindingInfo>();
+  });
 }
 
 void GenerateTextAsmIntrinsics(FILE* out) {
   // Verifier assembler verifies that CPU vendor and SSE restrictions for intrinsics are defined
   // correctly.
   static_assert(VerifyTextAsmIntrinsics());
+
+  if (berberis::config::kVerifyIntrinsicsAtRuntime) {
+    RuntimeVerifyTextAsmIntrinsicsOrSuggestCorrection();
+  }
 
   // Note: nullptr means "NoCPUIDRestriction", other values are only assigned in one place below
   // since the code in this function mostly cares only about three cases:
