@@ -72,6 +72,8 @@ class VerifierAssembler {
     constexpr bool operator==(const Register& other) const { return arg_no() == other.arg_no(); }
     constexpr bool operator!=(const Register& other) const { return arg_no() != other.arg_no(); }
 
+    static constexpr const char* kRegisterTypeName = "register";
+
     static constexpr int kNoRegister = -1;
     static constexpr int kStackPointerRegister = -2;
     // Used in Operand to deal with references to scratch area.
@@ -139,6 +141,9 @@ class VerifierAssembler {
 
     constexpr bool IsRegular() const { return arg_no_ >= 0; }
 
+    static constexpr const char* kRegisterTypeName =
+        (kBits == 128) ? "XMM register" : "YMM register";
+
     constexpr device_arch_info::RegBindingKind get_binding_kind() const { return binding_kind_; }
 
    private:
@@ -153,8 +158,6 @@ class VerifierAssembler {
 
   using XMMRegister = SIMDRegister<128>;
   using YMMRegister = SIMDRegister<256>;
-
-  using XRegister = XMMRegister;
 
   struct Operand {
     std::optional<Register> base{};
@@ -225,52 +228,84 @@ class VerifierAssembler {
   // will see a compiler error, since we detect out-of-bounds access to the array in constexpr.
   static constexpr int kMaxRegisters = 16;
 
+  enum class RegKind { kSIMD, kFixedRegister, kGPRegister };
+
+  constexpr RegKind GetRegKind(Register reg) const {
+    if (kAccumulatorRegister.has_value() && reg == kAccumulatorRegister) {
+      return RegKind::kFixedRegister;
+    }
+    if (kBaseRegister.has_value() && reg == kBaseRegister) {
+      return RegKind::kFixedRegister;
+    }
+    if (kCounterRegister.has_value() && reg == kCounterRegister) {
+      return RegKind::kFixedRegister;
+    }
+    if (kDataRegister.has_value() && reg == kDataRegister) {
+      return RegKind::kFixedRegister;
+    }
+    if (reg == kStackPointerRegister) {
+      return RegKind::kFixedRegister;
+    }
+    return RegKind::kGPRegister;
+  }
+
+  template <int kBits>
+  constexpr RegKind GetRegKind(SIMDRegister<kBits>) const {
+    return RegKind::kSIMD;
+  }
+
+  template <typename RegType>
+  constexpr RegKind GetRegKind(std::optional<RegType> reg) const {
+    return GetRegKind(RegType(reg));
+  }
+
   class RegisterUsageFlags {
    public:
-    constexpr bool CheckValidRegisterUse(bool is_fixed) const {
-      if (intrinsic_defined_def_general_register ||
-          (intrinsic_defined_def_fixed_register && !is_fixed)) {
-        fprintf(stderr,
-                "error: intrinsic used a 'use' general register after writing to a 'def' general "
-                "register\n");
-        return false;
+    constexpr bool CheckValidRegisterUse(RegKind reg_kind) const {
+      if (reg_kind == RegKind::kSIMD) {
+        if (intrinsic_defined_def_register_kind.at(static_cast<int>(RegKind::kSIMD))) {
+          fprintf(stderr,
+                  "error: intrinsic used a 'use' xmm register after writing to a 'def' xmm "
+                  "register\n");
+          return false;
+        }
+        return true;
+      } else {
+        bool is_fixed = (reg_kind == RegKind::kFixedRegister);
+        if (intrinsic_defined_def_register_kind.at(static_cast<int>(RegKind::kGPRegister)) ||
+            (intrinsic_defined_def_register_kind.at(static_cast<int>(RegKind::kFixedRegister)) &&
+             !is_fixed)) {
+          fprintf(stderr,
+                  "error: intrinsic used a 'use' general register after writing to a 'def' general "
+                  "register\n");
+          return false;
+        }
+        return true;
       }
-      return true;
-    }
-
-    constexpr bool CheckValidXMMRegisterUse() const {
-      if (intrinsic_defined_def_xmm_register) {
-        fprintf(stderr,
-                "error: intrinsic used a 'use' xmm register after writing to a 'def' xmm "
-                "register\n");
-        return false;
-      }
-      return true;
     }
 
     constexpr bool CheckAppropriateDefEarlyClobbers() const {
       bool success = true;
       for (int i = 0; i < kMaxRegisters; i++) {
-        if (intrinsic_defined_def_early_clobber_fixed_register.at(i) &&
+        if (intrinsic_defined_def_early_clobber_register_kind.at(i).has_value() &&
             !valid_def_early_clobber_register.at(i)) {
-          fprintf(stderr,
-                  "error: intrinsic never used a 'use' general register after writing to a "
-                  "'def_early_clobber' fixed register\n");
-          success = false;
-        }
-        if (intrinsic_defined_def_early_clobber_general_register.at(i) &&
-            !valid_def_early_clobber_register.at(i)) {
-          fprintf(stderr,
-                  "error: intrinsic never used a 'use' general/fixed register after writing to a "
-                  "'def_early_clobber' general register\n");
-          success = false;
-        }
-        if (intrinsic_defined_def_early_clobber_xmm_register.at(i) &&
-            !valid_def_early_clobber_register.at(i)) {
-          fprintf(stderr,
-                  "error: intrinsic never used a 'use' xmm register after writing to a "
-                  "'def_early_clobber' xmm register\n");
-          success = false;
+          RegKind reg_kind = *intrinsic_defined_def_early_clobber_register_kind.at(i);
+          if (reg_kind == RegKind::kFixedRegister) {
+            fprintf(stderr,
+                    "error: intrinsic never used a 'use' general register after writing to a "
+                    "'def_early_clobber' fixed register\n");
+            success = false;
+          } else if (reg_kind == RegKind::kGPRegister) {
+            fprintf(stderr,
+                    "error: intrinsic never used a 'use' general/fixed register after writing to a "
+                    "'def_early_clobber' general register\n");
+            success = false;
+          } else {
+            fprintf(stderr,
+                    "error: intrinsic never used a 'use' xmm register after writing to a "
+                    "'def_early_clobber' xmm register\n");
+            success = false;
+          }
         }
       }
       return success;
@@ -286,53 +321,40 @@ class VerifierAssembler {
       return true;
     }
 
-    constexpr void UpdateIntrinsicRegisterDef(bool is_fixed) {
-      if (is_fixed) {
-        intrinsic_defined_def_fixed_register = true;
-      } else {
-        intrinsic_defined_def_general_register = true;
-      }
+    constexpr void UpdateIntrinsicRegisterDef(RegKind reg_kind) {
+      intrinsic_defined_def_register_kind.at(static_cast<int>(reg_kind)) = true;
     }
 
     constexpr void UpdateIntrinsicDefOrDefEarlyClobberRegister(int reg_arg_no) {
       intrinsic_defined_def_or_def_early_clobber_register.at(reg_arg_no) = true;
     }
 
-    constexpr void UpdateIntrinsicRegisterDefEarlyClobber(int reg_arg_no, bool is_fixed) {
-      if (is_fixed) {
-        intrinsic_defined_def_early_clobber_fixed_register.at(reg_arg_no) = true;
-      } else {
-        intrinsic_defined_def_early_clobber_general_register.at(reg_arg_no) = true;
-      }
+    constexpr void UpdateIntrinsicRegisterDefEarlyClobber(int reg_arg_no, RegKind reg_kind) {
+      intrinsic_defined_def_early_clobber_register_kind.at(reg_arg_no) = reg_kind;
     }
 
-    constexpr void UpdateIntrinsicRegisterUse(bool is_fixed) {
+    constexpr void UpdateIntrinsicRegisterUse(RegKind reg_kind) {
       for (int i = 0; i < kMaxRegisters; i++) {
-        if (intrinsic_defined_def_early_clobber_general_register.at(i)) {
-          valid_def_early_clobber_register.at(i) = true;
-        }
-        if (intrinsic_defined_def_early_clobber_fixed_register.at(i) && !is_fixed) {
-          valid_def_early_clobber_register.at(i) = true;
+        if (intrinsic_defined_def_early_clobber_register_kind.at(i).has_value()) {
+          RegKind def_kind = *intrinsic_defined_def_early_clobber_register_kind.at(i);
+          if (reg_kind == RegKind::kSIMD) {
+            if (def_kind == RegKind::kSIMD) {
+              valid_def_early_clobber_register.at(i) = true;
+            }
+          } else {
+            bool is_fixed = (reg_kind == RegKind::kFixedRegister);
+            if (def_kind == RegKind::kGPRegister) {
+              valid_def_early_clobber_register.at(i) = true;
+            } else if (def_kind == RegKind::kFixedRegister && !is_fixed) {
+              valid_def_early_clobber_register.at(i) = true;
+            }
+          }
         }
       }
-    }
-
-    constexpr void UpdateIntrinsicXMMRegisterDef() { intrinsic_defined_def_xmm_register = true; }
-
-    constexpr void UpdateIntrinsicXMMRegisterDefEarlyClobber(int reg_arg_no) {
-      intrinsic_defined_def_early_clobber_xmm_register.at(reg_arg_no) = true;
     }
 
     constexpr void UpdateIntrinsicPseudoXMMRegisterDef(int reg_arg_no) {
       intrinsic_pseudo_defined_xmm_register.at(reg_arg_no) = true;
-    }
-
-    constexpr void UpdateIntrinsicXMMRegisterUse() {
-      for (int i = 0; i < kMaxRegisters; i++) {
-        if (intrinsic_defined_def_early_clobber_xmm_register.at(i)) {
-          valid_def_early_clobber_register.at(i) = true;
-        }
-      }
     }
 
     constexpr void Update32BitGeneralRegisterExtension(int reg_arg_no, bool is_zero_extended) {
@@ -351,23 +373,14 @@ class VerifierAssembler {
       }
     }
 
-    enum {
-      kFixedRegisterShift,
-      kGeneralRegisterShift,
-      kXMMRegisterShift,
-      kNumStateBits,
-    };
+    static constexpr int kNumStateBits = 3;
 
     constexpr int GetNonLinearUseDefState() const {
       int state = 0;
-      if (intrinsic_defined_def_fixed_register) {
-        state += 1 << kFixedRegisterShift;
-      }
-      if (intrinsic_defined_def_general_register) {
-        state += 1 << kGeneralRegisterShift;
-      }
-      if (intrinsic_defined_def_xmm_register) {
-        state += 1 << kXMMRegisterShift;
+      for (int i = 0; i < kNumStateBits; ++i) {
+        if (intrinsic_defined_def_register_kind.at(i)) {
+          state += 1 << i;
+        }
       }
       return state;
     }
@@ -397,15 +410,12 @@ class VerifierAssembler {
     }
 
    private:
-    bool intrinsic_defined_def_fixed_register = false;
-    bool intrinsic_defined_def_general_register = false;
-    bool intrinsic_defined_def_xmm_register = false;
+    std::array<bool, kNumStateBits> intrinsic_defined_def_register_kind{};
 
     std::array<bool, kMaxRegisters> intrinsic_defined_def_or_def_early_clobber_register{};
 
-    std::array<bool, kMaxRegisters> intrinsic_defined_def_early_clobber_fixed_register{};
-    std::array<bool, kMaxRegisters> intrinsic_defined_def_early_clobber_general_register{};
-    std::array<bool, kMaxRegisters> intrinsic_defined_def_early_clobber_xmm_register{};
+    std::array<std::optional<RegKind>, kMaxRegisters>
+        intrinsic_defined_def_early_clobber_register_kind{};
 
     std::array<bool, kMaxRegisters> intrinsic_pseudo_defined_xmm_register{};
 
@@ -419,27 +429,13 @@ class VerifierAssembler {
   RegisterUsageFlags register_usage_flags;
 
   struct Instruction {
-    constexpr void UpdateInstructionRegisterDef(bool is_fixed) {
-      if (is_fixed) {
-        instruction_defined_def_fixed_register = true;
-      } else {
-        instruction_defined_def_general_register = true;
-      }
+    constexpr void UpdateInstructionRegisterDef(RegKind reg_kind) {
+      instruction_defined_def_register_kind.at(static_cast<int>(reg_kind)) = true;
     }
 
-    constexpr void UpdateInstructionXMMRegisterDef() {
-      instruction_defined_def_xmm_register = true;
+    constexpr void UpdateInstructionRegisterUse(RegKind reg_kind) {
+      instruction_used_use_register_kind.at(static_cast<int>(reg_kind)) = true;
     }
-
-    constexpr void UpdateInstructionRegisterUse(bool is_fixed) {
-      if (is_fixed) {
-        instruction_used_use_fixed_register = true;
-      } else {
-        instruction_used_use_general_register = true;
-      }
-    }
-
-    constexpr void UpdateInstructionXMMRegisterUse() { instruction_used_use_xmm_register = true; }
 
     constexpr void UpdateInstructionGeneralRegisterZeroExtension(int reg_no,
                                                                  bool is_zero_extended) {
@@ -484,23 +480,13 @@ class VerifierAssembler {
 
     constexpr bool ProcessInstructionUseDefs(RegisterUsageFlags& use_def_flags) const {
       bool success = true;
-      if (instruction_used_use_fixed_register) {
-        success &= use_def_flags.CheckValidRegisterUse(true);
-      }
-      if (instruction_used_use_general_register) {
-        success &= use_def_flags.CheckValidRegisterUse(false);
-      }
-      if (instruction_used_use_xmm_register) {
-        success &= use_def_flags.CheckValidXMMRegisterUse();
-      }
-      if (instruction_defined_def_fixed_register) {
-        use_def_flags.UpdateIntrinsicRegisterDef(true);
-      }
-      if (instruction_defined_def_general_register) {
-        use_def_flags.UpdateIntrinsicRegisterDef(false);
-      }
-      if (instruction_defined_def_xmm_register) {
-        use_def_flags.UpdateIntrinsicXMMRegisterDef();
+      for (int i = 0; i < RegisterUsageFlags::kNumStateBits; ++i) {
+        if (instruction_used_use_register_kind.at(i)) {
+          success &= use_def_flags.CheckValidRegisterUse(static_cast<RegKind>(i));
+        }
+        if (instruction_defined_def_register_kind.at(i)) {
+          use_def_flags.UpdateIntrinsicRegisterDef(static_cast<RegKind>(i));
+        }
       }
       return success;
     }
@@ -532,13 +518,8 @@ class VerifierAssembler {
       zero_extension_register_checked.at(1) = false;
     }
 
-    bool instruction_defined_def_fixed_register = false;
-    bool instruction_defined_def_general_register = false;
-    bool instruction_defined_def_xmm_register = false;
-
-    bool instruction_used_use_fixed_register = false;
-    bool instruction_used_use_general_register = false;
-    bool instruction_used_use_xmm_register = false;
+    std::array<bool, RegisterUsageFlags::kNumStateBits> instruction_defined_def_register_kind{};
+    std::array<bool, RegisterUsageFlags::kNumStateBits> instruction_used_use_register_kind{};
 
     std::array<bool, kMaxRegisters> instruction_defined_general_register_no_zero_extension{};
     std::array<bool, kMaxRegisters> instruction_zero_extended_general_register{};
@@ -986,21 +967,8 @@ class VerifierAssembler {
 
   constexpr void SetDefinesFLAGS() { defines_flags = true; }
 
-  constexpr bool RegisterIsFixed(Register reg) {
-    if (kAccumulatorRegister.has_value()) {
-      if (reg == kAccumulatorRegister) return true;
-    }
-    if (kBaseRegister.has_value()) {
-      if (reg == kBaseRegister) return true;
-    }
-    if (kCounterRegister.has_value()) {
-      if (reg == kCounterRegister) return true;
-    }
-    if (kDataRegister.has_value()) {
-      if (reg == kDataRegister) return true;
-    }
-    if (reg == kStackPointerRegister) return true;
-    return false;
+  constexpr bool RegisterIsFixed(Register reg) const {
+    return GetRegKind(reg) == RegKind::kFixedRegister;
   }
 
   constexpr int GetFixedRegisterIndex(Register reg) {
@@ -1020,9 +988,15 @@ class VerifierAssembler {
     FATAL("Register is not fixed or is not permitted for use in this intrinsic");
   }
 
-  constexpr void RegisterDef(Register reg, bool is_zero_extended = false) {
+  template <int kBits>
+  constexpr int GetFixedRegisterIndex(SIMDRegister<kBits>) {
+    return -1;
+  }
+
+  template <typename RegType>
+  constexpr void RegisterDef(RegType reg, bool is_zero_extended = false) {
     if (reg.get_binding_kind() == device_arch_info::kUse) {
-      fprintf(stderr, "error: intrinsic defined a 'use' register\n");
+      fprintf(stderr, "error: intrinsic defined a 'use' %s\n", RegType::kRegisterTypeName);
       success_ = false;
       return;
     }
@@ -1033,71 +1007,59 @@ class VerifierAssembler {
         reg.get_binding_kind() == device_arch_info::kDefEarlyClobber) {
       register_usage_flags.UpdateIntrinsicDefOrDefEarlyClobberRegister(reg.arg_no());
     }
+
+    RegKind reg_kind = GetRegKind(reg);
+
     if (reg.get_binding_kind() == device_arch_info::kDef) {
-      instructions.at(num_instructions_).UpdateInstructionRegisterDef(RegisterIsFixed(reg));
-      register_usage_flags.UpdateIntrinsicRegisterDef(RegisterIsFixed(reg));
+      instructions.at(num_instructions_).UpdateInstructionRegisterDef(reg_kind);
+      register_usage_flags.UpdateIntrinsicRegisterDef(reg_kind);
     } else if (reg.get_binding_kind() == device_arch_info::kDefEarlyClobber) {
-      register_usage_flags.UpdateIntrinsicRegisterDefEarlyClobber(reg.arg_no(),
-                                                                  RegisterIsFixed(reg));
+      register_usage_flags.UpdateIntrinsicRegisterDefEarlyClobber(reg.arg_no(), reg_kind);
     }
-    if (!RegisterIsFixed(reg)) {
-      register_usage_flags.Update32BitGeneralRegisterExtension(reg.arg_no(), is_zero_extended);
-      instructions.at(num_instructions_)
-          .UpdateInstructionGeneralRegisterZeroExtension(reg.arg_no(), is_zero_extended);
-    } else {
-      int fixed_reg_index = GetFixedRegisterIndex(reg);
-      // The stack pointer (kStackPointerRegister) is also a fixed register, but it is not part of
-      // the zero_extended_fixed_register array, and we don't handle it here.
-      if (fixed_reg_index < 4) {
-        register_usage_flags.Update32BitFixedRegisterExtension(fixed_reg_index, is_zero_extended);
+
+    if (reg_kind != RegKind::kSIMD) {
+      bool is_fixed = (reg_kind == RegKind::kFixedRegister);
+      if (!is_fixed) {
+        register_usage_flags.Update32BitGeneralRegisterExtension(reg.arg_no(), is_zero_extended);
         instructions.at(num_instructions_)
-            .UpdateInstructionFixedRegisterZeroExtension(fixed_reg_index, is_zero_extended);
-      }
-    }
-  }
-
-  template <int kBits>
-  constexpr void RegisterDef(SIMDRegister<kBits> reg,
-                             [[maybe_unused]] bool is_zero_extended = false) {
-    if (reg.get_binding_kind() == device_arch_info::kUse) {
-      if constexpr (kBits == 128) {
-        fprintf(stderr, "error: intrinsic defined a 'use' XMM register\n");
+            .UpdateInstructionGeneralRegisterZeroExtension(reg.arg_no(), is_zero_extended);
       } else {
-        fprintf(stderr, "error: intrinsic defined a 'use' YMM register\n");
+        int fixed_reg_index = GetFixedRegisterIndex(reg);
+        // The stack pointer (kStackPointerRegister) is also a fixed register, but it is not part of
+        // the zero_extended_fixed_register array, and we don't handle it here.
+        if (fixed_reg_index < 4) {
+          register_usage_flags.Update32BitFixedRegisterExtension(fixed_reg_index, is_zero_extended);
+          instructions.at(num_instructions_)
+              .UpdateInstructionFixedRegisterZeroExtension(fixed_reg_index, is_zero_extended);
+        }
       }
-      success_ = false;
-      return;
-    }
-    if (reg.IsRegular()) {
-      written_registers_.at(reg.arg_no()) = true;
-    }
-    if (reg.get_binding_kind() == device_arch_info::kDef ||
-        reg.get_binding_kind() == device_arch_info::kDefEarlyClobber) {
-      register_usage_flags.UpdateIntrinsicDefOrDefEarlyClobberRegister(reg.arg_no());
-    }
-    if (reg.get_binding_kind() == device_arch_info::kDef) {
-      instructions.at(num_instructions_).UpdateInstructionXMMRegisterDef();
-      register_usage_flags.UpdateIntrinsicXMMRegisterDef();
-    } else if (reg.get_binding_kind() == device_arch_info::kDefEarlyClobber) {
-      register_usage_flags.UpdateIntrinsicXMMRegisterDefEarlyClobber(reg.arg_no());
     }
   }
 
-  constexpr void RegisterUse(Register reg) {
+  template <typename RegType>
+  constexpr void RegisterDef(std::optional<RegType> reg, bool is_zero_extended = false) {
+    RegisterDef(RegType(reg), is_zero_extended);
+  }
+
+  template <typename RegType>
+  constexpr void RegisterUse(RegType reg) {
     if (reg.IsRegular()) {
       read_registers_.at(reg.arg_no()) = true;
     }
+
+    RegKind reg_kind = GetRegKind(reg);
+
     if (reg.get_binding_kind() == device_arch_info::kUse) {
-      instructions.at(num_instructions_).UpdateInstructionRegisterUse(RegisterIsFixed(reg));
+      instructions.at(num_instructions_).UpdateInstructionRegisterUse(reg_kind);
     }
     if (intrinsic_is_non_linear) {
       return;
     }
     if (reg.get_binding_kind() == device_arch_info::kUse) {
-      if (!register_usage_flags.CheckValidRegisterUse(RegisterIsFixed(reg))) {
+      if (!register_usage_flags.CheckValidRegisterUse(reg_kind)) {
         success_ = false;
       }
-      register_usage_flags.UpdateIntrinsicRegisterUse(RegisterIsFixed(reg));
+      register_usage_flags.UpdateIntrinsicRegisterUse(reg_kind);
     }
     if (reg.get_binding_kind() == device_arch_info::kDef ||
         reg.get_binding_kind() == device_arch_info::kDefEarlyClobber) {
@@ -1107,29 +1069,9 @@ class VerifierAssembler {
     }
   }
 
-  template <int kBits>
-  constexpr void RegisterUse(SIMDRegister<kBits> reg) {
-    if (reg.IsRegular()) {
-      read_registers_.at(reg.arg_no()) = true;
-    }
-    if (reg.get_binding_kind() == device_arch_info::kUse) {
-      instructions.at(num_instructions_).UpdateInstructionXMMRegisterUse();
-    }
-    if (intrinsic_is_non_linear) {
-      return;
-    }
-    if (reg.get_binding_kind() == device_arch_info::kUse) {
-      if (!register_usage_flags.CheckValidXMMRegisterUse()) {
-        success_ = false;
-      }
-      register_usage_flags.UpdateIntrinsicXMMRegisterUse();
-    }
-    if (reg.get_binding_kind() == device_arch_info::kDef ||
-        reg.get_binding_kind() == device_arch_info::kDefEarlyClobber) {
-      if (!register_usage_flags.CheckValidDefOrDefEarlyClobberRegisterUse(reg.arg_no())) {
-        success_ = false;
-      }
-    }
+  template <typename RegType>
+  constexpr void RegisterUse(std::optional<RegType> reg) {
+    RegisterUse(RegType(reg));
   }
 
   constexpr void PseudoXMMRegisterDef(XMMRegister reg) {
