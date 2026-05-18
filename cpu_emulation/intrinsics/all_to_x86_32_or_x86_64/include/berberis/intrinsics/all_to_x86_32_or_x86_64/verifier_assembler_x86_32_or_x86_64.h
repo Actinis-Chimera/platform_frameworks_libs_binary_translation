@@ -42,9 +42,10 @@ struct DefaultErrorLogger {
   }
 };
 
-template <typename DerivedAssemblerType, typename ErrorLogger = DefaultErrorLogger>
+template <typename DerivedAssemblerType, typename LoggerType = DefaultErrorLogger>
 class VerifierAssembler {
  public:
+  using ErrorLogger = LoggerType;
   using Condition = x86_32_or_x86_64::Condition;
 
   using ScaleFactor = x86_32_or_x86_64::ScaleFactor;

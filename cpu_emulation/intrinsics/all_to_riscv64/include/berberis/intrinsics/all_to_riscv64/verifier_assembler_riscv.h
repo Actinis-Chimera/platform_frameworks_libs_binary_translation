@@ -20,6 +20,7 @@
 #include <array>
 #include <cstdint>
 #include <cstdio>
+#include <print>
 #include <string>
 
 #include "berberis/assembler/riscv.h"
@@ -33,9 +34,17 @@ namespace berberis {
 
 namespace riscv {
 
-template <typename DerivedAssemblerType>
+struct DefaultErrorLogger {
+  template <typename... Args>
+  constexpr void operator()(std::format_string<Args...> fmt, Args&&... args) const {
+    std::println(stderr, fmt, std::forward<Args>(args)...);
+  }
+};
+
+template <typename DerivedAssemblerType, typename LoggerType = DefaultErrorLogger>
 class VerifierAssembler {
  public:
+  using ErrorLogger = LoggerType;
   using Condition = riscv::Condition;
   using Csr = riscv::Csr;
   using Rounding = riscv::Rounding;
@@ -116,7 +125,7 @@ class VerifierAssembler {
   using SImmediate = riscv::SImmediate;
   using UImmediate = riscv::UImmediate;
 
-  constexpr VerifierAssembler() {}
+  constexpr VerifierAssembler(ErrorLogger = {}) {}
 
   // Verify CPU vendor and SSE restrictions.
   template <typename CPUIDRestriction>
