@@ -38,7 +38,7 @@ void GenTrampolineAdaptor(MachineCode* mc,
 void EmitDirectDispatch(rv64i::Assembler* as,
                         GuestAddr pc,
                         bool check_pending_signals,
-                        [[maybe_unused]] bool is_call) {
+                        [[maybe_unused]] DispatchHint hint) {
   UNUSED(check_pending_signals);
   // insn_addr is passed between regions in s11.
   as->Li(as->s11, pc);
@@ -59,8 +59,7 @@ void EmitDirectDispatch(rv64i::Assembler* as,
 
 void EmitIndirectDispatch(rv64i::Assembler* as,
                           rv64i::Assembler::Register target,
-                          [[maybe_unused]] bool is_return,
-                          [[maybe_unused]] bool is_call) {
+                          [[maybe_unused]] DispatchHint hint) {
   // insn_addr is passed between regions in s11.
   if (target != as->s11) {
     as->Mv(as->s11, target);

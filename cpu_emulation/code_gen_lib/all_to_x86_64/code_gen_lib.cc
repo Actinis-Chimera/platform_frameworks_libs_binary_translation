@@ -103,7 +103,7 @@ void GenTrampolineAdaptor(MachineCode* mc,
   as.Movq(as.rdx, {.base = as.rbp, .disp = kReturnAddressRegisterOffset});
   // We are returning to generated code.
   as.Movq({.base = as.rbp, .disp = offsetof(ThreadState, residence)}, kInsideGeneratedCode);
-  EmitIndirectDispatch(&as, as.rdx, /* is_return */ true);
+  EmitIndirectDispatch(&as, as.rdx, DispatchHint::kReturn);
   as.Finalize();
 }
 
@@ -134,7 +134,7 @@ void EmitSyscall(x86_64::Assembler* as, GuestAddr pc) {
 void EmitDirectDispatch(x86_64::Assembler* as,
                         GuestAddr pc,
                         bool check_pending_signals,
-                        bool is_call,
+                        DispatchHint hint,
                         [[maybe_unused]] GuestAddr return_address,
                         [[maybe_unused]] bool target_in_rax) {
   // insn_addr is passed between regions in rax.
@@ -152,7 +152,7 @@ void EmitDirectDispatch(x86_64::Assembler* as,
   // the back branch without returns, not saving link-register, so that stack doesn't grow. But
   // since this is something very exotic, we explicitly don't guarantee signal delivery in this
   // case.
-  if (!is_call && check_pending_signals) {
+  if (hint != DispatchHint::kCall && check_pending_signals) {
     // TODO(b/505115225): After the successful region linking we don't need to check signals if the
     // target region already checks them on all paths.
     EmitCheckSignalsAndMaybeReturn(as);
@@ -182,8 +182,7 @@ void EmitExitGeneratedCode(x86_64::Assembler* as, x86_64::Assembler::Register ta
 
 void EmitIndirectDispatch(x86_64::Assembler* as,
                           x86_64::Assembler::Register target,
-                          bool is_return,
-                          bool is_call,
+                          DispatchHint hint,
                           [[maybe_unused]] GuestAddr return_address) {
   // insn_addr is passed between regions in rax.
   if (target != as->rax) {
@@ -196,7 +195,7 @@ void EmitIndirectDispatch(x86_64::Assembler* as,
   }
 
   // See the comment inside EmitDirectDispatch. Same logic applies to returns.
-  if (!is_call && !is_return) {
+  if (hint == DispatchHint::kNormal) {
     EmitCheckSignalsAndMaybeReturn(as);
   }
 

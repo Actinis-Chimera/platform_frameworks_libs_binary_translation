@@ -126,13 +126,17 @@ Jump::Jump(GuestAddr target, Kind kind, GuestAddr return_address)
     : MachineInsn(kMachineOpJump, 0, nullptr, nullptr, kMachineInsnSideEffects),
       target_(target),
       kind_(kind),
-      return_address_(return_address) {}
+      return_address_(return_address) {
+  CHECK(kind == Kind::kCall || return_address == kNullGuestAddr);
+}
 
 Jump::Jump(GuestAddr target, WithOptimizedABI, Kind kind, GuestAddr return_address)
     : MachineInsn(kMachineOpJump, 6, x86_64::kJumpInfoOptimizedABI, args_, kMachineInsnSideEffects),
       target_(target),
       kind_(kind),
-      return_address_(return_address) {}
+      return_address_(return_address) {
+  CHECK(kind == Kind::kCall || return_address == kNullGuestAddr);
+}
 
 MachineInsn* Jump::Clone(Arena* arena) const {
   return NewInArena<Jump, const Jump&>(arena, *this);
@@ -150,6 +154,7 @@ IndirectJump::IndirectJump(MachineReg target, Kind kind, GuestAddr return_addres
                   kMachineInsnSideEffects),
       kind_(kind),
       return_address_(return_address) {
+  CHECK(kind == Kind::kCall || return_address == kNullGuestAddr);
   regs_[0] = target;
 }
 
@@ -161,6 +166,7 @@ IndirectJump::IndirectJump(MachineReg target, WithOptimizedABI, Kind kind, Guest
                   kMachineInsnSideEffects),
       kind_(kind),
       return_address_(return_address) {
+  CHECK(kind == Kind::kCall || return_address == kNullGuestAddr);
   regs_[0] = target;
 }
 

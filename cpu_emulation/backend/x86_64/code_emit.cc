@@ -271,7 +271,7 @@ void Jump::Emit(CodeEmitter* as) const {
       break;
     case Kind::kCall: {
       EmitDirectDispatch(
-          as, target_, /* check_signals */ false, /* is_call */ true, return_address_);
+          as, target_, /* check_signals */ false, DispatchHint::kCall, return_address_);
       break;
     }
     case Kind::kSyscall:
@@ -294,11 +294,12 @@ void IndirectJump::Emit(CodeEmitter* as) const {
     return;
   }
 
+  auto target = x86_64::GetGReg(RegAt(0));
   if (kind_ == Kind::kCall) {
-    EmitIndirectDispatch(
-        as, x86_64::GetGReg(RegAt(0)), /* is_return */ false, /* is_call */ true, return_address_);
+    EmitIndirectDispatch(as, target, DispatchHint::kCall, return_address_);
   } else {
-    EmitIndirectDispatch(as, x86_64::GetGReg(RegAt(0)), kind_ == Kind::kReturn, false);
+    EmitIndirectDispatch(
+        as, target, kind_ == Kind::kReturn ? DispatchHint::kReturn : DispatchHint::kNormal);
   }
 }
 
