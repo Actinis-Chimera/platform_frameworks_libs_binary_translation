@@ -253,11 +253,15 @@ constexpr void CallVerifierAssembler(
                                                      : Operand::kUsage;
                                  if constexpr (RegisterClass::kAsRegister == 'q' ||
                                                RegisterClass::kAsRegister == 'r') {
-                                   return std::tuple{typename AssemblerType::Register{
-                                       register_numbers[arg_counter++], usage}};
+                                   return std::tuple{
+                                       typename DependentType<AssemblerType,
+                                                              RegisterClass>::Register{
+                                           register_numbers[arg_counter++], usage}};
                                  } else if constexpr (RegisterClass::kAsRegister == 'x') {
-                                   return std::tuple{typename AssemblerType::XRegister{
-                                       register_numbers[arg_counter++], usage}};
+                                   return std::tuple{
+                                       typename DependentType<AssemblerType,
+                                                              RegisterClass>::XMMRegister{
+                                           register_numbers[arg_counter++], usage}};
                                  } else {
                                    static_assert(kDependentValueFalse<RegisterClass::kAsRegister>);
                                  }

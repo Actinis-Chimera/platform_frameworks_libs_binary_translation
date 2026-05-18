@@ -116,8 +116,6 @@ class VerifierAssembler {
   using SImmediate = riscv::SImmediate;
   using UImmediate = riscv::UImmediate;
 
-  using XRegister = Register;
-
   constexpr VerifierAssembler() {}
 
   // Verify CPU vendor and SSE restrictions.
