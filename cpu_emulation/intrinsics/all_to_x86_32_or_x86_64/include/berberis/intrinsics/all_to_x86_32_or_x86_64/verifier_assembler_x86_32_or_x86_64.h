@@ -21,6 +21,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <optional>
+#include <print>
 #include <string>
 
 #include "berberis/assembler/x86_32_or_x86_64.h"
@@ -264,9 +265,9 @@ class VerifierAssembler {
     constexpr bool CheckValidRegisterUse(RegKind reg_kind) const {
       if (reg_kind == RegKind::kSIMD) {
         if (intrinsic_defined_def_register_kind.at(static_cast<int>(RegKind::kSIMD))) {
-          fprintf(stderr,
-                  "error: intrinsic used a 'use' xmm register after writing to a 'def' xmm "
-                  "register\n");
+          std::println(stderr,
+                       "error: intrinsic used a 'use' xmm register after writing to a 'def' xmm "
+                       "register");
           return false;
         }
         return true;
@@ -275,9 +276,10 @@ class VerifierAssembler {
         if (intrinsic_defined_def_register_kind.at(static_cast<int>(RegKind::kGPRegister)) ||
             (intrinsic_defined_def_register_kind.at(static_cast<int>(RegKind::kFixedRegister)) &&
              !is_fixed)) {
-          fprintf(stderr,
-                  "error: intrinsic used a 'use' general register after writing to a 'def' general "
-                  "register\n");
+          std::println(
+              stderr,
+              "error: intrinsic used a 'use' general register after writing to a 'def' general "
+              "register");
           return false;
         }
         return true;
@@ -291,19 +293,20 @@ class VerifierAssembler {
             !valid_def_early_clobber_register.at(i)) {
           RegKind reg_kind = *intrinsic_defined_def_early_clobber_register_kind.at(i);
           if (reg_kind == RegKind::kFixedRegister) {
-            fprintf(stderr,
-                    "error: intrinsic never used a 'use' general register after writing to a "
-                    "'def_early_clobber' fixed register\n");
+            std::println(stderr,
+                         "error: intrinsic never used a 'use' general register after writing to a "
+                         "'def_early_clobber' fixed register");
             success = false;
           } else if (reg_kind == RegKind::kGPRegister) {
-            fprintf(stderr,
-                    "error: intrinsic never used a 'use' general/fixed register after writing to a "
-                    "'def_early_clobber' general register\n");
+            std::println(
+                stderr,
+                "error: intrinsic never used a 'use' general/fixed register after writing to a "
+                "'def_early_clobber' general register");
             success = false;
           } else {
-            fprintf(stderr,
-                    "error: intrinsic never used a 'use' xmm register after writing to a "
-                    "'def_early_clobber' xmm register\n");
+            std::println(stderr,
+                         "error: intrinsic never used a 'use' xmm register after writing to a "
+                         "'def_early_clobber' xmm register");
             success = false;
           }
         }
@@ -314,8 +317,8 @@ class VerifierAssembler {
     constexpr bool CheckValidDefOrDefEarlyClobberRegisterUse(int reg_arg_no) const {
       if (!intrinsic_defined_def_or_def_early_clobber_register.at(reg_arg_no) &&
           !intrinsic_pseudo_defined_xmm_register.at(reg_arg_no)) {
-        fprintf(stderr,
-                "error: intrinsic read a def/def_early_clobber register before writing to it\n");
+        std::println(stderr,
+                     "error: intrinsic read a def/def_early_clobber register before writing to it");
         return false;
       }
       return true;
@@ -387,7 +390,7 @@ class VerifierAssembler {
 
     constexpr bool Check32BitGeneralRegisterIsZeroExtended(int reg_no) const {
       if (!zero_extended_general_register.at(reg_no)) {
-        fprintf(stderr, "error: intrinsic didn't zero extend 32 bit output register\n");
+        std::println(stderr, "error: intrinsic didn't zero extend 32 bit output register");
         return false;
       }
       return true;
@@ -396,13 +399,13 @@ class VerifierAssembler {
     constexpr bool Check32BitFixedRegisterIsZeroExtended(int fixed_reg_index) const {
       if (!zero_extended_fixed_register.at(fixed_reg_index)) {
         if (fixed_reg_index == 0) {
-          fprintf(stderr, "error: intrinsic didn't zero extend 32 bit EAX output\n");
+          std::println(stderr, "error: intrinsic didn't zero extend 32 bit EAX output");
         } else if (fixed_reg_index == 1) {
-          fprintf(stderr, "error: intrinsic didn't zero extend 32 bit EBX output\n");
+          std::println(stderr, "error: intrinsic didn't zero extend 32 bit EBX output");
         } else if (fixed_reg_index == 2) {
-          fprintf(stderr, "error: intrinsic didn't zero extend 32 bit ECX output\n");
+          std::println(stderr, "error: intrinsic didn't zero extend 32 bit ECX output");
         } else if (fixed_reg_index == 3) {
-          fprintf(stderr, "error: intrinsic didn't zero extend 32 bit EDX output\n");
+          std::println(stderr, "error: intrinsic didn't zero extend 32 bit EDX output");
         }
         return false;
       }
@@ -585,7 +588,7 @@ class VerifierAssembler {
     for (int i = 0; i < num_instructions_; i++) {
       if (instructions.at(i).is_conditional_jump || instructions.at(i).is_unconditional_jump) {
         if (instructions.at(i).jump_target->bound == false) {
-          fprintf(stderr, "error: intrinsic jumps to a label that was never bound\n");
+          std::println(stderr, "error: intrinsic jumps to a label that was never bound");
           success = false;
         }
       }
@@ -640,16 +643,17 @@ class VerifierAssembler {
       if (!register_currently_zero_extended) {
         if (register_is_fixed) {
           if (reg_no == 0) {
-            fprintf(stderr, "error: intrinsic didn't zero extend 32 bit EAX output\n");
+            std::println(stderr, "error: intrinsic didn't zero extend 32 bit EAX output");
           } else if (reg_no == 1) {
-            fprintf(stderr, "error: intrinsic didn't zero extend 32 bit EBX output\n");
+            std::println(stderr, "error: intrinsic didn't zero extend 32 bit EBX output");
           } else if (reg_no == 2) {
-            fprintf(stderr, "error: intrinsic didn't zero extend 32 bit ECX output\n");
+            std::println(stderr, "error: intrinsic didn't zero extend 32 bit ECX output");
           } else if (reg_no == 3) {
-            fprintf(stderr, "error: intrinsic didn't zero extend 32 bit EDX output\n");
+            std::println(stderr, "error: intrinsic didn't zero extend 32 bit EDX output");
           }
         } else {
-          fprintf(stderr, "error: intrinsic didn't zero extend 32 bit output general register\n");
+          std::println(stderr,
+                       "error: intrinsic didn't zero extend 32 bit output general register");
         }
         return false;
       }
@@ -724,7 +728,7 @@ class VerifierAssembler {
     // penalty. Thus, we first ensure that AVX-using intrinsics don't use SSE instructions, before
     // propagating required feature dependencies correctly.
     if (need_avx && need_sse_or_sse2) {
-      fprintf(stderr, "error: intrinsic used both AVX and SSE instructions\n");
+      std::println(stderr, "error: intrinsic used both AVX and SSE instructions");
       success = false;
     }
 
@@ -759,75 +763,75 @@ class VerifierAssembler {
     // Note that we don't check SSE or SSE2, since we assume SSE2 is always available.
 
     if (expect_aesavx != need_aesavx) {
-      fprintf(stderr, "error: expect_aesavx != need_aesavx\n");
+      std::println(stderr, "error: expect_aesavx != need_aesavx");
       success = false;
     }
     if (expect_aes != need_aes) {
-      fprintf(stderr, "error: expect_aes != need_aes\n");
+      std::println(stderr, "error: expect_aes != need_aes");
       success = false;
     }
     if (expect_avx2 != need_avx2) {
-      fprintf(stderr, "error: expect_avx2 != need_avx2\n");
+      std::println(stderr, "error: expect_avx2 != need_avx2");
       success = false;
     }
     if (expect_avx != need_avx) {
-      fprintf(stderr, "error: expect_avx != need_avx\n");
+      std::println(stderr, "error: expect_avx != need_avx");
       success = false;
     }
     if (expect_bmi != need_bmi) {
-      fprintf(stderr, "error: expect_bmi != need_bmi\n");
+      std::println(stderr, "error: expect_bmi != need_bmi");
       success = false;
     }
     if (expect_clmulavx != need_clmulavx) {
-      fprintf(stderr, "error: expect_clmulavx != need_clmulavx\n");
+      std::println(stderr, "error: expect_clmulavx != need_clmulavx");
       success = false;
     }
     if (expect_clmul != need_clmul) {
-      fprintf(stderr, "error: expect_clmul != need_clmul\n");
+      std::println(stderr, "error: expect_clmul != need_clmul");
       success = false;
     }
     if (expect_f16c != need_f16c) {
-      fprintf(stderr, "error: expect_f16c != need_f16c\n");
+      std::println(stderr, "error: expect_f16c != need_f16c");
       success = false;
     }
     if (expect_fma != need_fma) {
-      fprintf(stderr, "error: expect_fma != need_fma\n");
+      std::println(stderr, "error: expect_fma != need_fma");
       success = false;
     }
     if (expect_fma4 != need_fma4) {
-      fprintf(stderr, "error: expect_fma4 != need_fma4\n");
+      std::println(stderr, "error: expect_fma4 != need_fma4");
       success = false;
     }
     if (expect_lzcnt != need_lzcnt) {
-      fprintf(stderr, "error: expect_lzcnt != need_lzcnt\n");
+      std::println(stderr, "error: expect_lzcnt != need_lzcnt");
       success = false;
     }
     if (expect_popcnt != need_popcnt) {
-      fprintf(stderr, "error: expect_popcnt != need_popcnt\n");
+      std::println(stderr, "error: expect_popcnt != need_popcnt");
       success = false;
     }
     if (expect_sse3 != need_sse3) {
-      fprintf(stderr, "error: expect_sse3 != need_sse3\n");
+      std::println(stderr, "error: expect_sse3 != need_sse3");
       success = false;
     }
     if (expect_ssse3 != need_ssse3) {
-      fprintf(stderr, "error: expect_ssse3 != need_ssse3\n");
+      std::println(stderr, "error: expect_ssse3 != need_ssse3");
       success = false;
     }
     if (expect_sse4_1 != need_sse4_1) {
-      fprintf(stderr, "error: expect_sse4_1 != need_sse4_1\n");
+      std::println(stderr, "error: expect_sse4_1 != need_sse4_1");
       success = false;
     }
     if (expect_sse4_2 != need_sse4_2) {
-      fprintf(stderr, "error: expect_sse4_2 != need_sse4_2\n");
+      std::println(stderr, "error: expect_sse4_2 != need_sse4_2");
       success = false;
     }
     if (expect_vaes != need_vaes) {
-      fprintf(stderr, "error: expect_vaes != need_vaes\n");
+      std::println(stderr, "error: expect_vaes != need_vaes");
       success = false;
     }
     if (expect_vpclmulqd != need_vpclmulqd) {
-      fprintf(stderr, "error: expect_vpclmulqd != need_vpclmulqd\n");
+      std::println(stderr, "error: expect_vpclmulqd != need_vpclmulqd");
       success = false;
     }
     return success;
@@ -835,7 +839,7 @@ class VerifierAssembler {
 
   constexpr bool CheckFlagsBinding(bool expect_flags) const {
     if (expect_flags != defines_flags) {
-      fprintf(stderr, "error: expect_flags != defines_flags\n");
+      std::println(stderr, "error: expect_flags != defines_flags");
       return false;
     }
     return true;
@@ -996,7 +1000,7 @@ class VerifierAssembler {
   template <typename RegType>
   constexpr void RegisterDef(RegType reg, bool is_zero_extended = false) {
     if (reg.get_binding_kind() == device_arch_info::kUse) {
-      fprintf(stderr, "error: intrinsic defined a 'use' %s\n", RegType::kRegisterTypeName);
+      std::println(stderr, "error: intrinsic defined a 'use' {}", RegType::kRegisterTypeName);
       success_ = false;
       return;
     }
@@ -1106,7 +1110,7 @@ class VerifierAssembler {
   }
 
   constexpr void HandleUnconditionalJumpRegister() {
-    fprintf(stderr, "error: intrinsic does jump to register\n");
+    std::println(stderr, "error: intrinsic does jump to register");
     success_ = false;
   }
 
@@ -1130,7 +1134,8 @@ class VerifierAssembler {
  public:
   constexpr bool CheckRegisterIsWritten(int arg_no) const {
     if (!written_registers_.at(arg_no)) {
-      fprintf(stderr, "error: intrinsic never wrote to a def/def_early_clobber/use_def operand\n");
+      std::println(stderr,
+                   "error: intrinsic never wrote to a def/def_early_clobber/use_def operand");
       return false;
     }
     return true;
@@ -1138,7 +1143,7 @@ class VerifierAssembler {
 
   constexpr bool CheckRegisterIsRead(int arg_no) const {
     if (!read_registers_.at(arg_no)) {
-      fprintf(stderr, "error: intrinsic never read from a use/use_def operand\n");
+      std::println(stderr, "error: intrinsic never read from a use/use_def operand");
       return false;
     }
     return true;
