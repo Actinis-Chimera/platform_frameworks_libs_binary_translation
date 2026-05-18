@@ -23,14 +23,64 @@
 
 namespace berberis {
 
-class VerifierAssembler : public x86_32_or_x86_64::VerifierAssembler<VerifierAssembler> {
+template <typename LoggerType = x86_32_or_x86_64::DefaultErrorLogger>
+class VerifierAssembler
+    : public x86_32_or_x86_64::VerifierAssembler<VerifierAssembler<LoggerType>, LoggerType> {
  public:
-  using BaseAssembler = x86_32_or_x86_64::VerifierAssembler<VerifierAssembler>;
+  using ErrorLogger = LoggerType;
+  using BaseAssembler =
+      x86_32_or_x86_64::VerifierAssembler<VerifierAssembler<LoggerType>, LoggerType>;
   using FinalAssembler = VerifierAssembler;
 
-  constexpr VerifierAssembler([[maybe_unused]] int indent, [[maybe_unused]] FILE* out)
-      : BaseAssembler() {}
-  constexpr VerifierAssembler() : BaseAssembler() {}
+  using typename BaseAssembler::Condition;
+  using typename BaseAssembler::Label;
+  using typename BaseAssembler::Operand;
+  using typename BaseAssembler::Register;
+  using typename BaseAssembler::ScaleFactor;
+  using typename BaseAssembler::XMMRegister;
+  using typename BaseAssembler::YMMRegister;
+
+  using BaseAssembler::EndInstruction;
+  using BaseAssembler::HandleConditionalJump;
+  using BaseAssembler::HandleDefOrDefEarlyClobberRegisterReset;
+  using BaseAssembler::HandleUnconditionalJump;
+  using BaseAssembler::HandleUnconditionalJumpRegister;
+  using BaseAssembler::kAccumulatorRegister;
+  using BaseAssembler::kBaseRegister;
+  using BaseAssembler::kCounterRegister;
+  using BaseAssembler::kDataRegister;
+  using BaseAssembler::kRsp;
+  using BaseAssembler::kStackPointerRegister;
+  using BaseAssembler::PseudoXMMRegisterDef;
+  using BaseAssembler::RegisterDef;
+  using BaseAssembler::RegisterUse;
+  using BaseAssembler::SetDefinesFLAGS;
+  using BaseAssembler::SetRequiredFeatureAES;
+  using BaseAssembler::SetRequiredFeatureAESAVX;
+  using BaseAssembler::SetRequiredFeatureAVX;
+  using BaseAssembler::SetRequiredFeatureAVX2;
+  using BaseAssembler::SetRequiredFeatureBMI;
+  using BaseAssembler::SetRequiredFeatureBMI2;
+  using BaseAssembler::SetRequiredFeatureCLMUL;
+  using BaseAssembler::SetRequiredFeatureCLMULAVX;
+  using BaseAssembler::SetRequiredFeatureF16C;
+  using BaseAssembler::SetRequiredFeatureFMA;
+  using BaseAssembler::SetRequiredFeatureFMA4;
+  using BaseAssembler::SetRequiredFeatureLZCNT;
+  using BaseAssembler::SetRequiredFeaturePOPCNT;
+  using BaseAssembler::SetRequiredFeatureSSE3;
+  using BaseAssembler::SetRequiredFeatureSSE4_1;
+  using BaseAssembler::SetRequiredFeatureSSE4_2;
+  using BaseAssembler::SetRequiredFeatureSSEOrSSE2;
+  using BaseAssembler::SetRequiredFeatureSSSE3;
+  using BaseAssembler::SetRequiredFeatureVAES;
+  using BaseAssembler::SetRequiredFeatureVPCLMULQD;
+
+  constexpr VerifierAssembler([[maybe_unused]] int indent,
+                              [[maybe_unused]] FILE* out,
+                              ErrorLogger logger = ErrorLogger{})
+      : BaseAssembler(logger) {}
+  constexpr VerifierAssembler(ErrorLogger logger = ErrorLogger{}) : BaseAssembler(logger) {}
 
 // Instructions.
 #include "gen_verifier_assembler_x86_64-inl.h"  // NOLINT generated file
@@ -39,7 +89,8 @@ class VerifierAssembler : public x86_32_or_x86_64::VerifierAssembler<VerifierAss
   using BaseAssembler::Movq;
 
  protected:
-  using RegisterDefaultBit = RegisterTemplate<kRsp, 'q'>;
+  using RegisterDefaultBit =
+      typename BaseAssembler::template RegisterTemplate<BaseAssembler::kRsp, 'q'>;
 
  private:
   VerifierAssembler(const VerifierAssembler&) = delete;

@@ -14,9 +14,7 @@
  * limitations under the License.
  */
 
-#include <fcntl.h>
 #include <stdio.h>
-#include <unistd.h>
 
 #include <algorithm>
 #include <iterator>
@@ -538,25 +536,31 @@ constexpr bool NeedOutputShadow() {
 
 #include "text_asm_intrinsics_process_bindings-inl.h"
 
-template <typename IntrinsicBindingInfo>
-constexpr bool VerifyIntrinsic(const device_arch_info::RegBindingKind* override_usages = nullptr) {
+struct SilentErrorLogger {
+  template <typename... Args>
+  constexpr void operator()(std::format_string<Args...>, Args&&...) const {}
+};
+
+template <typename IntrinsicBindingInfo, typename AssemblerType = VerifierAssembler<>>
+constexpr bool VerifyIntrinsic(const device_arch_info::RegBindingKind* override_usages = nullptr,
+                               typename AssemblerType::ErrorLogger logger = {}) {
   int register_numbers[std::tuple_size_v<typename IntrinsicBindingInfo::Bindings> ?: 1];
   AssignRegisterNumbers<IntrinsicBindingInfo>(register_numbers);
-  MacroAssembler<VerifierAssembler> as;
-  CallVerifierAssembler<IntrinsicBindingInfo, MacroAssembler<VerifierAssembler>>(
+  MacroAssembler<AssemblerType> as(logger);
+  CallVerifierAssembler<IntrinsicBindingInfo, MacroAssembler<AssemblerType>>(
       &as, register_numbers, override_usages);
   bool success = true;
   // Verify CPU vendor and SSE restrictions.
-  success &= as.CheckCPUIDRestriction<typename IntrinsicBindingInfo::CPUIDRestriction>();
+  success &= as.template CheckCPUIDRestriction<typename IntrinsicBindingInfo::CPUIDRestriction>();
 
   // Verify that intrinsic's bindings correctly states that intrinsic uses/doesn't use FLAGS
   // register.
   bool expect_flags = CheckIntrinsicHasFlagsBinding<IntrinsicBindingInfo>();
   success &= as.CheckFlagsBinding(expect_flags);
   success &= as.CheckAppropriateDefEarlyClobbers();
-  if (sizeof(MacroAssembler<VerifierAssembler>::AddressType) == sizeof(int64_t)) {
+  if (sizeof(typename MacroAssembler<AssemblerType>::AddressType) == sizeof(int64_t)) {
     success &=
-        Check32BitRegistersAreZeroExtended<IntrinsicBindingInfo, MacroAssembler<VerifierAssembler>>(
+        Check32BitRegistersAreZeroExtended<IntrinsicBindingInfo, MacroAssembler<AssemblerType>>(
             &as);
   }
   success &= as.CheckLabelsAreBound();
@@ -569,7 +573,7 @@ constexpr bool VerifyIntrinsic(const device_arch_info::RegBindingKind* override_
 
 constexpr bool VerifyTextAsmIntrinsics() {
   bool success = true;
-  ProcessAllBindings<MacroAssembler<VerifierAssembler>::Assemblers>(
+  ProcessAllBindings<MacroAssembler<VerifierAssembler<>>::Assemblers>(
       [&success](auto&& asm_call_generator) {
         using IntrinsicBindingInfo = std::decay_t<decltype(asm_call_generator)>;
         if constexpr (berberis::kDependentTypeFalse<IntrinsicBindingInfo> ||
@@ -581,23 +585,6 @@ constexpr bool VerifyTextAsmIntrinsics() {
       });
   return success;
 }
-
-class ScopedStderrSilent {
- public:
-  ScopedStderrSilent() {
-    old_stderr_ = dup(STDERR_FILENO);
-    int dev_null = open("/dev/null", O_WRONLY);
-    dup2(dev_null, STDERR_FILENO);
-    close(dev_null);
-  }
-  ~ScopedStderrSilent() {
-    dup2(old_stderr_, STDERR_FILENO);
-    close(old_stderr_);
-  }
-
- private:
-  int old_stderr_;
-};
 
 template <size_t kNumOperands>
 void PrintUsageCombination(const device_arch_info::RegBindingKind (&combination)[kNumOperands]) {
@@ -647,8 +634,8 @@ void FindCorrectBindingCombination() {
 
     bool success = false;
     {
-      ScopedStderrSilent silent;
-      success = VerifyIntrinsic<IntrinsicBindingInfo>(current_combination);
+      success = VerifyIntrinsic<IntrinsicBindingInfo, VerifierAssembler<SilentErrorLogger>>(
+          current_combination, SilentErrorLogger{});
     }
 
     if (success) {
@@ -675,22 +662,23 @@ void FindCorrectBindingCombination() {
 // possibilities is too slow for compile-time, and compile-time static_assert cannot print deduced
 // configurations to stderr for automated tooling to consume.
 void RuntimeVerifyTextAsmIntrinsicsOrSuggestCorrection() {
-  ProcessAllBindings<MacroAssembler<VerifierAssembler>::Assemblers>([](auto&& asm_call_generator) {
-    using IntrinsicBindingInfo = std::decay_t<decltype(asm_call_generator)>;
-    bool success = false;
-    {
-      ScopedStderrSilent silent;
-      success = VerifyIntrinsic<IntrinsicBindingInfo>();
-    }
+  ProcessAllBindings<MacroAssembler<VerifierAssembler<SilentErrorLogger>>::Assemblers>(
+      [](auto&& asm_call_generator) {
+        using IntrinsicBindingInfo = std::decay_t<decltype(asm_call_generator)>;
+        bool success = false;
+        {
+          success = VerifyIntrinsic<IntrinsicBindingInfo, VerifierAssembler<SilentErrorLogger>>(
+              nullptr, SilentErrorLogger{});
+        }
 
-    if (success) {
-      return;
-    }
-    fprintf(stderr,
-            "Verification failed for %s, searching for correct configuration...\n",
-            static_cast<const char*>(IntrinsicBindingInfo::kIntrinsic));
-    FindCorrectBindingCombination<IntrinsicBindingInfo>();
-  });
+        if (success) {
+          return;
+        }
+        fprintf(stderr,
+                "Verification failed for %s, searching for correct configuration...\n",
+                static_cast<const char*>(IntrinsicBindingInfo::kIntrinsic));
+        FindCorrectBindingCombination<IntrinsicBindingInfo>();
+      });
 }
 
 void GenerateTextAsmIntrinsics(FILE* out) {
