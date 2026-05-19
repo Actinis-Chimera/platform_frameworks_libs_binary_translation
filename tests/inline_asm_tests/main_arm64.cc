@@ -3512,17 +3512,37 @@ TEST(Arm64InsnTest, MulExtendedF32x4IndexedElem) {
 }
 
 TEST(Arm64InsnTest, MulNegFp32) {
-  uint64_t fp_arg1 = std::bit_cast<uint32_t>(2.0f);
-  uint64_t fp_arg2 = std::bit_cast<uint32_t>(3.0f);
-  __uint128_t rd = ASM_INSN_WRAP_FUNC_W_RES_WW_ARG("fnmul %s0, %s1, %s2")(fp_arg1, fp_arg2);
-  ASSERT_EQ(rd, MakeUInt128(std::bit_cast<uint32_t>(-6.0f), 0U));
+  constexpr auto AsmFnmul = ASM_INSN_WRAP_FUNC_W_RES_WWC_ARG("fnmul %s0, %s1, %s2");
+
+  // op1 = 2^13 + 1 = 8193 (0x2001). op1 * op2 = 67125249 (requires 27 bits of precision)
+  uint64_t op1 = std::bit_cast<uint32_t>(0x2001p0f);
+  uint64_t op2 = op1;
+
+  const __uint128_t kExpectedDown = MakeUInt128(std::bit_cast<uint32_t>(-0x0400'4000p0f), 0U);
+  const __uint128_t kExpectedUp = MakeUInt128(std::bit_cast<uint32_t>(-0x0400'4008p0f), 0U);
+
+  ASSERT_EQ(AsmFnmul(op1, op2, kFpcrRModeTieEven), kExpectedDown);
+  ASSERT_EQ(AsmFnmul(op1, op2, kFpcrRModePosInf), kExpectedUp);
+  ASSERT_EQ(AsmFnmul(op1, op2, kFpcrRModeNegInf), kExpectedDown);
+  ASSERT_EQ(AsmFnmul(op1, op2, kFpcrRModeZero), kExpectedDown);
 }
 
 TEST(Arm64InsnTest, MulNegFp64) {
-  uint64_t fp_arg1 = std::bit_cast<uint64_t>(2.0);
-  uint64_t fp_arg2 = std::bit_cast<uint64_t>(3.0);
-  __uint128_t rd = ASM_INSN_WRAP_FUNC_W_RES_WW_ARG("fnmul %d0, %d1, %d2")(fp_arg1, fp_arg2);
-  ASSERT_EQ(rd, MakeUInt128(std::bit_cast<uint64_t>(-6.0), 0U));
+  constexpr auto AsmFnmul = ASM_INSN_WRAP_FUNC_W_RES_WWC_ARG("fnmul %d0, %d1, %d2");
+
+  // op1 = 2^27 + 1 = 134217729 (0x0800'0001). op1 * op2 = 18014398777917441 (requires 55 bits)
+  uint64_t op1 = std::bit_cast<uint64_t>(0x0800'0001p0);
+  uint64_t op2 = op1;
+
+  const __uint128_t kExpectedDown =
+      MakeUInt128(std::bit_cast<uint64_t>(-0x0040'0000'1000'0000p0), 0U);
+  const __uint128_t kExpectedUp =
+      MakeUInt128(std::bit_cast<uint64_t>(-0x0040'0000'1000'0004p0), 0U);
+
+  ASSERT_EQ(AsmFnmul(op1, op2, kFpcrRModeTieEven), kExpectedDown);
+  ASSERT_EQ(AsmFnmul(op1, op2, kFpcrRModePosInf), kExpectedUp);
+  ASSERT_EQ(AsmFnmul(op1, op2, kFpcrRModeNegInf), kExpectedDown);
+  ASSERT_EQ(AsmFnmul(op1, op2, kFpcrRModeZero), kExpectedDown);
 }
 
 TEST(Arm64InsnTest, DivFp32) {
