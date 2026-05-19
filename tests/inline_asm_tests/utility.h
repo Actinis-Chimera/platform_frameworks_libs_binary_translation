@@ -43,6 +43,10 @@ constexpr __uint128_t MakeU32x4(uint32_t u0, uint32_t u1, uint32_t u2, uint32_t 
          (static_cast<__uint128_t>(u1) << 32) | static_cast<__uint128_t>(u0);
 }
 
+constexpr uint64_t MakeNZCV(uint64_t nzcv) {
+  return nzcv << 28;
+}
+
 // Floating-point literals
 constexpr uint32_t kOneF32AsInteger = 0x3f80'0000U;
 constexpr uint64_t kOneF64AsInteger = 0x3ff0'0000'0000'0000ULL;
@@ -134,6 +138,17 @@ constexpr uint32_t kFpsrIocBit = 1 << 0;  // Invalid Operation cumulative except
     __uint128_t res;                                                        \
     asm(ASM : "=w"(res) : "w"(arg1), "w"(arg2), "0"(arg3));                 \
     return res;                                                             \
+  }
+
+#define ASM_INSN_WRAP_FUNC_RF_RES_RRF_ARG(ASM)                                        \
+  [](uint64_t arg1, uint64_t arg2, uint64_t nzcv) -> std::tuple<uint64_t, uint64_t> { \
+    uint64_t res;                                                                     \
+    asm("msr nzcv, %x1\n\t" ASM                                                       \
+        "\n\t"                                                                        \
+        "mrs %x1, nzcv\n\t"                                                           \
+        : "=r"(res), "+r"(nzcv)                                                       \
+        : "r"(arg1), "r"(arg2));                                                      \
+    return {res, nzcv};                                                               \
   }
 
 // clang-format off

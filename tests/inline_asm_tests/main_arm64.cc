@@ -2503,10 +2503,6 @@ uint64_t Fp64Compare(uint64_t arg1, uint64_t arg2) {
   return res;
 }
 
-constexpr uint64_t MakeNZCV(uint64_t nzcv) {
-  return nzcv << 28;
-}
-
 TEST(Arm64InsnTest, Fp32Compare) {
   // NaN and 1.83
   ASSERT_EQ(Fp32Compare(0x7fc0'0000ULL, 0x3fea'3d71ULL), MakeNZCV(0b0011));
