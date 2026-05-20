@@ -26,6 +26,7 @@ cc_test {
             enabled: true,
             srcs: [
                 "comprehensive/arm64/adc_test.cc",
+                "comprehensive/arm64/adds_test.cc",
                 "get_fp64_literal.S",
                 "main_arm64.cc",
             ],
