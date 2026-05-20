@@ -28,6 +28,7 @@ cc_test {
                 "comprehensive/arm64/adc_test.cc",
                 "comprehensive/arm64/adds_test.cc",
                 "comprehensive/arm64/adr_test.cc",
+                "comprehensive/arm64/adrp_test.cc",
                 "get_fp64_literal.S",
                 "main_arm64.cc",
             ],
