@@ -105,6 +105,20 @@ constexpr uint32_t kFpsrIocBit = 1 << 0;  // Invalid Operation cumulative except
     return res;                             \
   }
 
+#define ASM_INSN_WRAP_FUNC_R_RES_R_ARG(ASM) \
+  [](uint64_t arg) -> uint64_t {            \
+    uint64_t res;                           \
+    asm(ASM : "=r"(res) : "r"(arg));        \
+    return res;                             \
+  }
+
+#define ASM_INSN_WRAP_FUNC_R_RES_RR_ARG(ASM)     \
+  [](uint64_t arg1, uint64_t arg2) -> uint64_t { \
+    uint64_t res;                                \
+    asm(ASM : "=r"(res) : "r"(arg1), "r"(arg2)); \
+    return res;                                  \
+  }
+
 #define ASM_INSN_WRAP_FUNC_W_RES_W_ARG(ASM) \
   [](__uint128_t arg) -> __uint128_t {      \
     __uint128_t res;                        \
