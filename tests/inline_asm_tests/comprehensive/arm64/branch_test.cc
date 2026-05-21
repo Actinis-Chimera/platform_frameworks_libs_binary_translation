@@ -159,4 +159,204 @@ TEST(Arm64InsnTest, Blr) {
   EXPECT_EQ(res, 3U);
 }
 
+// --- CBZ (Compare and Branch on Zero) Tests ---
+
+#define ASM_CBZ_64(res, input_val) \
+  asm volatile(                    \
+      "mov %0, #1\n\t"             \
+      "cbz %1, 2f\n\t"             \
+      "mov %0, #2\n\t"             \
+      "2:\n\t"                     \
+      : "=&r"(res)                 \
+      : "r"(input_val)             \
+      : "cc")
+
+#define ASM_CBZ_32(res, input_val) \
+  asm volatile(                    \
+      "mov %w0, #1\n\t"            \
+      "cbz %w1, 2f\n\t"            \
+      "mov %w0, #2\n\t"            \
+      "2:\n\t"                     \
+      : "=&r"(res)                 \
+      : "r"(input_val)             \
+      : "cc")
+
+TEST(Arm64InsnTest, Cbz_Zero_64) {
+  uint64_t res;
+  ASM_CBZ_64(res, 0ULL);
+  EXPECT_EQ(res, 1U);
+}
+
+TEST(Arm64InsnTest, Cbz_NonZero_64) {
+  uint64_t res;
+  ASM_CBZ_64(res, 10ULL);
+  EXPECT_EQ(res, 2U);
+}
+
+TEST(Arm64InsnTest, Cbz_Zero_32) {
+  uint32_t res;
+  ASM_CBZ_32(res, 0U);
+  EXPECT_EQ(res, 1U);
+}
+
+TEST(Arm64InsnTest, Cbz_NonZero_32) {
+  uint32_t res;
+  ASM_CBZ_32(res, 10U);
+  EXPECT_EQ(res, 2U);
+}
+
+// --- CBNZ (Compare and Branch on Non-Zero) Tests ---
+
+#define ASM_CBNZ_64(res, input_val) \
+  asm volatile(                     \
+      "mov %0, #1\n\t"              \
+      "cbnz %1, 2f\n\t"             \
+      "mov %0, #2\n\t"              \
+      "2:\n\t"                      \
+      : "=&r"(res)                  \
+      : "r"(input_val)              \
+      : "cc")
+
+#define ASM_CBNZ_32(res, input_val) \
+  asm volatile(                     \
+      "mov %w0, #1\n\t"             \
+      "cbnz %w1, 2f\n\t"            \
+      "mov %w0, #2\n\t"             \
+      "2:\n\t"                      \
+      : "=&r"(res)                  \
+      : "r"(input_val)              \
+      : "cc")
+
+TEST(Arm64InsnTest, Cbnz_Zero_64) {
+  uint64_t res;
+  ASM_CBNZ_64(res, 0ULL);
+  EXPECT_EQ(res, 2U);
+}
+
+TEST(Arm64InsnTest, Cbnz_NonZero_64) {
+  uint64_t res;
+  ASM_CBNZ_64(res, 10ULL);
+  EXPECT_EQ(res, 1U);
+}
+
+TEST(Arm64InsnTest, Cbnz_Zero_32) {
+  uint32_t res;
+  ASM_CBNZ_32(res, 0U);
+  EXPECT_EQ(res, 2U);
+}
+
+TEST(Arm64InsnTest, Cbnz_NonZero_32) {
+  uint32_t res;
+  ASM_CBNZ_32(res, 10U);
+  EXPECT_EQ(res, 1U);
+}
+
+// --- TBZ (Test and Branch on Zero) Tests ---
+
+TEST(Arm64InsnTest, Tbz_BitZero_64) {
+  uint64_t res;
+  asm volatile(
+      "mov %0, #1\n\t"
+      "tbz %1, #3, 2f\n\t"
+      "mov %0, #2\n\t"
+      "2:\n\t"
+      : "=&r"(res)
+      : "r"(0ULL)
+      : "cc");
+  EXPECT_EQ(res, 1U);
+}
+
+TEST(Arm64InsnTest, Tbz_BitOne_64) {
+  uint64_t res;
+  asm volatile(
+      "mov %0, #1\n\t"
+      "tbz %1, #3, 2f\n\t"
+      "mov %0, #2\n\t"
+      "2:\n\t"
+      : "=&r"(res)
+      : "r"(8ULL)
+      : "cc");
+  EXPECT_EQ(res, 2U);
+}
+
+TEST(Arm64InsnTest, Tbz_BitZero_32) {
+  uint32_t res;
+  asm volatile(
+      "mov %w0, #1\n\t"
+      "tbz %w1, #3, 2f\n\t"
+      "mov %w0, #2\n\t"
+      "2:\n\t"
+      : "=&r"(res)
+      : "r"(0U)
+      : "cc");
+  EXPECT_EQ(res, 1U);
+}
+
+TEST(Arm64InsnTest, Tbz_BitOne_32) {
+  uint32_t res;
+  asm volatile(
+      "mov %w0, #1\n\t"
+      "tbz %w1, #3, 2f\n\t"
+      "mov %w0, #2\n\t"
+      "2:\n\t"
+      : "=&r"(res)
+      : "r"(8U)
+      : "cc");
+  EXPECT_EQ(res, 2U);
+}
+
+// --- TBNZ (Test and Branch on Non-Zero) Tests ---
+
+TEST(Arm64InsnTest, Tbnz_BitZero_64) {
+  uint64_t res;
+  asm volatile(
+      "mov %0, #1\n\t"
+      "tbnz %1, #3, 2f\n\t"
+      "mov %0, #2\n\t"
+      "2:\n\t"
+      : "=&r"(res)
+      : "r"(0ULL)
+      : "cc");
+  EXPECT_EQ(res, 2U);
+}
+
+TEST(Arm64InsnTest, Tbnz_BitOne_64) {
+  uint64_t res;
+  asm volatile(
+      "mov %0, #1\n\t"
+      "tbnz %1, #3, 2f\n\t"
+      "mov %0, #2\n\t"
+      "2:\n\t"
+      : "=&r"(res)
+      : "r"(8ULL)
+      : "cc");
+  EXPECT_EQ(res, 1U);
+}
+
+TEST(Arm64InsnTest, Tbnz_BitZero_32) {
+  uint32_t res;
+  asm volatile(
+      "mov %w0, #1\n\t"
+      "tbnz %w1, #3, 2f\n\t"
+      "mov %w0, #2\n\t"
+      "2:\n\t"
+      : "=&r"(res)
+      : "r"(0U)
+      : "cc");
+  EXPECT_EQ(res, 2U);
+}
+
+TEST(Arm64InsnTest, Tbnz_BitOne_32) {
+  uint32_t res;
+  asm volatile(
+      "mov %w0, #1\n\t"
+      "tbnz %w1, #3, 2f\n\t"
+      "mov %w0, #2\n\t"
+      "2:\n\t"
+      : "=&r"(res)
+      : "r"(8U)
+      : "cc");
+  EXPECT_EQ(res, 1U);
+}
+
 }  // namespace
