@@ -179,6 +179,47 @@ constexpr uint32_t kFpsrIocBit = 1 << 0;  // Invalid Operation cumulative except
     return {res, nzcv};                                                               \
   }
 
+#define ASM_INSN_WRAP_FUNC_F_RES_RRF_ARG(ASM)                   \
+  [](uint64_t arg1, uint64_t arg2, uint64_t nzcv) -> uint64_t { \
+    asm("msr nzcv, %x0\n\t" ASM                                 \
+        "\n\t"                                                  \
+        "mrs %x0, nzcv\n\t"                                     \
+        : "+r"(nzcv)                                            \
+        : "r"(arg1), "r"(arg2));                                \
+    return nzcv;                                                \
+  }
+
+#define ASM_INSN_WRAP_FUNC_F_RES_RF_ARG(ASM)     \
+  [](uint64_t arg1, uint64_t nzcv) -> uint64_t { \
+    asm("msr nzcv, %x0\n\t" ASM                  \
+        "\n\t"                                   \
+        "mrs %x0, nzcv\n\t"                      \
+        : "+r"(nzcv)                             \
+        : "r"(arg1));                            \
+    return nzcv;                                 \
+  }
+
+#define ASM_INSN_WRAP_FUNC_RF_RES_RF_ARG(ASM)                          \
+  [](uint64_t arg1, uint64_t nzcv) -> std::tuple<uint64_t, uint64_t> { \
+    uint64_t res;                                                      \
+    asm("msr nzcv, %x1\n\t" ASM                                        \
+        "\n\t"                                                         \
+        "mrs %x1, nzcv\n\t"                                            \
+        : "=r"(res), "+r"(nzcv)                                        \
+        : "r"(arg1));                                                  \
+    return {res, nzcv};                                                \
+  }
+
+#define ASM_INSN_WRAP_FUNC_RF_RES_F_ARG(ASM)            \
+  [](uint64_t nzcv) -> std::tuple<uint64_t, uint64_t> { \
+    uint64_t res;                                       \
+    asm("msr nzcv, %x1\n\t" ASM                         \
+        "\n\t"                                          \
+        "mrs %x1, nzcv\n\t"                             \
+        : "=r"(res), "+r"(nzcv));                       \
+    return {res, nzcv};                                 \
+  }
+
 // clang-format off
 // We turn off clang-format here because it would place ASM like so:
 //

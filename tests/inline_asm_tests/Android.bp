@@ -34,6 +34,7 @@ cc_test {
                 "comprehensive/arm64/bics_test.cc",
                 "comprehensive/arm64/bitfield_test.cc",
                 "comprehensive/arm64/branch_test.cc",
+                "comprehensive/arm64/conditional_test.cc",
                 "get_fp64_literal.S",
                 "main_arm64.cc",
             ],
