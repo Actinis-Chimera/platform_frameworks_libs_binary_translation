@@ -5075,10 +5075,10 @@ template <>
 template <>
 void inline Interpreter::SetCsr<CsrName::kFCsr>(Register arg) {
   CHECK(!exception_raised_);
-  FeSetExceptions(arg & 0b1'1111);
-  arg = (arg >> 5) & kCsrMask<CsrName::kFrm>;
-  state_->cpu.frm = arg;
-  FeSetRound(arg);
+  uint64_t exceptions = arg & 0b1'1111;
+  uint64_t round = (arg >> 5) & kCsrMask<CsrName::kFrm>;
+  state_->cpu.frm = round;
+  FeSetExceptionsAndRound(exceptions, round);
 }
 
 template <>
