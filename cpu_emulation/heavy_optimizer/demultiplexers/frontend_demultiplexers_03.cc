@@ -21,7 +21,11 @@
 namespace berberis {
 
 #define BERBERIS_INTRINSICS_HOOKS_LISTENER HeavyOptimizerFrontend::
+#define BERBERIS_INTRINSICS_HOOKS_SHARDS_COUNT 10
+#define BERBERIS_INTRINSICS_HOOKS_SHARD 2
 #include "berberis/intrinsics/demultiplexer_intrinsics_hooks-inl.h"
+#undef BERBERIS_INTRINSICS_HOOKS_SHARD
+#undef BERBERIS_INTRINSICS_HOOKS_SHARDS_COUNT
 #undef BERBERIS_INTRINSICS_HOOKS_LISTENER
 
 }  // namespace berberis
