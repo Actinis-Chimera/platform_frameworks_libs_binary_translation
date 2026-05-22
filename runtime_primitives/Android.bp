@@ -169,7 +169,6 @@ cc_test_library {
         "libberberis_runtime_library_headers",
         "libberberis_cpu_emulation_library_headers",
         "libberberis_runtime_primitives_headers",
-        "libberberis_cpu_emulation_library_headers",
     ],
 }
 
