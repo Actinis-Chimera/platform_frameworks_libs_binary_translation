@@ -203,6 +203,7 @@
   [](__uint128_t arg1, __uint128_t arg2, __uint128_t arg3, __uint128_t arg4, uint64_t arg5) {      \
     asm(ASM : : "w"(arg1), "w"(arg2), "w"(arg3), "w"(arg4), "r"(arg5) : ASM_INSN_EXPAND CLOBBERS); \
   }
+
 #define ASM_INSN_WRAP_FUNC_W_RES(ASM) \
   []() -> __uint128_t {               \
     __uint128_t res;                  \
@@ -299,7 +300,77 @@
     return res;                                                             \
   }
 
+#define ASM_INSN_WRAP_FUNC_W_RES_WWW_CLOBBER_V31_V0(ASM)                    \
+  [](__uint128_t arg1, __uint128_t arg2, __uint128_t arg3) -> __uint128_t { \
+    __uint128_t res;                                                        \
+    asm(ASM : "=w"(res) : "w"(arg1), "w"(arg2), "w"(arg3) : "v31", "v0");   \
+    return res;                                                             \
+  }
+
+#define ASM_INSN_WRAP_FUNC_W_RES_WWW0_CLOBBER_V0_V1(ASM)                                        \
+  [](__uint128_t arg1, __uint128_t arg2, __uint128_t arg3, __uint128_t dst_in) -> __uint128_t { \
+    __uint128_t res = dst_in;                                                                   \
+    asm(ASM : "=w"(res) : "w"(arg1), "w"(arg2), "w"(arg3), "0"(res) : "v0", "v1");              \
+    return res;                                                                                 \
+  }
+
+#define ASM_INSN_WRAP_FUNC_W_RES_WWWW_CLOBBER_V30_V31_V0(ASM)                                 \
+  [](__uint128_t arg1, __uint128_t arg2, __uint128_t arg3, __uint128_t arg4) -> __uint128_t { \
+    __uint128_t res;                                                                          \
+    asm(ASM : "=w"(res) : "w"(arg1), "w"(arg2), "w"(arg3), "w"(arg4) : "v30", "v31", "v0");   \
+    return res;                                                                               \
+  }
+
+#define ASM_INSN_WRAP_FUNC_W_RES_WWWW0_CLOBBER_V0_V1_V2(ASM)                                     \
+  [](__uint128_t arg1, __uint128_t arg2, __uint128_t arg3, __uint128_t arg4, __uint128_t dst_in) \
+      -> __uint128_t {                                                                           \
+    __uint128_t res = dst_in;                                                                    \
+    asm(ASM                                                                                      \
+        : "=w"(res)                                                                              \
+        : "w"(arg1), "w"(arg2), "w"(arg3), "w"(arg4), "0"(res)                                   \
+        : "v0", "v1", "v2");                                                                     \
+    return res;                                                                                  \
+  }
+
+#define ASM_INSN_WRAP_FUNC_W_RES_WWWWW_CLOBBER_V30_V31_V0_V1(ASM)                              \
+  [](__uint128_t arg1, __uint128_t arg2, __uint128_t arg3, __uint128_t arg4, __uint128_t arg5) \
+      -> __uint128_t {                                                                         \
+    __uint128_t res;                                                                           \
+    asm(ASM                                                                                    \
+        : "=w"(res)                                                                            \
+        : "w"(arg1), "w"(arg2), "w"(arg3), "w"(arg4), "w"(arg5)                                \
+        : "v30", "v31", "v0", "v1");                                                           \
+    return res;                                                                                \
+  }
+
+#define ASM_INSN_WRAP_FUNC_W_RES_WWWWW0_CLOBBER_V0_V1_V2_V3(ASM)          \
+  [](__uint128_t arg1,                                                    \
+     __uint128_t arg2,                                                    \
+     __uint128_t arg3,                                                    \
+     __uint128_t arg4,                                                    \
+     __uint128_t arg5,                                                    \
+     __uint128_t dst_in) -> __uint128_t {                                 \
+    __uint128_t res = dst_in;                                             \
+    asm(ASM                                                               \
+        : "=w"(res)                                                       \
+        : "w"(arg1), "w"(arg2), "w"(arg3), "w"(arg4), "w"(arg5), "0"(res) \
+        : "v0", "v1", "v2", "v3");                                        \
+    return res;                                                           \
+  }
+
 // clang-format off
+#define ASM_INSN_WRAP_FUNC_WQ_RES_R_WW_ARG(ASM)                                                \
+  [](uint64_t arg1, __uint128_t arg2, __uint128_t arg3) -> std::tuple<__uint128_t, uint32_t> { \
+    __uint128_t res;                                                                           \
+    uint64_t fpsr;                                                                             \
+    asm("msr fpsr, xzr\n\t"                                                                    \
+        ASM "\n\t"                                                                             \
+        "mrs %1, fpsr"                                                                         \
+        : "=w"(res), "=r"(fpsr)                                                                \
+        : "r"(arg1), "w"(arg2), "w"(arg3));                                                    \
+    return {res, fpsr};                                                                        \
+  }
+
 #define ASM_INSN_WRAP_FUNC_WQ_RES_W_ARG(ASM)                 \
   [](__uint128_t arg) -> std::tuple<__uint128_t, uint32_t> { \
     __uint128_t res;                                         \
@@ -322,18 +393,6 @@
         : "=w"(res), "=r"(fpsr)                                                 \
         : "w"(arg1), "0"(arg2));                                                \
     return {res, fpsr};                                                         \
-  }
-
-#define ASM_INSN_WRAP_FUNC_WQ_RES_R_WW_ARG(ASM)                                                \
-  [](uint64_t arg1, __uint128_t arg2, __uint128_t arg3) -> std::tuple<__uint128_t, uint32_t> { \
-    __uint128_t res;                                                                           \
-    uint64_t fpsr;                                                                             \
-    asm("msr fpsr, xzr\n\t"                                                                    \
-        ASM "\n\t"                                                                             \
-        "mrs %1, fpsr"                                                                         \
-        : "=w"(res), "=r"(fpsr)                                                                \
-        : "r"(arg1), "w"(arg2), "w"(arg3));                                                    \
-    return {res, fpsr};                                                                        \
   }
 
 #define ASM_INSN_WRAP_FUNC_WQ_RES_WW_ARG(ASM)                                   \
