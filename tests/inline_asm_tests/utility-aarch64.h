@@ -73,6 +73,13 @@
   }
 // clang-format on
 
+#define ASM_INSN_WRAP_FUNC_R_INOUT_W_ARG_CLOBBER(ASM, CLOBBERS)  \
+  [](uint64_t addr_in, __uint128_t arg) -> uint64_t {            \
+    uint64_t addr = addr_in;                                     \
+    asm(ASM : "+r"(addr) : "w"(arg) : ASM_INSN_EXPAND CLOBBERS); \
+    return addr;                                                 \
+  }
+
 #define ASM_INSN_WRAP_FUNC_R_RES(ASM) \
   []() -> uint64_t {                  \
     uint64_t res;                     \
@@ -232,6 +239,14 @@
     return res;                                                 \
   }
 
+#define ASM_INSN_WRAP_FUNC_W_RES_R_INOUT_R_ARG_CLOBBER(ASM, CLOBBERS)       \
+  [](uint64_t addr_in, uint64_t arg) -> std::tuple<__uint128_t, uint64_t> { \
+    __uint128_t res;                                                        \
+    uint64_t addr = addr_in;                                                \
+    asm(ASM : "=w"(res), "+r"(addr) : "r"(arg) : ASM_INSN_EXPAND CLOBBERS); \
+    return {res, addr};                                                     \
+  }
+
 #define ASM_INSN_WRAP_FUNC_W_RES_R_W0_ARG(ASM)         \
   [](uint64_t arg1, __uint128_t arg2) -> __uint128_t { \
     __uint128_t res;                                   \
@@ -285,6 +300,7 @@
         : "w"(arg), "r"(fpcr));                       \
     return res;                                       \
   }
+// clang-format on
 
 #define ASM_INSN_WRAP_FUNC_W_RES_WW_ARG(ASM)              \
   [](__uint128_t arg1, __uint128_t arg2) -> __uint128_t { \
@@ -300,6 +316,7 @@
     return res;                                                             \
   }
 
+// clang-format off
 #define ASM_INSN_WRAP_FUNC_W_RES_WWC_ARG(ASM)                            \
   [](__uint128_t arg1, __uint128_t arg2, uint32_t fpcr) -> __uint128_t { \
     __uint128_t res;                                                     \
@@ -310,6 +327,7 @@
         : "w"(arg1), "w"(arg2), "r"(fpcr));                              \
     return res;                                                          \
   }
+// clang-format on
 
 #define ASM_INSN_WRAP_FUNC_W_RES_WWW_ARG(ASM)                               \
   [](__uint128_t arg1, __uint128_t arg2, __uint128_t arg3) -> __uint128_t { \
@@ -318,78 +336,62 @@
     return res;                                                             \
   }
 
-#define ASM_INSN_WRAP_FUNC_W_RES_WWW_CLOBBER(ASM, CLOBBERS)             \
-  [](__uint128_t arg1, __uint128_t arg2, __uint128_t arg3) -> __uint128_t { \
-    __uint128_t res;                                                    \
-    asm(ASM : "=w"(res) : "w"(arg1), "w"(arg2), "w"(arg3)               \
-            : ASM_INSN_EXPAND CLOBBERS);                                \
-    return res;                                                         \
+#define ASM_INSN_WRAP_FUNC_W_RES_WWW_CLOBBER(ASM, CLOBBERS)                            \
+  [](__uint128_t arg1, __uint128_t arg2, __uint128_t arg3) -> __uint128_t {            \
+    __uint128_t res;                                                                   \
+    asm(ASM : "=w"(res) : "w"(arg1), "w"(arg2), "w"(arg3) : ASM_INSN_EXPAND CLOBBERS); \
+    return res;                                                                        \
   }
 
-#define ASM_INSN_WRAP_FUNC_W_RES_WWW0_CLOBBER(ASM, CLOBBERS)                            \
-  [](__uint128_t arg1, __uint128_t arg2, __uint128_t arg3, __uint128_t dst_in) -> __uint128_t { \
-    __uint128_t res = dst_in;                                                                   \
-    asm(ASM : "=w"(res) : "w"(arg1), "w"(arg2), "w"(arg3), "0"(res)                             \
-            : ASM_INSN_EXPAND CLOBBERS);                                                        \
-    return res;                                                                                 \
+#define ASM_INSN_WRAP_FUNC_W_RES_WWW0_CLOBBER(ASM, CLOBBERS)                                     \
+  [](__uint128_t arg1, __uint128_t arg2, __uint128_t arg3, __uint128_t dst_in) -> __uint128_t {  \
+    __uint128_t res = dst_in;                                                                    \
+    asm(ASM : "=w"(res) : "w"(arg1), "w"(arg2), "w"(arg3), "0"(res) : ASM_INSN_EXPAND CLOBBERS); \
+    return res;                                                                                  \
   }
 
-#define ASM_INSN_WRAP_FUNC_W_RES_WWWW_CLOBBER(ASM, CLOBBERS)         \
-  [](__uint128_t arg1,                                               \
-     __uint128_t arg2,                                               \
-     __uint128_t arg3,                                               \
-     __uint128_t arg4) -> __uint128_t {                              \
-    __uint128_t res;                                                 \
-    asm(ASM                                                          \
-        : "=w"(res)                                                  \
-        : "w"(arg1), "w"(arg2), "w"(arg3), "w"(arg4)                 \
-        : ASM_INSN_EXPAND CLOBBERS);                                 \
-    return res;                                                      \
+#define ASM_INSN_WRAP_FUNC_W_RES_WWWW_CLOBBER(ASM, CLOBBERS)                                      \
+  [](__uint128_t arg1, __uint128_t arg2, __uint128_t arg3, __uint128_t arg4) -> __uint128_t {     \
+    __uint128_t res;                                                                              \
+    asm(ASM : "=w"(res) : "w"(arg1), "w"(arg2), "w"(arg3), "w"(arg4) : ASM_INSN_EXPAND CLOBBERS); \
+    return res;                                                                                   \
   }
 
-#define ASM_INSN_WRAP_FUNC_W_RES_WWWW0_CLOBBER(ASM, CLOBBERS)        \
-  [](__uint128_t arg1,                                               \
-     __uint128_t arg2,                                               \
-     __uint128_t arg3,                                               \
-     __uint128_t arg4,                                               \
-     __uint128_t dst_in) -> __uint128_t {                            \
-    __uint128_t res = dst_in;                                        \
-    asm(ASM                                                          \
-        : "=w"(res)                                                  \
-        : "w"(arg1), "w"(arg2), "w"(arg3), "w"(arg4), "0"(res)       \
-        : ASM_INSN_EXPAND CLOBBERS);                                 \
-    return res;                                                      \
+#define ASM_INSN_WRAP_FUNC_W_RES_WWWW0_CLOBBER(ASM, CLOBBERS)                                    \
+  [](__uint128_t arg1, __uint128_t arg2, __uint128_t arg3, __uint128_t arg4, __uint128_t dst_in) \
+      -> __uint128_t {                                                                           \
+    __uint128_t res = dst_in;                                                                    \
+    asm(ASM                                                                                      \
+        : "=w"(res)                                                                              \
+        : "w"(arg1), "w"(arg2), "w"(arg3), "w"(arg4), "0"(res)                                   \
+        : ASM_INSN_EXPAND CLOBBERS);                                                             \
+    return res;                                                                                  \
   }
 
-#define ASM_INSN_WRAP_FUNC_W_RES_WWWWW_CLOBBER(ASM, CLOBBERS)        \
-  [](__uint128_t arg1,                                               \
-     __uint128_t arg2,                                               \
-     __uint128_t arg3,                                               \
-     __uint128_t arg4,                                               \
-     __uint128_t arg5) -> __uint128_t {                              \
-    __uint128_t res;                                                 \
-    asm(ASM                                                          \
-        : "=w"(res)                                                  \
-        : "w"(arg1), "w"(arg2), "w"(arg3), "w"(arg4), "w"(arg5)      \
-        : ASM_INSN_EXPAND CLOBBERS);                                 \
-    return res;                                                      \
+#define ASM_INSN_WRAP_FUNC_W_RES_WWWWW_CLOBBER(ASM, CLOBBERS)                                  \
+  [](__uint128_t arg1, __uint128_t arg2, __uint128_t arg3, __uint128_t arg4, __uint128_t arg5) \
+      -> __uint128_t {                                                                         \
+    __uint128_t res;                                                                           \
+    asm(ASM                                                                                    \
+        : "=w"(res)                                                                            \
+        : "w"(arg1), "w"(arg2), "w"(arg3), "w"(arg4), "w"(arg5)                                \
+        : ASM_INSN_EXPAND CLOBBERS);                                                           \
+    return res;                                                                                \
   }
 
-#define ASM_INSN_WRAP_FUNC_W_RES_WWWWW0_CLOBBER(ASM, CLOBBERS)       \
-  [](__uint128_t arg1,                                               \
-     __uint128_t arg2,                                               \
-     __uint128_t arg3,                                               \
-     __uint128_t arg4,                                               \
-     __uint128_t arg5,                                               \
-     __uint128_t dst_in)                                             \
-      -> __uint128_t {                                               \
-    __uint128_t res = dst_in;                                        \
-    asm(ASM                                                          \
-        : "=w"(res)                                                  \
-        : "w"(arg1), "w"(arg2), "w"(arg3), "w"(arg4), "w"(arg5),     \
-          "0"(res)                                                   \
-        : ASM_INSN_EXPAND CLOBBERS);                                 \
-    return res;                                                      \
+#define ASM_INSN_WRAP_FUNC_W_RES_WWWWW0_CLOBBER(ASM, CLOBBERS)            \
+  [](__uint128_t arg1,                                                    \
+     __uint128_t arg2,                                                    \
+     __uint128_t arg3,                                                    \
+     __uint128_t arg4,                                                    \
+     __uint128_t arg5,                                                    \
+     __uint128_t dst_in) -> __uint128_t {                                 \
+    __uint128_t res = dst_in;                                             \
+    asm(ASM                                                               \
+        : "=w"(res)                                                       \
+        : "w"(arg1), "w"(arg2), "w"(arg3), "w"(arg4), "w"(arg5), "0"(res) \
+        : ASM_INSN_EXPAND CLOBBERS);                                      \
+    return res;                                                           \
   }
 
 // clang-format off
@@ -454,11 +456,42 @@
   }
 // clang-format on
 
+#define ASM_INSN_WRAP_FUNC_WR_INOUT_CLOBBER(ASM, CLOBBERS)                        \
+  [](__uint128_t dst_in, uint64_t addr_in) -> std::tuple<__uint128_t, uint64_t> { \
+    __uint128_t res = dst_in;                                                     \
+    uint64_t addr = addr_in;                                                      \
+    asm(ASM : "+w"(res), "+r"(addr) : : ASM_INSN_EXPAND CLOBBERS);                \
+    return {res, addr};                                                           \
+  }
+
+#define ASM_INSN_WRAP_FUNC_WR_INOUT_R_ARG_CLOBBER(ASM, CLOBBERS)                                \
+  [](__uint128_t dst_in, uint64_t addr_in, uint64_t arg) -> std::tuple<__uint128_t, uint64_t> { \
+    __uint128_t res = dst_in;                                                                   \
+    uint64_t addr = addr_in;                                                                    \
+    asm(ASM : "+w"(res), "+r"(addr) : "r"(arg) : ASM_INSN_EXPAND CLOBBERS);                     \
+    return {res, addr};                                                                         \
+  }
+
 #define ASM_INSN_WRAP_FUNC_WW_RES_R_ARG_CLOBBER(ASM, CLOBBERS)               \
   [](uint64_t arg) -> std::tuple<__uint128_t, __uint128_t> {                 \
     __uint128_t res1, res2;                                                  \
     asm(ASM : "=w"(res1), "=w"(res2) : "r"(arg) : ASM_INSN_EXPAND CLOBBERS); \
     return {res1, res2};                                                     \
+  }
+
+#define ASM_INSN_WRAP_FUNC_WW_RES_R_INOUT_CLOBBER(ASM, CLOBBERS)                \
+  [](uint64_t addr_in) -> std::tuple<__uint128_t, __uint128_t, uint64_t> {      \
+    __uint128_t res1, res2;                                                     \
+    uint64_t addr = addr_in;                                                    \
+    asm(ASM : "=w"(res1), "=w"(res2), "+r"(addr) : : ASM_INSN_EXPAND CLOBBERS); \
+    return {res1, res2, addr};                                                  \
+  }
+
+#define ASM_INSN_WRAP_FUNC_WW_RES_WW_ARG_CLOBBER(ASM, CLOBBERS)                          \
+  [](__uint128_t arg1, __uint128_t arg2) -> std::tuple<__uint128_t, __uint128_t> {       \
+    __uint128_t res1, res2;                                                              \
+    asm(ASM : "=w"(res1), "=w"(res2) : "w"(arg1), "w"(arg2) : ASM_INSN_EXPAND CLOBBERS); \
+    return {res1, res2};                                                                 \
   }
 
 #define ASM_INSN_WRAP_FUNC_WWW_RES_R_ARG_CLOBBER(ASM, CLOBBERS)                          \
