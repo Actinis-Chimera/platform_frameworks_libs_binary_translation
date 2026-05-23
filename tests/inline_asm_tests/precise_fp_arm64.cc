@@ -389,14 +389,10 @@ TEST(Arm64InsnTest, AddFp64FpStatusIdcWhenFzOn) {
   __uint128_t arg2 = std::bit_cast<uint64_t>(0.0);
 
   uint64_t fpcr = kFpcrFzBit;
-  uint64_t fpsr;
-  __uint128_t res;
-  asm("msr fpsr, xzr\n\t"
+  constexpr auto AsmFadd = ASM_INSN_WRAP_FUNC_WQ_RES_R_WW_ARG(
       "msr fpcr, %x2\n\t"
-      "fadd %d0, %d3, %d4\n\t"
-      "mrs %1, fpsr"
-      : "=w"(res), "=r"(fpsr)
-      : "r"(fpcr), "w"(arg1), "w"(arg2));
+      "fadd %d0, %d3, %d4");
+  auto [res, fpsr] = AsmFadd(fpcr, arg1, arg2);
   ASSERT_EQ(fpsr, kFpsrIdcBit);
 }
 
@@ -431,26 +427,15 @@ TEST(Arm64InsnTest, AddFp64FpStatusDzc) {
 }
 
 TEST(Arm64InsnTest, AddFp64FpStatusOfe) {
-  __uint128_t res;
-  uint64_t fpsr;
-  asm("msr fpsr, xzr\n\t"
-      "msr fpcr, xzr\n\t"
-      "fmul %d0, %d2, %d2\n\t"
-      "mrs %1, fpsr"
-      : "=w"(res), "=r"(fpsr)
-      : "w"(std::numeric_limits<double>::max()));
+  constexpr auto FmulStatus = ASM_INSN_WRAP_FUNC_WQ_RES_W_ARG("fmul %d0, %d2, %d2");
+  auto [res, fpsr] = FmulStatus(std::bit_cast<uint64_t>(std::numeric_limits<double>::max()));
   ASSERT_EQ(fpsr, kFpsrOfcBit | kFpsrIxcBit) << "OFE should be set upon overflow (as well as IXC).";
 }
 
 TEST(Arm64InsnTest, AddFp64FpStatusUfe) {
-  __uint128_t res;
-  uint64_t fpsr;
-  asm("msr fpsr, xzr\n\t"
-      "msr fpcr, xzr\n\t"
-      "fdiv %d0, %d2, %d3\n\t"
-      "mrs %1, fpsr"
-      : "=w"(res), "=r"(fpsr)
-      : "w"(std::numeric_limits<double>::min()), "w"(std::numeric_limits<double>::max()));
+  constexpr auto FdivStatus = ASM_INSN_WRAP_FUNC_WQ_RES_WW_ARG("fdiv %d0, %d2, %d3");
+  auto [res, fpsr] = FdivStatus(std::bit_cast<uint64_t>(std::numeric_limits<double>::min()),
+                                std::bit_cast<uint64_t>(std::numeric_limits<double>::max()));
   ASSERT_EQ(fpsr, kFpsrUfcBit | kFpsrIxcBit)
       << "UFE should be set upon underflow (as well as IXC).";
 }

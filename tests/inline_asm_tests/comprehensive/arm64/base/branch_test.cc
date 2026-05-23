@@ -18,26 +18,23 @@
 
 #include <cstdint>
 
+#include "utility.h"
+
 namespace {
 
 // --- B (Unconditional Branch) Tests ---
 
 TEST(Arm64InsnTest, B_Unconditional) {
-  uint64_t res;
-  asm volatile(
+  constexpr auto B = ASM_INSN_WRAP_FUNC_R_RES(
       "mov %0, #1\n\t"
       "b 2f\n\t"
       "mov %0, #2\n\t"
-      "2:\n\t"
-      : "=r"(res)
-      :
-      : "cc");
-  EXPECT_EQ(res, 1U);
+      "2:\n\t");
+  EXPECT_EQ(B(), 1U);
 }
 
 TEST(Arm64InsnTest, B_Backward) {
-  uint64_t res;
-  asm volatile(
+  constexpr auto B = ASM_INSN_WRAP_FUNC_R_RES(
       "mov %0, #1\n\t"
       "b 2f\n\t"
       "1:\n\t"
@@ -45,76 +42,56 @@ TEST(Arm64InsnTest, B_Backward) {
       "b 3f\n\t"
       "2:\n\t"
       "b 1b\n\t"
-      "3:\n\t"
-      : "=r"(res)
-      :
-      : "cc");
-  EXPECT_EQ(res, 3U);
+      "3:\n\t");
+  EXPECT_EQ(B(), 3U);
 }
 
 // --- B.cond (Conditional Branch) Tests ---
 
 TEST(Arm64InsnTest, B_cond_EQ_branched) {
-  uint64_t res;
-  asm volatile(
+  constexpr auto B_eq = ASM_INSN_WRAP_FUNC_EARLY_CLOBBER_R_RES_RR_ARG(
       "mov %0, #1\n\t"
       "cmp %1, %2\n\t"
       "b.eq 2f\n\t"
       "mov %0, #2\n\t"
-      "2:\n\t"
-      : "=&r"(res)  // Earlyclobber because we write before inputs %1, %2 are read.
-      : "r"(10ULL), "r"(10ULL)
-      : "cc");
-  EXPECT_EQ(res, 1U);
+      "2:\n\t");
+  EXPECT_EQ(B_eq(10ULL, 10ULL), 1U);
 }
 
 TEST(Arm64InsnTest, B_cond_EQ_fallback) {
-  uint64_t res;
-  asm volatile(
+  constexpr auto B_eq = ASM_INSN_WRAP_FUNC_EARLY_CLOBBER_R_RES_RR_ARG(
       "mov %0, #1\n\t"
       "cmp %1, %2\n\t"
       "b.eq 2f\n\t"
       "mov %0, #2\n\t"
-      "2:\n\t"
-      : "=&r"(res)
-      : "r"(10ULL), "r"(20ULL)
-      : "cc");
-  EXPECT_EQ(res, 2U);
+      "2:\n\t");
+  EXPECT_EQ(B_eq(10ULL, 20ULL), 2U);
 }
 
 TEST(Arm64InsnTest, B_cond_NE_branched) {
-  uint64_t res;
-  asm volatile(
+  constexpr auto B_ne = ASM_INSN_WRAP_FUNC_EARLY_CLOBBER_R_RES_RR_ARG(
       "mov %0, #1\n\t"
       "cmp %1, %2\n\t"
       "b.ne 2f\n\t"
       "mov %0, #2\n\t"
-      "2:\n\t"
-      : "=&r"(res)
-      : "r"(10ULL), "r"(20ULL)
-      : "cc");
-  EXPECT_EQ(res, 1U);
+      "2:\n\t");
+  EXPECT_EQ(B_ne(10ULL, 20ULL), 1U);
 }
 
 TEST(Arm64InsnTest, B_cond_NE_fallback) {
-  uint64_t res;
-  asm volatile(
+  constexpr auto B_ne = ASM_INSN_WRAP_FUNC_EARLY_CLOBBER_R_RES_RR_ARG(
       "mov %0, #1\n\t"
       "cmp %1, %2\n\t"
       "b.ne 2f\n\t"
       "mov %0, #2\n\t"
-      "2:\n\t"
-      : "=&r"(res)
-      : "r"(10ULL), "r"(10ULL)
-      : "cc");
-  EXPECT_EQ(res, 2U);
+      "2:\n\t");
+  EXPECT_EQ(B_ne(10ULL, 10ULL), 2U);
 }
 
 // --- BL (Branch with Link) and RET Tests ---
 
 TEST(Arm64InsnTest, Bl_And_Ret) {
-  uint64_t res;
-  asm volatile(
+  constexpr auto Bl = ASM_INSN_WRAP_FUNC_R_RES_CLOBBER(
       "mov %0, #1\n\t"
       "bl 2f\n\t"
       "mov %0, #3\n\t"
@@ -122,30 +99,27 @@ TEST(Arm64InsnTest, Bl_And_Ret) {
       "2:\n\t"
       "mov %0, #2\n\t"
       "ret\n\t"
-      "3:\n\t"
-      : "=r"(res)::"x30", "cc");
-  EXPECT_EQ(res, 3U);
+      "3:\n\t",
+      ("x30", "cc"));
+  EXPECT_EQ(Bl(), 3U);
 }
 
 // --- BR (Branch to Register) Tests ---
 
 TEST(Arm64InsnTest, Br) {
-  uint64_t res;
-  asm volatile(
+  constexpr auto Br = ASM_INSN_WRAP_FUNC_R_RES(
       "mov %0, #1\n\t"
       "adr x9, 2f\n\t"
       "br x9\n\t"
       "mov %0, #2\n\t"
-      "2:\n\t"
-      : "=r"(res)::"x9", "cc");
-  EXPECT_EQ(res, 1U);
+      "2:\n\t");
+  EXPECT_EQ(Br(), 1U);
 }
 
 // --- BLR (Branch with Link to Register) Tests ---
 
 TEST(Arm64InsnTest, Blr) {
-  uint64_t res;
-  asm volatile(
+  constexpr auto Blr = ASM_INSN_WRAP_FUNC_R_RES_CLOBBER(
       "mov %0, #1\n\t"
       "adr x9, 2f\n\t"
       "blr x9\n\t"
@@ -154,209 +128,129 @@ TEST(Arm64InsnTest, Blr) {
       "2:\n\t"
       "mov %0, #2\n\t"
       "ret\n\t"
-      "3:\n\t"
-      : "=r"(res)::"x9", "x30", "cc");
-  EXPECT_EQ(res, 3U);
+      "3:\n\t",
+      ("x9", "x30", "cc"));
+  EXPECT_EQ(Blr(), 3U);
 }
 
 // --- CBZ (Compare and Branch on Zero) Tests ---
 
-#define ASM_CBZ_64(res, input_val) \
-  asm volatile(                    \
-      "mov %0, #1\n\t"             \
-      "cbz %1, 2f\n\t"             \
-      "mov %0, #2\n\t"             \
-      "2:\n\t"                     \
-      : "=&r"(res)                 \
-      : "r"(input_val)             \
-      : "cc")
+constexpr auto Cbz64 = ASM_INSN_WRAP_FUNC_EARLY_CLOBBER_R_RES_R_ARG(
+    "mov %0, #1\n\t"
+    "cbz %1, 2f\n\t"
+    "mov %0, #2\n\t"
+    "2:\n\t");
 
-#define ASM_CBZ_32(res, input_val) \
-  asm volatile(                    \
-      "mov %w0, #1\n\t"            \
-      "cbz %w1, 2f\n\t"            \
-      "mov %w0, #2\n\t"            \
-      "2:\n\t"                     \
-      : "=&r"(res)                 \
-      : "r"(input_val)             \
-      : "cc")
+constexpr auto Cbz32 = ASM_INSN_WRAP_FUNC_EARLY_CLOBBER_R_RES_R_ARG(
+    "mov %w0, #1\n\t"
+    "cbz %w1, 2f\n\t"
+    "mov %w0, #2\n\t"
+    "2:\n\t");
 
 TEST(Arm64InsnTest, Cbz_Zero_64) {
-  uint64_t res;
-  ASM_CBZ_64(res, 0ULL);
-  EXPECT_EQ(res, 1U);
+  EXPECT_EQ(Cbz64(0ULL), 1U);
 }
 
 TEST(Arm64InsnTest, Cbz_NonZero_64) {
-  uint64_t res;
-  ASM_CBZ_64(res, 10ULL);
-  EXPECT_EQ(res, 2U);
+  EXPECT_EQ(Cbz64(10ULL), 2U);
 }
 
 TEST(Arm64InsnTest, Cbz_Zero_32) {
-  uint32_t res;
-  ASM_CBZ_32(res, 0U);
-  EXPECT_EQ(res, 1U);
+  EXPECT_EQ(Cbz32(0U), 1U);
 }
 
 TEST(Arm64InsnTest, Cbz_NonZero_32) {
-  uint32_t res;
-  ASM_CBZ_32(res, 10U);
-  EXPECT_EQ(res, 2U);
+  EXPECT_EQ(Cbz32(10U), 2U);
 }
 
 // --- CBNZ (Compare and Branch on Non-Zero) Tests ---
 
-#define ASM_CBNZ_64(res, input_val) \
-  asm volatile(                     \
-      "mov %0, #1\n\t"              \
-      "cbnz %1, 2f\n\t"             \
-      "mov %0, #2\n\t"              \
-      "2:\n\t"                      \
-      : "=&r"(res)                  \
-      : "r"(input_val)              \
-      : "cc")
+constexpr auto Cbnz64 = ASM_INSN_WRAP_FUNC_EARLY_CLOBBER_R_RES_R_ARG(
+    "mov %0, #1\n\t"
+    "cbnz %1, 2f\n\t"
+    "mov %0, #2\n\t"
+    "2:\n\t");
 
-#define ASM_CBNZ_32(res, input_val) \
-  asm volatile(                     \
-      "mov %w0, #1\n\t"             \
-      "cbnz %w1, 2f\n\t"            \
-      "mov %w0, #2\n\t"             \
-      "2:\n\t"                      \
-      : "=&r"(res)                  \
-      : "r"(input_val)              \
-      : "cc")
+constexpr auto Cbnz32 = ASM_INSN_WRAP_FUNC_EARLY_CLOBBER_R_RES_R_ARG(
+    "mov %w0, #1\n\t"
+    "cbnz %w1, 2f\n\t"
+    "mov %w0, #2\n\t"
+    "2:\n\t");
 
 TEST(Arm64InsnTest, Cbnz_Zero_64) {
-  uint64_t res;
-  ASM_CBNZ_64(res, 0ULL);
-  EXPECT_EQ(res, 2U);
+  EXPECT_EQ(Cbnz64(0ULL), 2U);
 }
 
 TEST(Arm64InsnTest, Cbnz_NonZero_64) {
-  uint64_t res;
-  ASM_CBNZ_64(res, 10ULL);
-  EXPECT_EQ(res, 1U);
+  EXPECT_EQ(Cbnz64(10ULL), 1U);
 }
 
 TEST(Arm64InsnTest, Cbnz_Zero_32) {
-  uint32_t res;
-  ASM_CBNZ_32(res, 0U);
-  EXPECT_EQ(res, 2U);
+  EXPECT_EQ(Cbnz32(0U), 2U);
 }
 
 TEST(Arm64InsnTest, Cbnz_NonZero_32) {
-  uint32_t res;
-  ASM_CBNZ_32(res, 10U);
-  EXPECT_EQ(res, 1U);
+  EXPECT_EQ(Cbnz32(10U), 1U);
 }
 
 // --- TBZ (Test and Branch on Zero) Tests ---
 
+constexpr auto Tbz64 = ASM_INSN_WRAP_FUNC_EARLY_CLOBBER_R_RES_R_ARG(
+    "mov %0, #1\n\t"
+    "tbz %1, #3, 2f\n\t"
+    "mov %0, #2\n\t"
+    "2:\n\t");
+
+constexpr auto Tbz32 = ASM_INSN_WRAP_FUNC_EARLY_CLOBBER_R_RES_R_ARG(
+    "mov %w0, #1\n\t"
+    "tbz %w1, #3, 2f\n\t"
+    "mov %w0, #2\n\t"
+    "2:\n\t");
+
 TEST(Arm64InsnTest, Tbz_BitZero_64) {
-  uint64_t res;
-  asm volatile(
-      "mov %0, #1\n\t"
-      "tbz %1, #3, 2f\n\t"
-      "mov %0, #2\n\t"
-      "2:\n\t"
-      : "=&r"(res)
-      : "r"(0ULL)
-      : "cc");
-  EXPECT_EQ(res, 1U);
+  EXPECT_EQ(Tbz64(0ULL), 1U);
 }
 
 TEST(Arm64InsnTest, Tbz_BitOne_64) {
-  uint64_t res;
-  asm volatile(
-      "mov %0, #1\n\t"
-      "tbz %1, #3, 2f\n\t"
-      "mov %0, #2\n\t"
-      "2:\n\t"
-      : "=&r"(res)
-      : "r"(8ULL)
-      : "cc");
-  EXPECT_EQ(res, 2U);
+  EXPECT_EQ(Tbz64(8ULL), 2U);
 }
 
 TEST(Arm64InsnTest, Tbz_BitZero_32) {
-  uint32_t res;
-  asm volatile(
-      "mov %w0, #1\n\t"
-      "tbz %w1, #3, 2f\n\t"
-      "mov %w0, #2\n\t"
-      "2:\n\t"
-      : "=&r"(res)
-      : "r"(0U)
-      : "cc");
-  EXPECT_EQ(res, 1U);
+  EXPECT_EQ(Tbz32(0U), 1U);
 }
 
 TEST(Arm64InsnTest, Tbz_BitOne_32) {
-  uint32_t res;
-  asm volatile(
-      "mov %w0, #1\n\t"
-      "tbz %w1, #3, 2f\n\t"
-      "mov %w0, #2\n\t"
-      "2:\n\t"
-      : "=&r"(res)
-      : "r"(8U)
-      : "cc");
-  EXPECT_EQ(res, 2U);
+  EXPECT_EQ(Tbz32(8U), 2U);
 }
 
 // --- TBNZ (Test and Branch on Non-Zero) Tests ---
 
+constexpr auto Tbnz64 = ASM_INSN_WRAP_FUNC_EARLY_CLOBBER_R_RES_R_ARG(
+    "mov %0, #1\n\t"
+    "tbnz %1, #3, 2f\n\t"
+    "mov %0, #2\n\t"
+    "2:\n\t");
+
+constexpr auto Tbnz32 = ASM_INSN_WRAP_FUNC_EARLY_CLOBBER_R_RES_R_ARG(
+    "mov %w0, #1\n\t"
+    "tbnz %w1, #3, 2f\n\t"
+    "mov %w0, #2\n\t"
+    "2:\n\t");
+
 TEST(Arm64InsnTest, Tbnz_BitZero_64) {
-  uint64_t res;
-  asm volatile(
-      "mov %0, #1\n\t"
-      "tbnz %1, #3, 2f\n\t"
-      "mov %0, #2\n\t"
-      "2:\n\t"
-      : "=&r"(res)
-      : "r"(0ULL)
-      : "cc");
-  EXPECT_EQ(res, 2U);
+  EXPECT_EQ(Tbnz64(0ULL), 2U);
 }
 
 TEST(Arm64InsnTest, Tbnz_BitOne_64) {
-  uint64_t res;
-  asm volatile(
-      "mov %0, #1\n\t"
-      "tbnz %1, #3, 2f\n\t"
-      "mov %0, #2\n\t"
-      "2:\n\t"
-      : "=&r"(res)
-      : "r"(8ULL)
-      : "cc");
-  EXPECT_EQ(res, 1U);
+  EXPECT_EQ(Tbnz64(8ULL), 1U);
 }
 
 TEST(Arm64InsnTest, Tbnz_BitZero_32) {
-  uint32_t res;
-  asm volatile(
-      "mov %w0, #1\n\t"
-      "tbnz %w1, #3, 2f\n\t"
-      "mov %w0, #2\n\t"
-      "2:\n\t"
-      : "=&r"(res)
-      : "r"(0U)
-      : "cc");
-  EXPECT_EQ(res, 2U);
+  EXPECT_EQ(Tbnz32(0U), 2U);
 }
 
 TEST(Arm64InsnTest, Tbnz_BitOne_32) {
-  uint32_t res;
-  asm volatile(
-      "mov %w0, #1\n\t"
-      "tbnz %w1, #3, 2f\n\t"
-      "mov %w0, #2\n\t"
-      "2:\n\t"
-      : "=&r"(res)
-      : "r"(8U)
-      : "cc");
-  EXPECT_EQ(res, 1U);
+  EXPECT_EQ(Tbnz32(8U), 1U);
 }
 
 }  // namespace

@@ -30,23 +30,20 @@ TEST(Arm64InsnTest, InsGeneral) {
   __uint128_t res = MakeUInt128(0x1111'aaaa'2222'bbbbULL, 0x3333'cccc'4444'ddddULL);
 
   // 8-bit (Byte)
-  asm("ins %0.b[3], %w1" : "=w"(res) : "r"(arg), "0"(res));
-  EXPECT_EQ(res, MakeUInt128(0x1111'aaaa'cc22'bbbbULL, 0x3333'cccc'4444'ddddULL));
+  constexpr auto InsByte = ASM_INSN_WRAP_FUNC_W_RES_R_W0_ARG("ins %0.b[3], %w1");
+  EXPECT_EQ(InsByte(arg, res), MakeUInt128(0x1111'aaaa'cc22'bbbbULL, 0x3333'cccc'4444'ddddULL));
 
   // 16-bit (Halfword)
-  res = MakeUInt128(0x1111'aaaa'2222'bbbbULL, 0x3333'cccc'4444'ddddULL);
-  asm("ins %0.h[2], %w1" : "=w"(res) : "r"(arg), "0"(res));
-  EXPECT_EQ(res, MakeUInt128(0x1111'cccc'2222'bbbbULL, 0x3333'cccc'4444'ddddULL));
+  constexpr auto InsHalf = ASM_INSN_WRAP_FUNC_W_RES_R_W0_ARG("ins %0.h[2], %w1");
+  EXPECT_EQ(InsHalf(arg, res), MakeUInt128(0x1111'cccc'2222'bbbbULL, 0x3333'cccc'4444'ddddULL));
 
   // 32-bit (Word)
-  res = MakeUInt128(0x1111'aaaa'2222'bbbbULL, 0x3333'cccc'4444'ddddULL);
-  asm("ins %0.s[1], %w1" : "=w"(res) : "r"(arg), "0"(res));
-  EXPECT_EQ(res, MakeUInt128(0xdddd'cccc'2222'bbbbULL, 0x3333'cccc'4444'ddddULL));
+  constexpr auto InsWord = ASM_INSN_WRAP_FUNC_W_RES_R_W0_ARG("ins %0.s[1], %w1");
+  EXPECT_EQ(InsWord(arg, res), MakeUInt128(0xdddd'cccc'2222'bbbbULL, 0x3333'cccc'4444'ddddULL));
 
   // 64-bit (Doubleword)
-  res = MakeUInt128(0x1111'aaaa'2222'bbbbULL, 0x3333'cccc'4444'ddddULL);
-  asm("ins %0.d[1], %1" : "=w"(res) : "r"(arg), "0"(res));
-  EXPECT_EQ(res, MakeUInt128(0x1111'aaaa'2222'bbbbULL, 0xffff'eeee'dddd'ccccULL));
+  constexpr auto InsDouble = ASM_INSN_WRAP_FUNC_W_RES_R_W0_ARG("ins %0.d[1], %1");
+  EXPECT_EQ(InsDouble(arg, res), MakeUInt128(0x1111'aaaa'2222'bbbbULL, 0xffff'eeee'dddd'ccccULL));
 }
 
 // INS (element) - Insert from Vector Register Element
