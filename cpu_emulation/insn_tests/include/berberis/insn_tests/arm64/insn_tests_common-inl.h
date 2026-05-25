@@ -24,6 +24,11 @@
 // - TestHarness: the class to execute one instruction. InsnTestHarnessArm64
 // template specification is recommended.
 //
+// The following macro is used to selectively disable tests under VIXL simulator.
+#ifndef VIXL_TEST_DISABLE
+#define VIXL_TEST_DISABLE(name) name
+#endif
+//
 // The following includes are assumed:
 // #include <x86intrin.h>  // _mm_getcsr()
 // #include "string.h"
@@ -48,7 +53,8 @@ class ScopedMxcsr {
   unsigned int prev_csr_;
 };
 
-TEST(TESTSUITE, ReadFpsr) {
+// Disabled on VIXL: Unmasking host float exceptions (MXCSR = 0) crashes VIXL simulator.
+TEST(TESTSUITE, VIXL_TEST_DISABLE(ReadFpsr)) {
   static constexpr uint64_t kQcBit = 1ULL << 27;
 
   static const uint32_t code[] = {
@@ -65,7 +71,9 @@ TEST(TESTSUITE, ReadFpsr) {
   EXPECT_EQ(test.state()->cpu.x[0], kQcBit);
 }
 
-TEST(TESTSUITE, WriteFpcr) {
+// Disabled on VIXL: Pure software VIXL simulator does not sync emulated FPCR with host MXCSR
+// register.
+TEST(TESTSUITE, VIXL_TEST_DISABLE(WriteFpcr)) {
   constexpr uint32_t kFpcrIxeBit = 1U << 12;
   static const uint32_t code[] = {
       0xd51b'4400,  // msr fpcr, x0
@@ -2637,7 +2645,7 @@ void TestLoad(const uint32_t code[], size_t code_size) {
                                  0xbb, 0xcc, 0xdd, 0xee, 0xff, 0x00, 0x11, 0x22, 0x33, 0x44, 0x55,
                                  0x66, 0x77, 0x88, 0x99, 0xaa, 0xbb, 0xcc, 0xdd, 0xee, 0xff};
 
-  if (addr_reg == 31) {
+  if constexpr (addr_reg == 31) {
     test.state()->cpu.sp = ToGuestAddr(&val[offset]) - pre_increment;
   } else {
     test.state()->cpu.x[addr_reg] = ToGuestAddr(&val[offset]) - pre_increment;
@@ -2650,6 +2658,14 @@ void TestLoad(const uint32_t code[], size_t code_size) {
 }
 
 TEST(TESTSUITE, LoadImm) {
+  static const uint32_t code[] = {
+      0xf940'0fa0,  // ldr  x0, [x29,#24]
+  };
+  TestLoad<uint64_t, 29, 0, 24>(code, sizeof(code));
+}
+
+// TODO(b/379900216): Re-enable once VIXL SP alignment constraints are relaxed or mocked.
+TEST(TESTSUITE, VIXL_TEST_DISABLE(LoadImmSp)) {
   static const uint32_t code[] = {
       0xf940'0fe0,  // ldr  x0, [sp,#24]
   };
@@ -2680,7 +2696,7 @@ TEST(TESTSUITE, LoadImmSignExtend) {
 
 TEST(TESTSUITE, Load16Imm) {
   static const uint32_t code[] = {
-      0x7840'0460,  // ldrh w0, [w3], #0
+      0x7840'2460,  // ldrh w0, [x3], #2
   };
 
   TestHarness test(code, sizeof(code));
@@ -2690,7 +2706,7 @@ TEST(TESTSUITE, Load16Imm) {
 
   EXPECT_TRUE(test.Run());
   EXPECT_EQ(test.state()->cpu.x[0], 0xffffULL);
-  EXPECT_EQ(test.state()->cpu.x[3], ToGuestAddr(&val));
+  EXPECT_EQ(test.state()->cpu.x[3], ToGuestAddr(&val) + 2);
 }
 
 TEST(TESTSUITE, LoadImmSignExtend32) {
@@ -2770,7 +2786,7 @@ TEST(TESTSUITE, LoadImmPostIndex) {
 
   TestHarness test(code, sizeof(code));
 
-  uint64_t val = kTestValue64;
+  alignas(16) uint64_t val = kTestValue64;
   test.state()->cpu.sp = ToGuestAddr(&val);
   test.state()->cpu.x[19] = 0;
 
@@ -2855,13 +2871,14 @@ template <typename DataType,
           unsigned data_reg,
           unsigned data_reg2,
           int pre_increment = 0,
+          int post_increment = 0,
           bool is_simd = false>
 void TestLoadPair(const uint32_t code[], size_t code_size) {
   static_assert(addr_reg <= 31 && data_reg < 31 && data_reg2 < 31, "Unallowed register");
   TestHarness test(code, code_size);
 
   alignas(16) __uint128_t val = MakeUInt128(0x1111'2222'3333'4444ULL, 0xffff'eeee'dddd'ccccULL);
-  if (addr_reg == 31) {
+  if constexpr (addr_reg == 31) {
     test.state()->cpu.sp = ToGuestAddr(&val) - pre_increment;
   } else {
     test.state()->cpu.x[addr_reg] = ToGuestAddr(&val) - pre_increment;
@@ -2871,6 +2888,12 @@ void TestLoadPair(const uint32_t code[], size_t code_size) {
   EXPECT_EQ(RegFile<is_simd>::GetRef(test.state(), data_reg), static_cast<DataType>(val));
   EXPECT_EQ(RegFile<is_simd>::GetRef(test.state(), data_reg2),
             static_cast<DataType>(val >> (sizeof(DataType) * CHAR_BIT)));
+
+  if constexpr (addr_reg == 31) {
+    EXPECT_EQ(test.state()->cpu.sp, ToGuestAddr(&val) - pre_increment + post_increment);
+  } else {
+    EXPECT_EQ(test.state()->cpu.x[addr_reg], ToGuestAddr(&val) - pre_increment + post_increment);
+  }
 }
 
 TEST(TESTSUITE, LoadPair) {
@@ -2891,21 +2914,21 @@ TEST(TESTSUITE, LoadPairSimd64) {
   static const uint32_t code[] = {
       0x6d47'2fea,  // ldp d10, d11, [sp,#112]
   };
-  TestLoadPair<uint64_t, 31, 10, 11, 112, true>(code, sizeof(code));
+  TestLoadPair<uint64_t, 31, 10, 11, 112, 0, true>(code, sizeof(code));
 }
 
 TEST(TESTSUITE, LoadPairSimd32) {
   static const uint32_t code[] = {
       0x2d4e'2fea,  // ldp s10, s11, [sp,#112]
   };
-  TestLoadPair<uint32_t, 31, 10, 11, 112, true>(code, sizeof(code));
+  TestLoadPair<uint32_t, 31, 10, 11, 112, 0, true>(code, sizeof(code));
 }
 
 TEST(TESTSUITE, LoadWordPairWithSignExtend) {
   static const uint32_t code[] = {
-      0x68c0'04ac,  // ldpsw x12, x1, [x5],#0
+      0x68c1'04ac,  // ldpsw x12, x1, [x5],#8
   };
-  TestLoadPair<uint32_t, 5, 12, 1>(code, sizeof(code));
+  TestLoadPair<uint32_t, 5, 12, 1, 0, 8>(code, sizeof(code));
 }
 
 TEST(TESTSUITE, LoadNotTemporalPair) {
@@ -2929,7 +2952,8 @@ TEST(TESTSUITE, LoadUnscaledImmOffset) {
   TestLoad<uint64_t, 12, 15, 211>(code, sizeof(code));
 }
 
-TEST(TESTSUITE, LoadUnprivileged) {
+// Disabled on VIXL: VIXL simulator does not support unprivileged load/store instructions.
+TEST(TESTSUITE, VIXL_TEST_DISABLE(LoadUnprivileged)) {
   static const uint32_t code[] = {
       0xf85a'98d5,  // ldtr x21, [x6,#-87]
   };
@@ -2987,7 +3011,7 @@ void TestStore(const uint32_t code[], size_t code_size) {
 
   alignas(16) uint8_t val_addr[32] = {0x00};
 
-  if (addr_reg == 31) {
+  if constexpr (addr_reg == 31) {
     test.state()->cpu.sp = ToGuestAddr(&val_addr[offset]) - pre_increment;
   } else {
     test.state()->cpu.x[addr_reg] = ToGuestAddr(&val_addr[offset]) - pre_increment;
@@ -3017,7 +3041,7 @@ void TestStorePair(const uint32_t code[], size_t code_size) {
   alignas(16) __uint128_t val = 0;
   static_assert((sizeof(DataType) * 2) <= sizeof(val), "Unallowed DataType");
 
-  if (addr_reg == 31) {
+  if constexpr (addr_reg == 31) {
     test.state()->cpu.sp = ToGuestAddr(&val) - pre_increment;
   } else {
     test.state()->cpu.x[addr_reg] = ToGuestAddr(&val) - pre_increment;
@@ -3033,6 +3057,14 @@ void TestStorePair(const uint32_t code[], size_t code_size) {
 }
 
 TEST(TESTSUITE, StoreImm) {
+  static const uint32_t code[] = {
+      0xf900'0fa0,  // str  x0, [x29,#24]
+  };
+  TestStore<uint64_t, 29, 0, 24>(code, sizeof(code));
+}
+
+// TODO(b/379900216): Re-enable once VIXL SP alignment constraints are relaxed or mocked.
+TEST(TESTSUITE, VIXL_TEST_DISABLE(StoreImmSp)) {
   static const uint32_t code[] = {
       0xf900'0fe0,  // str  x0, [sp,#24]
   };
@@ -3054,6 +3086,14 @@ TEST(TESTSUITE, StoreImmSimd128) {
 }
 
 TEST(TESTSUITE, StoreImmUnalignedSimd128) {
+  static const uint32_t code[] = {
+      0x3d80'23ac,  // str  q12, [x29,#128]
+  };
+  TestStore<__uint128_t, 29, 12, 128, true, 1>(code, sizeof(code));
+}
+
+// TODO(b/379900216): Re-enable once VIXL SP alignment constraints are relaxed or mocked.
+TEST(TESTSUITE, VIXL_TEST_DISABLE(StoreImmUnalignedSimd128Sp)) {
   static const uint32_t code[] = {
       0x3d80'23ec,  // str  q12, [sp,#128]
   };
@@ -3096,7 +3136,7 @@ TEST(TESTSUITE, StoreImmPreIndex) {
 
   TestHarness test(code, sizeof(code));
 
-  uint64_t val = 0;
+  alignas(16) uint64_t val = 0;
   test.state()->cpu.sp = ToGuestAddr(&val) + 32;
   test.state()->cpu.x[30] = kTestValue64;
 
@@ -3127,6 +3167,14 @@ TEST(TESTSUITE, StorePairSimd64) {
 }
 
 TEST(TESTSUITE, StorePairSimd32) {
+  static const uint32_t code[] = {
+      0x2d07'2faa,  // stp s10, s11, [x29,#56]
+  };
+  TestStorePair<uint32_t, 29, 10, 11, 56, true>(code, sizeof(code));
+}
+
+// TODO(b/379900216): Re-enable once VIXL SP alignment constraints are relaxed or mocked.
+TEST(TESTSUITE, VIXL_TEST_DISABLE(StorePairSimd32Sp)) {
   static const uint32_t code[] = {
       0x2d07'2fea,  // stp s10, s11, [sp,#56]
   };
@@ -3356,7 +3404,8 @@ TEST(TESTSUITE, CompareRegister) {
   EXPECT_EQ(test.state()->cpu.sp, 0xffffULL);
 }
 
-TEST(TESTSUITE, WriteTls) {
+// Disabled on VIXL: MRS/MSR tpidr_el0 TLS register access is unimplemented in VIXL simulator.
+TEST(TESTSUITE, VIXL_TEST_DISABLE(WriteTls)) {
   static const uint32_t code[] = {
       0xd51b'd040,  // msr tpidr_el0, x0
   };
@@ -3369,7 +3418,8 @@ TEST(TESTSUITE, WriteTls) {
   EXPECT_EQ(test.state()->tls, kTestValue64);
 }
 
-TEST(TESTSUITE, ReadTls) {
+// Disabled on VIXL: MRS/MSR tpidr_el0 TLS register access is unimplemented in VIXL simulator.
+TEST(TESTSUITE, VIXL_TEST_DISABLE(ReadTls)) {
   static const uint32_t code[] = {
       0xd53b'd040,  // mrs x0, tpidr_el0
   };
@@ -3668,7 +3718,9 @@ TEST(TESTSUITE, MovImmDoNotFillZeroShift48) {
   EXPECT_EQ(test.state()->cpu.x[0], 0x0a98'eeee'dddd'ccccULL);
 }
 
-TEST(TESTSUITE, MovImm32DoNotFillZeroShift16) {
+// TODO(b/379900216): Re-enable once the VIXL simulator zero-extension fix for 32-bit MOVK is
+// upstreamed.
+TEST(TESTSUITE, VIXL_TEST_DISABLE(MovImm32DoNotFillZeroShift16)) {
   static const uint32_t code[] = {
       0x72a2'4680,  // movk w0, #0x1234, lsl #16
   };
@@ -3690,7 +3742,8 @@ TEST(TESTSUITE, Nop) {
   EXPECT_TRUE(test.Run());
 }
 
-TEST(TESTSUITE, OtherNops) {
+// Disabled on VIXL: VIXL simulator does not support hardware thread hint instructions (nops).
+TEST(TESTSUITE, VIXL_TEST_DISABLE(OtherNops)) {
   uint32_t base_nop = 0xd503'201f;  // crm::op2 == 0
   uint32_t nop;
 
@@ -3704,7 +3757,8 @@ TEST(TESTSUITE, OtherNops) {
   }
 }
 
-TEST(TESTSUITE, Yield) {
+// Disabled on VIXL: VIXL simulator does not support hardware thread yield hint.
+TEST(TESTSUITE, VIXL_TEST_DISABLE(Yield)) {
   static const uint32_t code[] = {
       0xd503'203f,  // yield
   };
@@ -4230,7 +4284,9 @@ TEST(TESTSUITE, ReadNZCV) {
   EXPECT_EQ(test.state()->cpu.x[5], 0b0101ULL << 28);
 }
 
-TEST(TESTSUITE, ReadDataCacheZeroID) {
+// Disabled on VIXL: Virtual vs. Physical hardware register discrepancy (Berberis guest env
+// prohibits DC ZVA, but VIXL simulator naturally allows it).
+TEST(TESTSUITE, VIXL_TEST_DISABLE(ReadDataCacheZeroID)) {
   static const uint32_t code[] = {
       0xd53b'00e3,  // mrs x3, dczid_el0
   };
@@ -4242,7 +4298,8 @@ TEST(TESTSUITE, ReadDataCacheZeroID) {
   EXPECT_EQ(test.state()->cpu.x[3], 1ULL << 4);
 }
 
-TEST(TESTSUITE, WriteFpsr) {
+// Disabled on VIXL: MSR fpsr system register write is unimplemented in VIXL simulator.
+TEST(TESTSUITE, VIXL_TEST_DISABLE(WriteFpsr)) {
   static constexpr uint64_t kQcBit = 1ULL << 27;
 
   static const uint32_t code[] = {
@@ -4496,7 +4553,9 @@ TEST(TESTSUITE, StoreByteAtomic) {
   TestStore<uint8_t, 25, 14>(code, sizeof(code));
 }
 
-TEST(TESTSUITE, AtomicMonitorClear) {
+// Disabled on VIXL: Test harness limitation (VIXL simulator does not expose internal exclusive
+// monitor state to sync with ThreadState).
+TEST(TESTSUITE, VIXL_TEST_DISABLE(AtomicMonitorClear)) {
   static const uint32_t code[] = {
       0xd503'3f5f,  // clrex
   };
@@ -4556,7 +4615,8 @@ TEST(TESTSUITE, SMovVectorToRegister64) {
   EXPECT_EQ(test.state()->cpu.x[0], 0xffff'ffff'ffff'ffffULL);
 }
 
-TEST(TESTSUITE, ReadCacheTypeRegister) {
+// Disabled on VIXL: MRS system cache register is unimplemented in VIXL simulator.
+TEST(TESTSUITE, VIXL_TEST_DISABLE(ReadCacheTypeRegister)) {
   static const uint32_t code[] = {
       0xd53b'0028,  // mrs x8, ctr_el0
   };
@@ -4566,7 +4626,8 @@ TEST(TESTSUITE, ReadCacheTypeRegister) {
   EXPECT_EQ(test.state()->cpu.x[8], kArm64CacheTypeRegisterValue);
 }
 
-TEST(TESTSUITE, ReadCounterTimerVirtualCount) {
+// Disabled on VIXL: MRS system counter register is unimplemented in VIXL simulator.
+TEST(TESTSUITE, VIXL_TEST_DISABLE(ReadCounterTimerVirtualCount)) {
   static const uint32_t code[] = {
       0xd53b'e043,  // mrs x3, cntvct_el0
   };
@@ -4897,7 +4958,8 @@ void TestLdMax(const uint32_t code[], size_t code_size, IntType mem_val, IntType
   EXPECT_EQ(val, std::max(src_val, mem_val));
 }
 
-TEST(TESTSUITE, LdSMaxByte) {
+// TODO(b/379900216): Re-enable once the VIXL simulator LSE atomic zero-extension is upstreamed.
+TEST(TESTSUITE, VIXL_TEST_DISABLE(LdSMaxByte)) {
   static const uint32_t code[] = {
       0x3828'4002,  // ldsmaxb w8, w2, [x0]
   };
@@ -4908,7 +4970,8 @@ TEST(TESTSUITE, LdSMaxByte) {
   TestLdMax<int8_t>(code, sizeof(code), 0xff, 0x7f);
 }
 
-TEST(TESTSUITE, LdSMaxHalfword) {
+// TODO(b/379900216): Re-enable once the VIXL simulator LSE atomic zero-extension is upstreamed.
+TEST(TESTSUITE, VIXL_TEST_DISABLE(LdSMaxHalfword)) {
   static const uint32_t code[] = {
       0x7828'4002,  // ldsmaxh w8, w2, [x0]
   };
@@ -4949,7 +5012,8 @@ void TestLdMin(const uint32_t code[], size_t code_size, IntType mem_val, IntType
   EXPECT_EQ(val, std::min(src_val, mem_val));
 }
 
-TEST(TESTSUITE, LdSMinByte) {
+// TODO(b/379900216): Re-enable once the VIXL simulator LSE atomic zero-extension is upstreamed.
+TEST(TESTSUITE, VIXL_TEST_DISABLE(LdSMinByte)) {
   static const uint32_t code[] = {
       0x3828'5002,  // ldsminb w8, w2, [x0]
   };
@@ -4960,7 +5024,8 @@ TEST(TESTSUITE, LdSMinByte) {
   TestLdMin<int8_t>(code, sizeof(code), 0xff, 0x7f);
 }
 
-TEST(TESTSUITE, LdSMinHalfword) {
+// TODO(b/379900216): Re-enable once the VIXL simulator LSE atomic zero-extension is upstreamed.
+TEST(TESTSUITE, VIXL_TEST_DISABLE(LdSMinHalfword)) {
   static const uint32_t code[] = {
       0x7828'5002,  // ldsminh w8, w2, [x0]
   };
@@ -5081,7 +5146,9 @@ TEST(TESTSUITE, LdUMinDoubleword) {
   TestLdMin<uint64_t>(code, sizeof(code), 0xffff'ffff'ffff'ffff, 0x7fff'ffff'ffff'ffff);
 }
 
-TEST(TESTSUITE, UndefinedInsn) {
+// Disabled on VIXL: Undefined instruction triggers a process abort in VIXL instead of a catchable
+// Unix signal.
+TEST(TESTSUITE, VIXL_TEST_DISABLE(UndefinedInsn)) {
   static const uint32_t code[] = {
       0x0000'0000,  // undefined insn
   };
