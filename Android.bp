@@ -392,6 +392,7 @@ BERBERIS_DEV_PRODUCT_HOST_PACKAGES = [
     "berberis_host_tests",
     "berberis_host_tests_avx",
     "berberis_host_tests_no_avx",
+    "berberis_vixl_tests",
     "dwarf_reader",
     "gen_intrinsics_tests",
     "nogrod_unit_tests",
