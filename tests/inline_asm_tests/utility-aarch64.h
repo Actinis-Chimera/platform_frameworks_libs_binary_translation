@@ -73,6 +73,20 @@
   }
 // clang-format on
 
+#define ASM_INSN_WRAP_FUNC_R_INOUT(ASM) \
+  [](uint64_t initial) -> uint64_t {    \
+    uint64_t res = initial;             \
+    asm(ASM : "+r"(res));               \
+    return res;                         \
+  }
+
+#define ASM_INSN_WRAP_FUNC_R_INOUT_RR_ARG_CLOBBER(ASM, CLOBBERS)            \
+  [](uint64_t initial, uint64_t arg1, uint64_t arg2) -> uint64_t {          \
+    uint64_t res = initial;                                                 \
+    asm(ASM : "+r"(res) : "r"(arg1), "r"(arg2) : ASM_INSN_EXPAND CLOBBERS); \
+    return res;                                                             \
+  }
+
 #define ASM_INSN_WRAP_FUNC_R_INOUT_W_ARG_CLOBBER(ASM, CLOBBERS)  \
   [](uint64_t addr_in, __uint128_t arg) -> uint64_t {            \
     uint64_t addr = addr_in;                                     \
@@ -127,6 +141,13 @@
     uint64_t res;                                \
     asm(ASM : "=r"(res) : "r"(arg1), "r"(arg2)); \
     return res;                                  \
+  }
+
+#define ASM_INSN_WRAP_FUNC_R_RES_RR_ARG_CLOBBER(ASM, CLOBBERS)              \
+  [](uint64_t arg1, uint64_t arg2) -> uint64_t {                            \
+    uint64_t res;                                                           \
+    asm(ASM : "=r"(res) : "r"(arg1), "r"(arg2) : ASM_INSN_EXPAND CLOBBERS); \
+    return res;                                                             \
   }
 
 #define ASM_INSN_WRAP_FUNC_R_RES_W_ARG(ASM) \
