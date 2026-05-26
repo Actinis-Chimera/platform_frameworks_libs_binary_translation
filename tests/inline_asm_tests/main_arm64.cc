@@ -4922,25 +4922,23 @@ TEST(Arm64InsnTest, ExtractVectorFromPairHalfWidthPosition1) {
 
 TEST(Arm64InsnTest, Load1OneI8x8) {
   static constexpr uint64_t arg = 0x8867'9158'9690'4956ULL;
-  __uint128_t res;
-  asm("ld1 {%0.8b}, [%1]" : "=w"(res) : "r"(&arg) : "memory");
-  ASSERT_EQ(res, arg);
+  constexpr auto Ld1 = ASM_INSN_WRAP_FUNC_W_RES_R_ARG_CLOBBER("ld1 {%0.8b}, [%1]", ("memory"));
+  ASSERT_EQ(Ld1(reinterpret_cast<uintptr_t>(&arg)), arg);
 }
 
 TEST(Arm64InsnTest, Load1ThreeI8x8) {
   static constexpr uint64_t arg[3] = {
       0x3415'3545'8428'3376ULL, 0x4378'1119'8855'6318ULL, 0x7777'9253'7201'1667ULL};
-  __uint128_t res[3];
-  asm("ld1 {v0.8b-v2.8b}, [%3]\n\t"
+  constexpr auto Ld1_3 = ASM_INSN_WRAP_FUNC_WWW_RES_R_ARG_CLOBBER(
+      "ld1 {v0.8b-v2.8b}, [%3]\n\t"
       "mov %0.16b, v0.16b\n\t"
       "mov %1.16b, v1.16b\n\t"
-      "mov %2.16b, v2.16b"
-      : "=w"(res[0]), "=w"(res[1]), "=w"(res[2])
-      : "r"(arg)
-      : "v0", "v1", "v2", "memory");
-  ASSERT_EQ(res[0], static_cast<__uint128_t>(arg[0]));
-  ASSERT_EQ(res[1], static_cast<__uint128_t>(arg[1]));
-  ASSERT_EQ(res[2], static_cast<__uint128_t>(arg[2]));
+      "mov %2.16b, v2.16b",
+      ("v0", "v1", "v2", "memory"));
+  auto [res0, res1, res2] = Ld1_3(reinterpret_cast<uintptr_t>(arg));
+  ASSERT_EQ(res0, static_cast<__uint128_t>(arg[0]));
+  ASSERT_EQ(res1, static_cast<__uint128_t>(arg[1]));
+  ASSERT_EQ(res2, static_cast<__uint128_t>(arg[2]));
 }
 
 TEST(Arm64InsnTest, Load1FourI8x8) {
@@ -4950,26 +4948,26 @@ TEST(Arm64InsnTest, Load1FourI8x8) {
       0x4270'7798'8708'8742ULL,
       0x2927'7053'8912'2717ULL,
   };
-  __uint128_t res[4];
-  asm("ld1 {v0.8b-v3.8b}, [%4]\n\t"
+  constexpr auto Ld1_4 = ASM_INSN_WRAP_FUNC_WWWW_RES_R_ARG_CLOBBER(
+      "ld1 {v0.8b-v3.8b}, [%4]\n\t"
       "mov %0.16b, v0.16b\n\t"
       "mov %1.16b, v1.16b\n\t"
       "mov %2.16b, v2.16b\n\t"
-      "mov %3.16b, v3.16b"
-      : "=w"(res[0]), "=w"(res[1]), "=w"(res[2]), "=w"(res[3])
-      : "r"(arg)
-      : "v0", "v1", "v2", "v3", "memory");
-  ASSERT_EQ(res[0], static_cast<__uint128_t>(arg[0]));
-  ASSERT_EQ(res[1], static_cast<__uint128_t>(arg[1]));
-  ASSERT_EQ(res[2], static_cast<__uint128_t>(arg[2]));
-  ASSERT_EQ(res[3], static_cast<__uint128_t>(arg[3]));
+      "mov %3.16b, v3.16b",
+      ("v0", "v1", "v2", "v3", "memory"));
+  auto [res0, res1, res2, res3] = Ld1_4(reinterpret_cast<uintptr_t>(arg));
+  ASSERT_EQ(res0, static_cast<__uint128_t>(arg[0]));
+  ASSERT_EQ(res1, static_cast<__uint128_t>(arg[1]));
+  ASSERT_EQ(res2, static_cast<__uint128_t>(arg[2]));
+  ASSERT_EQ(res3, static_cast<__uint128_t>(arg[3]));
 }
 
 TEST(Arm64InsnTest, Store1OneI8x16) {
   static constexpr __uint128_t arg =
       MakeUInt128(0x7642'2915'8342'5006ULL, 0x7361'2453'8491'6067ULL);
   __uint128_t res;
-  asm("st1 {%0.16b}, [%1]" : : "w"(arg), "r"(&res) : "memory");
+  constexpr auto St1 = ASM_INSN_WRAP_FUNC_VOID_WR_CLOBBER("st1 {%0.16b}, [%1]", ("memory"));
+  St1(arg, reinterpret_cast<uintptr_t>(&res));
   ASSERT_EQ(res, arg);
 }
 
@@ -4977,13 +4975,13 @@ TEST(Arm64InsnTest, Store1ThreeI8x8) {
   static constexpr uint64_t arg[3] = {
       0x3086'4361'1138'9069ULL, 0x4202'7908'8143'1194ULL, 0x4879'9417'1540'4210ULL};
   uint64_t res[3];
-  asm("mov v0.16b, %0.16b\n\t"
+  constexpr auto St1_3 = ASM_INSN_WRAP_FUNC_VOID_WWWR_CLOBBER(
+      "mov v0.16b, %0.16b\n\t"
       "mov v1.16b, %1.16b\n\t"
       "mov v2.16b, %2.16b\n\t"
-      "st1 {v0.8b-v2.8b}, [%3]"
-      :
-      : "w"(arg[0]), "w"(arg[1]), "w"(arg[2]), "r"(res)
-      : "v0", "v1", "v2", "memory");
+      "st1 {v0.8b-v2.8b}, [%3]",
+      ("v0", "v1", "v2", "memory"));
+  St1_3(arg[0], arg[1], arg[2], reinterpret_cast<uintptr_t>(res));
   ASSERT_EQ(res[0], arg[0]);
   ASSERT_EQ(res[1], arg[1]);
   ASSERT_EQ(res[2], arg[2]);
@@ -4995,14 +4993,14 @@ TEST(Arm64InsnTest, Store1FourI8x8) {
                                       0x2672'7043'3932'1674ULL,
                                       0x5421'8245'5706'2524ULL};
   uint64_t res[4];
-  asm("mov v0.16b, %0.16b\n\t"
+  constexpr auto St1_4 = ASM_INSN_WRAP_FUNC_VOID_WWWWR_CLOBBER(
+      "mov v0.16b, %0.16b\n\t"
       "mov v1.16b, %1.16b\n\t"
       "mov v2.16b, %2.16b\n\t"
       "mov v3.16b, %3.16b\n\t"
-      "st1 {v0.8b-v3.8b}, [%4]"
-      :
-      : "w"(arg[0]), "w"(arg[1]), "w"(arg[2]), "w"(arg[3]), "r"(res)
-      : "v0", "v1", "v2", "v3", "memory");
+      "st1 {v0.8b-v3.8b}, [%4]",
+      ("v0", "v1", "v2", "v3", "memory"));
+  St1_4(arg[0], arg[1], arg[2], arg[3], reinterpret_cast<uintptr_t>(res));
   ASSERT_EQ(res[0], arg[0]);
   ASSERT_EQ(res[1], arg[1]);
   ASSERT_EQ(res[2], arg[2]);
@@ -5056,9 +5054,9 @@ TEST(Arm64InsnTest, LoadSingleInt8) {
       MakeUInt128(0x0011'2233'4455'6677ULL, 0x8899'aabb'ccdd'eeffULL);
   static constexpr __uint128_t mem_src =
       MakeUInt128(0x0102'0304'0506'0708ULL, 0x090a'0b0c'0d0e'0f10ULL);
-  __uint128_t reg_after;
-  asm("ld1 {%0.b}[3], [%1]" : "=w"(reg_after) : "r"(&mem_src), "0"(reg_before) : "memory");
-  ASSERT_EQ(reg_after, MakeUInt128(0x0011'2233'0855'6677ULL, 0x8899'aabb'ccdd'eeffULL));
+  constexpr auto Ld1 = ASM_INSN_WRAP_FUNC_W_RES_R_W0_ARG_CLOBBER("ld1 {%0.b}[3], [%1]", ("memory"));
+  ASSERT_EQ(Ld1(reinterpret_cast<uintptr_t>(&mem_src), reg_before),
+            MakeUInt128(0x0011'2233'0855'6677ULL, 0x8899'aabb'ccdd'eeffULL));
 }
 
 TEST(Arm64InsnTest, LoadSingleInt16) {
@@ -5066,9 +5064,9 @@ TEST(Arm64InsnTest, LoadSingleInt16) {
       MakeUInt128(0x0000'1111'2222'3333ULL, 0x4444'5555'6666'7777ULL);
   static constexpr __uint128_t mem_src =
       MakeUInt128(0x0102'0304'0506'0708ULL, 0x090a'0b0c'0d0e'0f10ULL);
-  __uint128_t reg_after;
-  asm("ld1 {%0.h}[2], [%1]" : "=w"(reg_after) : "r"(&mem_src), "0"(reg_before) : "memory");
-  ASSERT_EQ(reg_after, MakeUInt128(0x0000'0708'2222'3333ULL, 0x4444'5555'6666'7777ULL));
+  constexpr auto Ld1 = ASM_INSN_WRAP_FUNC_W_RES_R_W0_ARG_CLOBBER("ld1 {%0.h}[2], [%1]", ("memory"));
+  ASSERT_EQ(Ld1(reinterpret_cast<uintptr_t>(&mem_src), reg_before),
+            MakeUInt128(0x0000'0708'2222'3333ULL, 0x4444'5555'6666'7777ULL));
 }
 
 TEST(Arm64InsnTest, LoadSingleInt32) {
@@ -5076,9 +5074,9 @@ TEST(Arm64InsnTest, LoadSingleInt32) {
       MakeUInt128(0x0000'0000'1111'1111ULL, 0x2222'2222'3333'3333ULL);
   static constexpr __uint128_t mem_src =
       MakeUInt128(0x0102'0304'0506'0708ULL, 0x090a'0b0c'0d0e'0f10ULL);
-  __uint128_t reg_after;
-  asm("ld1 {%0.s}[1], [%1]" : "=w"(reg_after) : "r"(&mem_src), "0"(reg_before) : "memory");
-  ASSERT_EQ(reg_after, MakeUInt128(0x0506'0708'1111'1111ULL, 0x2222'2222'3333'3333ULL));
+  constexpr auto Ld1 = ASM_INSN_WRAP_FUNC_W_RES_R_W0_ARG_CLOBBER("ld1 {%0.s}[1], [%1]", ("memory"));
+  ASSERT_EQ(Ld1(reinterpret_cast<uintptr_t>(&mem_src), reg_before),
+            MakeUInt128(0x0506'0708'1111'1111ULL, 0x2222'2222'3333'3333ULL));
 }
 
 TEST(Arm64InsnTest, LoadSingleInt64) {
@@ -5086,16 +5084,17 @@ TEST(Arm64InsnTest, LoadSingleInt64) {
       MakeUInt128(0x0000'0000'0000'0000ULL, 0x1111'1111'1111'1111ULL);
   static constexpr __uint128_t mem_src =
       MakeUInt128(0x0102'0304'0506'0708ULL, 0x090a'0b0c'0d0e'0f10ULL);
-  __uint128_t reg_after;
-  asm("ld1 {%0.d}[1], [%1]" : "=w"(reg_after) : "r"(&mem_src), "0"(reg_before) : "memory");
-  ASSERT_EQ(reg_after, MakeUInt128(0x0000'0000'0000'0000ULL, 0x0102'0304'0506'0708ULL));
+  constexpr auto Ld1 = ASM_INSN_WRAP_FUNC_W_RES_R_W0_ARG_CLOBBER("ld1 {%0.d}[1], [%1]", ("memory"));
+  ASSERT_EQ(Ld1(reinterpret_cast<uintptr_t>(&mem_src), reg_before),
+            MakeUInt128(0x0000'0000'0000'0000ULL, 0x0102'0304'0506'0708ULL));
 }
 
 TEST(Arm64InsnTest, StoreSingleInt8) {
   static constexpr __uint128_t arg =
       MakeUInt128(0x0102'0304'0506'0708ULL, 0x090a'0b0c'0d0e'0f10ULL);
   __uint128_t mem_dest = MakeUInt128(0x0011'2233'4455'6677ULL, 0x8899'aabb'ccdd'eeffULL);
-  asm("st1 {%1.b}[3], [%0]" : : "r"(&mem_dest), "w"(arg) : "memory");
+  constexpr auto St1 = ASM_INSN_WRAP_FUNC_VOID_RW_CLOBBER("st1 {%1.b}[3], [%0]", ("memory"));
+  St1(reinterpret_cast<uintptr_t>(&mem_dest), arg);
   ASSERT_EQ(mem_dest, MakeUInt128(0x0011'2233'4455'6605ULL, 0x8899'aabb'ccdd'eeffULL));
 }
 
@@ -5103,7 +5102,8 @@ TEST(Arm64InsnTest, StoreSingleInt16) {
   static constexpr __uint128_t arg =
       MakeUInt128(0x0102'0304'0506'0708ULL, 0x090a'0b0c'0d0e'0f10ULL);
   __uint128_t mem_dest = MakeUInt128(0x0000'1111'2222'3333ULL, 0x4444'5555'6666'7777ULL);
-  asm("st1 {%1.h}[5], [%0]" : : "r"(&mem_dest), "w"(arg) : "memory");
+  constexpr auto St1 = ASM_INSN_WRAP_FUNC_VOID_RW_CLOBBER("st1 {%1.h}[5], [%0]", ("memory"));
+  St1(reinterpret_cast<uintptr_t>(&mem_dest), arg);
   ASSERT_EQ(mem_dest, MakeUInt128(0x0000'1111'2222'0d0eULL, 0x4444'5555'6666'7777ULL));
 }
 
@@ -5111,7 +5111,8 @@ TEST(Arm64InsnTest, StoreSingleInt32) {
   static constexpr __uint128_t arg =
       MakeUInt128(0x0102'0304'0506'0708ULL, 0x090a'0b0c'0d0e'0f10ULL);
   __uint128_t mem_dest = MakeUInt128(0x0000'0000'1111'1111ULL, 0x2222'2222'3333'3333ULL);
-  asm("st1 {%1.s}[2], [%0]" : : "r"(&mem_dest), "w"(arg) : "memory");
+  constexpr auto St1 = ASM_INSN_WRAP_FUNC_VOID_RW_CLOBBER("st1 {%1.s}[2], [%0]", ("memory"));
+  St1(reinterpret_cast<uintptr_t>(&mem_dest), arg);
   ASSERT_EQ(mem_dest, MakeUInt128(0x0000'0000'0d0e'0f10ULL, 0x2222'2222'3333'3333ULL));
 }
 
@@ -5119,7 +5120,8 @@ TEST(Arm64InsnTest, StoreSingleInt64) {
   static constexpr __uint128_t arg =
       MakeUInt128(0x0102'0304'0506'0708ULL, 0x090a'0b0c'0d0e'0f10ULL);
   __uint128_t mem_dest = MakeUInt128(0x0000'0000'0000'0000ULL, 0x1111'1111'1111'1111ULL);
-  asm("st1 {%1.d}[1], [%0]" : : "r"(&mem_dest), "w"(arg) : "memory");
+  constexpr auto St1 = ASM_INSN_WRAP_FUNC_VOID_RW_CLOBBER("st1 {%1.d}[1], [%0]", ("memory"));
+  St1(reinterpret_cast<uintptr_t>(&mem_dest), arg);
   ASSERT_EQ(mem_dest, MakeUInt128(0x090a'0b0c'0d0e'0f10ULL, 0x1111'1111'1111'1111ULL));
 }
 
@@ -5228,30 +5230,29 @@ TEST(Arm64InsnTest, Load3MultipleInt8x8) {
   static constexpr uint8_t mem[3 * 8] = {0x32, 0x87, 0x67, 0x03, 0x80, 0x92, 0x52, 0x16,
                                          0x79, 0x07, 0x57, 0x12, 0x04, 0x06, 0x12, 0x37,
                                          0x59, 0x63, 0x27, 0x68, 0x56, 0x74, 0x84, 0x50};
-  __uint128_t res[3];
-  asm("ld3 {v7.8b-v9.8b}, [%3]\n\t"
+  constexpr auto Ld3 = ASM_INSN_WRAP_FUNC_WWW_RES_R_ARG_CLOBBER(
+      "ld3 {v7.8b-v9.8b}, [%3]\n\t"
       "mov %0.16b, v7.16b\n\t"
       "mov %1.16b, v8.16b\n\t"
-      "mov %2.16b, v9.16b"
-      : "=w"(res[0]), "=w"(res[1]), "=w"(res[2])
-      : "r"(mem)
-      : "v7", "v8", "v9", "memory");
-  ASSERT_EQ(res[0], MakeUInt128(0x7427'3704'0752'0332ULL, 0U));
-  ASSERT_EQ(res[1], MakeUInt128(0x8468'5906'5716'8087ULL, 0U));
-  ASSERT_EQ(res[2], MakeUInt128(0x5056'6312'1279'9267ULL, 0U));
+      "mov %2.16b, v9.16b",
+      ("v7", "v8", "v9", "memory"));
+  auto [res0, res1, res2] = Ld3(reinterpret_cast<uintptr_t>(mem));
+  ASSERT_EQ(res0, MakeUInt128(0x7427'3704'0752'0332ULL, 0U));
+  ASSERT_EQ(res1, MakeUInt128(0x8468'5906'5716'8087ULL, 0U));
+  ASSERT_EQ(res2, MakeUInt128(0x5056'6312'1279'9267ULL, 0U));
 }
 
 TEST(Arm64InsnTest, Store3MultipleInt8x8) {
   static constexpr uint64_t arg[3] = {
       0x7427'3704'0752'0332ULL, 0x8468'5906'5716'8087ULL, 0x5056'6312'1279'9267ULL};
   uint64_t res[3];
-  asm("mov v0.16b, %0.16b\n\t"
+  constexpr auto St3 = ASM_INSN_WRAP_FUNC_VOID_WWWR_CLOBBER(
+      "mov v0.16b, %0.16b\n\t"
       "mov v1.16b, %1.16b\n\t"
       "mov v2.16b, %2.16b\n\t"
-      "st3 {v0.8b-v2.8b}, [%3]"
-      :
-      : "w"(arg[0]), "w"(arg[1]), "w"(arg[2]), "r"(res)
-      : "v0", "v1", "v2", "memory");
+      "st3 {v0.8b-v2.8b}, [%3]",
+      ("v0", "v1", "v2", "memory"));
+  St3(arg[0], arg[1], arg[2], reinterpret_cast<uintptr_t>(res));
   ASSERT_EQ(res[0], 0x1652'9280'0367'8732ULL);
   ASSERT_EQ(res[1], 0x3712'0604'1257'0779ULL);
   ASSERT_EQ(res[2], 0x5084'7456'6827'6359ULL);
@@ -5263,17 +5264,16 @@ TEST(Arm64InsnTest, Load3MultipleInt8x16) {
       0x52, 0x27, 0x99, 0x24, 0x59, 0x60, 0x97, 0x86, 0x59, 0x47, 0x23, 0x88,
       0x91, 0x29, 0x63, 0x62, 0x59, 0x54, 0x32, 0x73, 0x45, 0x44, 0x37, 0x16,
       0x33, 0x55, 0x77, 0x43, 0x29, 0x49, 0x99, 0x28, 0x81, 0x05, 0x57, 0x17};
-  __uint128_t res[3];
-  asm("ld3 {v7.16b-v9.16b}, [%3]\n\t"
+  constexpr auto Ld3 = ASM_INSN_WRAP_FUNC_WWW_RES_R_ARG_CLOBBER(
+      "ld3 {v7.16b-v9.16b}, [%3]\n\t"
       "mov %0.16b, v7.16b\n\t"
       "mov %1.16b, v8.16b\n\t"
-      "mov %2.16b, v9.16b"
-      : "=w"(res[0]), "=w"(res[1]), "=w"(res[2])
-      : "r"(mem)
-      : "v7", "v8", "v9", "memory");
-  ASSERT_EQ(res[0], MakeUInt128(0x4797'2452'3244'6569ULL, 0x599'4333'4432'6291ULL));
-  ASSERT_EQ(res[1], MakeUInt128(0x2386'5927'8396'6320ULL, 0x5728'2955'3773'5929ULL));
-  ASSERT_EQ(res[2], MakeUInt128(0x8859'6099'3825'3835ULL, 0x1781'4977'1645'5463ULL));
+      "mov %2.16b, v9.16b",
+      ("v7", "v8", "v9", "memory"));
+  auto [res0, res1, res2] = Ld3(reinterpret_cast<uintptr_t>(mem));
+  ASSERT_EQ(res0, MakeUInt128(0x4797'2452'3244'6569ULL, 0x599'4333'4432'6291ULL));
+  ASSERT_EQ(res1, MakeUInt128(0x2386'5927'8396'6320ULL, 0x5728'2955'3773'5929ULL));
+  ASSERT_EQ(res2, MakeUInt128(0x8859'6099'3825'3835ULL, 0x1781'4977'1645'5463ULL));
 }
 
 TEST(Arm64InsnTest, Store3MultipleInt8x16) {
@@ -5282,13 +5282,13 @@ TEST(Arm64InsnTest, Store3MultipleInt8x16) {
       MakeUInt128(0x2386'5927'8396'6320ULL, 0x5728'2955'3773'5929ULL),
       MakeUInt128(0x8859'6099'3825'3835ULL, 0x1781'4977'1645'5463ULL)};
   __uint128_t res[3];
-  asm("mov v0.16b, %0.16b\n\t"
+  constexpr auto St3 = ASM_INSN_WRAP_FUNC_VOID_WWWR_CLOBBER(
+      "mov v0.16b, %0.16b\n\t"
       "mov v1.16b, %1.16b\n\t"
       "mov v2.16b, %2.16b\n\t"
-      "st3 {v0.16b-v2.16b}, [%3]"
-      :
-      : "w"(arg[0]), "w"(arg[1]), "w"(arg[2]), "r"(res)
-      : "v0", "v1", "v2", "memory");
+      "st3 {v0.16b-v2.16b}, [%3]",
+      ("v0", "v1", "v2", "memory"));
+  St3(arg[0], arg[1], arg[2], reinterpret_cast<uintptr_t>(res));
   ASSERT_EQ(res[0], MakeUInt128(0x9644'3863'6535'2069ULL, 0x2499'2752'3883'3225ULL));
   ASSERT_EQ(res[1], MakeUInt128(0x8823'4759'8697'6059ULL, 0x7332'5459'6263'2991ULL));
   ASSERT_EQ(res[2], MakeUInt128(0x4377'5533'1637'4445ULL, 0x1757'0581'2899'4929ULL));
@@ -5861,10 +5861,10 @@ TEST(Arm64InsnTest, Load4ReplicateInt64x2) {
 
 TEST(Arm64InsnTest, LoadPairNonTemporarlInt64) {
   static constexpr uint64_t mem[] = {0x3843'6017'3747'4215ULL, 0x2476'0851'5209'9016ULL};
-  __uint128_t res[2];
-  asm("ldnp %d0, %d1, [%2]" : "=w"(res[0]), "=w"(res[1]) : "r"(mem) : "memory");
-  ASSERT_EQ(res[0], MakeUInt128(0x3843'6017'3747'4215ULL, 0U));
-  ASSERT_EQ(res[1], MakeUInt128(0x2476'0851'5209'9016ULL, 0U));
+  constexpr auto Ldnp = ASM_INSN_WRAP_FUNC_WW_RES_R_ARG_CLOBBER("ldnp %d0, %d1, [%2]", ("memory"));
+  auto [res0, res1] = Ldnp(reinterpret_cast<uintptr_t>(mem));
+  ASSERT_EQ(res0, MakeUInt128(0x3843'6017'3747'4215ULL, 0U));
+  ASSERT_EQ(res1, MakeUInt128(0x2476'0851'5209'9016ULL, 0U));
 }
 
 TEST(Arm64InsnTest, MoviVector2S) {
@@ -5913,11 +5913,9 @@ TEST(Arm64InsnTest, LoadSimdRegPlusReg) {
       MakeUInt128(0x8672'4229'2465'4366ULL, 0x8009'8067'6928'2382ULL),
   };
   uint64_t offset = 16;
-  __uint128_t rd;
-
-  asm("ldr %q0, [%1, %2]" : "=w"(rd) : "r"(array), "r"(offset) : "memory");
-
-  ASSERT_EQ(rd, MakeUInt128(0x8672'4229'2465'4366ULL, 0x8009'8067'6928'2382ULL));
+  constexpr auto Ldr = ASM_INSN_WRAP_FUNC_W_RES_RR_CLOBBER("ldr %q0, [%1, %2]", ("memory"));
+  ASSERT_EQ(Ldr(reinterpret_cast<uintptr_t>(array), offset),
+            MakeUInt128(0x8672'4229'2465'4366ULL, 0x8009'8067'6928'2382ULL));
 }
 
 TEST(Arm64InsnTest, ExtractNarrowI16x8ToI8x8) {
@@ -6286,10 +6284,11 @@ TEST(Arm64InsnTest, Tbl2Int8x16) {
   __uint128_t arg1 = MakeUInt128(0x7766'5544'3322'1100ULL, 0xffee'ddcc'bbaa'9988ULL);
   __uint128_t arg2 = MakeUInt128(0x7665'5443'3221'10ffULL, 0xfeed'dccb'baa9'9887ULL);
   __uint128_t arg3 = MakeUInt128(0x0224'0528'0002'0910ULL, 0x1807'2803'1900'2203ULL);
-  constexpr auto Tbl2 = ASM_INSN_WRAP_FUNC_W_RES_WWW_CLOBBER_V31_V0(
+  constexpr auto Tbl2 = ASM_INSN_WRAP_FUNC_W_RES_WWW_CLOBBER(
       "mov v31.16b, %1.16b\n\t"
       "mov v0.16b, %2.16b\n\t"
-      "tbl %0.16b, {v31.16b, v0.16b}, %3.16b");
+      "tbl %0.16b, {v31.16b, v0.16b}, %3.16b",
+      ("v31", "v0"));
   ASSERT_EQ(Tbl2(arg1, arg2, arg3),
             MakeUInt128(0x2200'5500'0022'99ffULL, 0x8777'0033'9800'0033ULL));
 }
@@ -6299,11 +6298,12 @@ TEST(Arm64InsnTest, Tbl3Int8x16) {
   __uint128_t arg2 = MakeUInt128(0x7665'5443'3221'10ffULL, 0xfeed'dccb'baa9'9887ULL);
   __uint128_t arg3 = MakeUInt128(0x7060'5040'3020'1000ULL, 0xf0e0'd0c0'b0a0'9080ULL);
   __uint128_t arg4 = MakeUInt128(0x0718'2640'3929'1035ULL, 0x3526'1900'4021'1304ULL);
-  constexpr auto Tbl3 = ASM_INSN_WRAP_FUNC_W_RES_WWWW_CLOBBER_V30_V31_V0(
+  constexpr auto Tbl3 = ASM_INSN_WRAP_FUNC_W_RES_WWWW_CLOBBER(
       "mov v30.16b, %1.16b\n\t"
       "mov v31.16b, %2.16b\n\t"
       "mov v0.16b, %3.16b\n\t"
-      "tbl %0.16b, {v30.16b-v0.16b}, %4.16b");
+      "tbl %0.16b, {v30.16b-v0.16b}, %4.16b",
+      ("v30", "v31", "v0"));
   ASSERT_EQ(Tbl3(arg1, arg2, arg3, arg4),
             MakeUInt128(0x7787'6000'0090'ff00ULL, 0x0060'9800'0010'3244ULL));
 }
@@ -6314,12 +6314,13 @@ TEST(Arm64InsnTest, Tbl4Int8x16) {
   __uint128_t arg3 = MakeUInt128(0x7060'5040'3020'1000ULL, 0xf0e0'd0c0'b0a0'9080ULL);
   __uint128_t arg4 = MakeUInt128(0x7f6f'5f4f'3f2f'1fffULL, 0xffef'dfcf'bfaf'9f8fULL);
   __uint128_t arg5 = MakeUInt128(0x0718'2640'3929'1035ULL, 0x3526'1900'4021'1304ULL);
-  constexpr auto Tbl4 = ASM_INSN_WRAP_FUNC_W_RES_WWWWW_CLOBBER_V30_V31_V0_V1(
+  constexpr auto Tbl4 = ASM_INSN_WRAP_FUNC_W_RES_WWWWW_CLOBBER(
       "mov v30.16b, %1.16b\n\t"
       "mov v31.16b, %2.16b\n\t"
       "mov v0.16b, %3.16b\n\t"
       "mov v1.16b, %4.16b\n\t"
-      "tbl %0.16b, {v30.16b-v1.16b}, %5.16b");
+      "tbl %0.16b, {v30.16b-v1.16b}, %5.16b",
+      ("v30", "v31", "v0", "v1"));
   ASSERT_EQ(Tbl4(arg1, arg2, arg3, arg4, arg5),
             MakeUInt128(0x7787'6000'9f90'ff5fULL, 0x5f60'9800'0010'3244ULL));
 }
@@ -6338,10 +6339,11 @@ TEST(Arm64InsnTest, Tbx2Int8x16) {
   __uint128_t arg2 = MakeUInt128(0x7665'5443'3221'10ffULL, 0xfeed'dccb'baa9'9887ULL);
   __uint128_t arg3 = MakeUInt128(0x0224'0528'0002'0910ULL, 0x1807'2803'1900'2203ULL);
   __uint128_t res = MakeUInt128(0x7494'0784'8844'2377ULL, 0x2175'1543'3426'0306ULL);
-  constexpr auto Tbx2 = ASM_INSN_WRAP_FUNC_W_RES_WWW0_CLOBBER_V0_V1(
+  constexpr auto Tbx2 = ASM_INSN_WRAP_FUNC_W_RES_WWW0_CLOBBER(
       "mov v0.16b, %1.16b\n\t"
       "mov v1.16b, %2.16b\n\t"
-      "tbx %0.16b, {v0.16b, v1.16b}, %3.16b");
+      "tbx %0.16b, {v0.16b, v1.16b}, %3.16b",
+      ("v0", "v1"));
   ASSERT_EQ(Tbx2(arg1, arg2, arg3, res),
             MakeUInt128(0x2294'5584'0022'99ffULL, 0x8777'1533'9800'0333ULL));
 }
@@ -6352,11 +6354,12 @@ TEST(Arm64InsnTest, Tbx3Int8x16) {
   __uint128_t arg3 = MakeUInt128(0x7060'5040'3020'1000ULL, 0xf0e0'd0c0'b0a0'9080ULL);
   __uint128_t arg4 = MakeUInt128(0x0718'2640'3929'1035ULL, 0x3526'1900'4021'1304ULL);
   __uint128_t res = MakeUInt128(0x0136'7763'1084'9135ULL, 0x1615'6422'6984'7507ULL);
-  constexpr auto Tbx3 = ASM_INSN_WRAP_FUNC_W_RES_WWWW0_CLOBBER_V0_V1_V2(
+  constexpr auto Tbx3 = ASM_INSN_WRAP_FUNC_W_RES_WWWW0_CLOBBER(
       "mov v0.16b, %1.16b\n\t"
       "mov v1.16b, %2.16b\n\t"
       "mov v2.16b, %3.16b\n\t"
-      "tbx %0.16b, {v0.16b, v1.16b, v2.16b}, %4.16b");
+      "tbx %0.16b, {v0.16b, v1.16b, v2.16b}, %4.16b",
+      ("v0", "v1", "v2"));
   ASSERT_EQ(Tbx3(arg1, arg2, arg3, arg4, res),
             MakeUInt128(0x7787'6063'1090'ff35ULL, 0x1660'9800'6910'3244ULL));
 }
@@ -6368,12 +6371,13 @@ TEST(Arm64InsnTest, Tbx4Int8x16) {
   __uint128_t arg4 = MakeUInt128(0x7f6f'5f4f'3f2f'1fffULL, 0xffef'dfcf'bfaf'9f8fULL);
   __uint128_t arg5 = MakeUInt128(0x0718'2640'3929'1035ULL, 0x3526'1900'4021'1304ULL);
   __uint128_t res = MakeUInt128(0x5818'3196'3763'7076ULL, 0x1799'1919'2035'7958ULL);
-  constexpr auto Tbx4 = ASM_INSN_WRAP_FUNC_W_RES_WWWWW0_CLOBBER_V0_V1_V2_V3(
+  constexpr auto Tbx4 = ASM_INSN_WRAP_FUNC_W_RES_WWWWW0_CLOBBER(
       "mov v0.16b, %1.16b\n\t"
       "mov v1.16b, %2.16b\n\t"
       "mov v2.16b, %3.16b\n\t"
       "mov v3.16b, %4.16b\n\t"
-      "tbx %0.16b, {v0.16b-v3.16b}, %5.16b");
+      "tbx %0.16b, {v0.16b-v3.16b}, %5.16b",
+      ("v0", "v1", "v2", "v3"));
   ASSERT_EQ(Tbx4(arg1, arg2, arg3, arg4, arg5, res),
             MakeUInt128(0x7787'6096'9f90'ff5fULL, 0x5f60'9800'2010'3244ULL));
 }
@@ -9614,9 +9618,8 @@ TEST(Arm64InsnTest, SignedDivide64) {
 TEST(Arm64InsnTest, AesEncode) {
   __uint128_t arg = MakeUInt128(0x1111'2222'3333'4444ULL, 0x5555'6666'7777'8888ULL);
   __uint128_t key = MakeUInt128(0xaaaa'bbbb'cccc'ddddULL, 0xeeee'ffff'0000'9999ULL);
-  __uint128_t res;
-  asm("aese %0.16b, %2.16b" : "=w"(res) : "0"(arg), "w"(key));
-  ASSERT_EQ(res, MakeUInt128(0x16ea'82ee'eaf5'eeeeULL, 0xf5ea'eeee'ea16'ee82ULL));
+  constexpr auto AesE = ASM_INSN_WRAP_FUNC_W_RES_W0_ARG("aese %0.16b, %1.16b");
+  ASSERT_EQ(AesE(key, arg), MakeUInt128(0x16ea'82ee'eaf5'eeeeULL, 0xf5ea'eeee'ea16'ee82ULL));
 }
 
 TEST(Arm64InsnTest, AesMixColumns) {
@@ -9630,9 +9633,8 @@ TEST(Arm64InsnTest, AesDecode) {
   __uint128_t arg = MakeUInt128(0x16ea'82ee'eaf5'eeeeULL, 0xf5ea'eeee'ea16'ee82ULL);
   __uint128_t key = MakeUInt128(0xaaaa'bbbb'cccc'ddddULL, 0xeeee'ffff'0000'9999ULL);
   arg ^= key;
-  __uint128_t res;
-  asm("aesd %0.16b, %2.16b" : "=w"(res) : "0"(arg), "w"(key));
-  ASSERT_EQ(res ^ key, MakeUInt128(0x1111'2222'3333'4444ULL, 0x5555'6666'7777'8888ULL));
+  constexpr auto AesD = ASM_INSN_WRAP_FUNC_W_RES_W0_ARG("aesd %0.16b, %1.16b");
+  ASSERT_EQ(AesD(key, arg) ^ key, MakeUInt128(0x1111'2222'3333'4444ULL, 0x5555'6666'7777'8888ULL));
 }
 
 TEST(Arm64InsnTest, AesInverseMixColumns) {
