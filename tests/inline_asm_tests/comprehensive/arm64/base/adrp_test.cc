@@ -18,23 +18,17 @@
 
 #include <cstdint>
 
+#include "utility.h"
+
 namespace {
 
 TEST(Arm64InsnTest, Adrp_SamePage) {
-  uint64_t adrp_val = 0;
-  uint64_t pc_val = 0;
-
-  asm volatile(
+  constexpr auto AdrpSamePage = ASM_INSN_WRAP_FUNC_RR_RES_CLOBBER(
       "adrp %0, 1f\n\t"
       "1:\n\t"
-      "adr %1, 1b\n\t"
-      : "=r"(adrp_val), "=r"(pc_val)
-      :
-      : "cc");
-
-  // adrp_val should be Page(1:)
-  // pc_val should be 1:
-  // Page(1:) is (1: & ~0xfff)
+      "adr %1, 1b\n\t",
+      ("cc"));
+  auto [adrp_val, pc_val] = AdrpSamePage();
 
   EXPECT_NE(pc_val, 0U);
   EXPECT_EQ(adrp_val & 0xfff, 0U);
@@ -42,20 +36,12 @@ TEST(Arm64InsnTest, Adrp_SamePage) {
 }
 
 TEST(Arm64InsnTest, Adrp_OffsetPage) {
-  uint64_t adrp_val = 0;
-  uint64_t pc_val = 0;
-
-  asm volatile(
+  constexpr auto AdrpOffsetPage = ASM_INSN_WRAP_FUNC_RR_RES_CLOBBER(
       "1:\n\t"
-      "adrp %0, 1b + 4096\n\t"  // Target is 1: + 4KB (should be next page)
-      "adr %1, 1b\n\t"
-      : "=r"(adrp_val), "=r"(pc_val)
-      :
-      : "cc");
-
-  // pc_val is 1:
-  // Target is 1: + 4096
-  // adrp_val should be Page(1: + 4096)
+      "adrp %0, 1b + 4096\n\t"
+      "adr %1, 1b\n\t",
+      ("cc"));
+  auto [adrp_val, pc_val] = AdrpOffsetPage();
 
   uint64_t target = pc_val + 4096;
   EXPECT_NE(pc_val, 0U);
@@ -64,20 +50,12 @@ TEST(Arm64InsnTest, Adrp_OffsetPage) {
 }
 
 TEST(Arm64InsnTest, Adrp_NegativeOffsetPage) {
-  uint64_t adrp_val = 0;
-  uint64_t pc_val = 0;
-
-  asm volatile(
+  constexpr auto AdrpNegativeOffsetPage = ASM_INSN_WRAP_FUNC_RR_RES_CLOBBER(
       "1:\n\t"
-      "adrp %0, 1b - 4096\n\t"  // Target is 1: - 4KB (should be previous page)
-      "adr %1, 1b\n\t"
-      : "=r"(adrp_val), "=r"(pc_val)
-      :
-      : "cc");
-
-  // pc_val is 1:
-  // Target is 1: - 4096
-  // adrp_val should be Page(1: - 4096)
+      "adrp %0, 1b - 4096\n\t"
+      "adr %1, 1b\n\t",
+      ("cc"));
+  auto [adrp_val, pc_val] = AdrpNegativeOffsetPage();
 
   uint64_t target = pc_val - 4096;
   EXPECT_NE(pc_val, 0U);
