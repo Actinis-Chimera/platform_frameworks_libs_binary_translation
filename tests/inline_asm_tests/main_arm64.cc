@@ -6286,17 +6286,12 @@ TEST(Arm64InsnTest, Tbl2Int8x16) {
   __uint128_t arg1 = MakeUInt128(0x7766'5544'3322'1100ULL, 0xffee'ddcc'bbaa'9988ULL);
   __uint128_t arg2 = MakeUInt128(0x7665'5443'3221'10ffULL, 0xfeed'dccb'baa9'9887ULL);
   __uint128_t arg3 = MakeUInt128(0x0224'0528'0002'0910ULL, 0x1807'2803'1900'2203ULL);
-  __uint128_t res;
-
-  // Hardcode v30 and v0 so that the TBL instruction gets consecutive registers.
-  asm("mov v31.16b, %1.16b\n\t"
+  constexpr auto Tbl2 = ASM_INSN_WRAP_FUNC_W_RES_WWW_CLOBBER_V31_V0(
+      "mov v31.16b, %1.16b\n\t"
       "mov v0.16b, %2.16b\n\t"
-      "tbl %0.16b, {v31.16b, v0.16b}, %3.16b"
-      : "=w"(res)
-      : "w"(arg1), "w"(arg2), "w"(arg3)
-      : "v31", "v0");
-
-  ASSERT_EQ(res, MakeUInt128(0x2200'5500'0022'99ffULL, 0x8777'0033'9800'0033ULL));
+      "tbl %0.16b, {v31.16b, v0.16b}, %3.16b");
+  ASSERT_EQ(Tbl2(arg1, arg2, arg3),
+            MakeUInt128(0x2200'5500'0022'99ffULL, 0x8777'0033'9800'0033ULL));
 }
 
 TEST(Arm64InsnTest, Tbl3Int8x16) {
@@ -6304,18 +6299,13 @@ TEST(Arm64InsnTest, Tbl3Int8x16) {
   __uint128_t arg2 = MakeUInt128(0x7665'5443'3221'10ffULL, 0xfeed'dccb'baa9'9887ULL);
   __uint128_t arg3 = MakeUInt128(0x7060'5040'3020'1000ULL, 0xf0e0'd0c0'b0a0'9080ULL);
   __uint128_t arg4 = MakeUInt128(0x0718'2640'3929'1035ULL, 0x3526'1900'4021'1304ULL);
-  __uint128_t res;
-
-  // Hardcode v0, v1, and v2 so that the TBL instruction gets consecutive registers.
-  asm("mov v30.16b, %1.16b\n\t"
+  constexpr auto Tbl3 = ASM_INSN_WRAP_FUNC_W_RES_WWWW_CLOBBER_V30_V31_V0(
+      "mov v30.16b, %1.16b\n\t"
       "mov v31.16b, %2.16b\n\t"
       "mov v0.16b, %3.16b\n\t"
-      "tbl %0.16b, {v30.16b-v0.16b}, %4.16b"
-      : "=w"(res)
-      : "w"(arg1), "w"(arg2), "w"(arg3), "w"(arg4)
-      : "v0", "v1", "v2");
-
-  ASSERT_EQ(res, MakeUInt128(0x7787'6000'0090'ff00ULL, 0x0060'9800'0010'3244ULL));
+      "tbl %0.16b, {v30.16b-v0.16b}, %4.16b");
+  ASSERT_EQ(Tbl3(arg1, arg2, arg3, arg4),
+            MakeUInt128(0x7787'6000'0090'ff00ULL, 0x0060'9800'0010'3244ULL));
 }
 
 TEST(Arm64InsnTest, Tbl4Int8x16) {
@@ -6324,19 +6314,14 @@ TEST(Arm64InsnTest, Tbl4Int8x16) {
   __uint128_t arg3 = MakeUInt128(0x7060'5040'3020'1000ULL, 0xf0e0'd0c0'b0a0'9080ULL);
   __uint128_t arg4 = MakeUInt128(0x7f6f'5f4f'3f2f'1fffULL, 0xffef'dfcf'bfaf'9f8fULL);
   __uint128_t arg5 = MakeUInt128(0x0718'2640'3929'1035ULL, 0x3526'1900'4021'1304ULL);
-  __uint128_t res;
-
-  // Hardcode v30, v31, v0, and v1 so that the TBX instruction gets consecutive registers.
-  asm("mov v30.16b, %1.16b\n\t"
+  constexpr auto Tbl4 = ASM_INSN_WRAP_FUNC_W_RES_WWWWW_CLOBBER_V30_V31_V0_V1(
+      "mov v30.16b, %1.16b\n\t"
       "mov v31.16b, %2.16b\n\t"
       "mov v0.16b, %3.16b\n\t"
       "mov v1.16b, %4.16b\n\t"
-      "tbl %0.16b, {v30.16b-v1.16b}, %5.16b"
-      : "=w"(res)
-      : "w"(arg1), "w"(arg2), "w"(arg3), "w"(arg4), "w"(arg5)
-      : "v30", "v31", "v0", "v1");
-
-  ASSERT_EQ(res, MakeUInt128(0x7787'6000'9f90'ff5fULL, 0x5f60'9800'0010'3244ULL));
+      "tbl %0.16b, {v30.16b-v1.16b}, %5.16b");
+  ASSERT_EQ(Tbl4(arg1, arg2, arg3, arg4, arg5),
+            MakeUInt128(0x7787'6000'9f90'ff5fULL, 0x5f60'9800'0010'3244ULL));
 }
 
 TEST(Arm64InsnTest, TbxInt8x16) {
@@ -6353,16 +6338,12 @@ TEST(Arm64InsnTest, Tbx2Int8x16) {
   __uint128_t arg2 = MakeUInt128(0x7665'5443'3221'10ffULL, 0xfeed'dccb'baa9'9887ULL);
   __uint128_t arg3 = MakeUInt128(0x0224'0528'0002'0910ULL, 0x1807'2803'1900'2203ULL);
   __uint128_t res = MakeUInt128(0x7494'0784'8844'2377ULL, 0x2175'1543'3426'0306ULL);
-
-  // Hardcode v0 and v1 so that the TBX instruction gets consecutive registers.
-  asm("mov v0.16b, %1.16b\n\t"
+  constexpr auto Tbx2 = ASM_INSN_WRAP_FUNC_W_RES_WWW0_CLOBBER_V0_V1(
+      "mov v0.16b, %1.16b\n\t"
       "mov v1.16b, %2.16b\n\t"
-      "tbx %0.16b, {v0.16b, v1.16b}, %3.16b"
-      : "=w"(res)
-      : "w"(arg1), "w"(arg2), "w"(arg3), "0"(res)
-      : "v0", "v1");
-
-  ASSERT_EQ(res, MakeUInt128(0x2294'5584'0022'99ffULL, 0x8777'1533'9800'0333ULL));
+      "tbx %0.16b, {v0.16b, v1.16b}, %3.16b");
+  ASSERT_EQ(Tbx2(arg1, arg2, arg3, res),
+            MakeUInt128(0x2294'5584'0022'99ffULL, 0x8777'1533'9800'0333ULL));
 }
 
 TEST(Arm64InsnTest, Tbx3Int8x16) {
@@ -6371,17 +6352,13 @@ TEST(Arm64InsnTest, Tbx3Int8x16) {
   __uint128_t arg3 = MakeUInt128(0x7060'5040'3020'1000ULL, 0xf0e0'd0c0'b0a0'9080ULL);
   __uint128_t arg4 = MakeUInt128(0x0718'2640'3929'1035ULL, 0x3526'1900'4021'1304ULL);
   __uint128_t res = MakeUInt128(0x0136'7763'1084'9135ULL, 0x1615'6422'6984'7507ULL);
-
-  // Hardcode v0, v1, and v2 so that the TBX instruction gets consecutive registers.
-  asm("mov v0.16b, %1.16b\n\t"
+  constexpr auto Tbx3 = ASM_INSN_WRAP_FUNC_W_RES_WWWW0_CLOBBER_V0_V1_V2(
+      "mov v0.16b, %1.16b\n\t"
       "mov v1.16b, %2.16b\n\t"
       "mov v2.16b, %3.16b\n\t"
-      "tbx %0.16b, {v0.16b, v1.16b, v2.16b}, %4.16b"
-      : "=w"(res)
-      : "w"(arg1), "w"(arg2), "w"(arg3), "w"(arg4), "0"(res)
-      : "v0", "v1", "v2");
-
-  ASSERT_EQ(res, MakeUInt128(0x7787'6063'1090'ff35ULL, 0x1660'9800'6910'3244ULL));
+      "tbx %0.16b, {v0.16b, v1.16b, v2.16b}, %4.16b");
+  ASSERT_EQ(Tbx3(arg1, arg2, arg3, arg4, res),
+            MakeUInt128(0x7787'6063'1090'ff35ULL, 0x1660'9800'6910'3244ULL));
 }
 
 TEST(Arm64InsnTest, Tbx4Int8x16) {
@@ -6391,18 +6368,14 @@ TEST(Arm64InsnTest, Tbx4Int8x16) {
   __uint128_t arg4 = MakeUInt128(0x7f6f'5f4f'3f2f'1fffULL, 0xffef'dfcf'bfaf'9f8fULL);
   __uint128_t arg5 = MakeUInt128(0x0718'2640'3929'1035ULL, 0x3526'1900'4021'1304ULL);
   __uint128_t res = MakeUInt128(0x5818'3196'3763'7076ULL, 0x1799'1919'2035'7958ULL);
-
-  // Hardcode v0, v1, v2, and v3 so that the TBX instruction gets consecutive registers.
-  asm("mov v0.16b, %1.16b\n\t"
+  constexpr auto Tbx4 = ASM_INSN_WRAP_FUNC_W_RES_WWWWW0_CLOBBER_V0_V1_V2_V3(
+      "mov v0.16b, %1.16b\n\t"
       "mov v1.16b, %2.16b\n\t"
       "mov v2.16b, %3.16b\n\t"
       "mov v3.16b, %4.16b\n\t"
-      "tbx %0.16b, {v0.16b-v3.16b}, %5.16b"
-      : "=w"(res)
-      : "w"(arg1), "w"(arg2), "w"(arg3), "w"(arg4), "w"(arg5), "0"(res)
-      : "v0", "v1", "v2", "v3");
-
-  ASSERT_EQ(res, MakeUInt128(0x7787'6096'9f90'ff5fULL, 0x5f60'9800'2010'3244ULL));
+      "tbx %0.16b, {v0.16b-v3.16b}, %5.16b");
+  ASSERT_EQ(Tbx4(arg1, arg2, arg3, arg4, arg5, res),
+            MakeUInt128(0x7787'6096'9f90'ff5fULL, 0x5f60'9800'2010'3244ULL));
 }
 
 TEST(Arm64InsnTest, Trn1Int8x8) {
