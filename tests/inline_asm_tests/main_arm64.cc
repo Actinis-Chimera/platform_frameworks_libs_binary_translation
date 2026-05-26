@@ -9626,4 +9626,54 @@ TEST(Arm64InsnTest, AesInverseMixColumns) {
   ASSERT_EQ(res, MakeUInt128(0x1111'2222'3333'4444ULL, 0x5555'6666'7777'8888ULL));
 }
 
+TEST(Arm64InsnTest, LdsminbZeroExtend) {
+  alignas(16) int8_t val = -1;  // 0xff
+  uint64_t addr = reinterpret_cast<uint64_t>(&val);
+  uint64_t src = 0;
+  constexpr auto Ldsminb = ASM_INSN_WRAP_FUNC_R_INOUT_RR_ARG_CLOBBER(
+      ".arch armv8-a+lse\n\t"
+      "ldsminb %w2, %w0, [%1]",
+      ("memory"));
+  // Pre-populate register with a known non-zero-extended value (0xffff'ffff'ffff'ffffULL).
+  // If ldsminb fails to zero-extend the upper 32-bits, the upper bits will remain 0xffff'ffff.
+  uint64_t res = Ldsminb(0xffff'ffff'ffff'ffffULL, addr, src);
+  ASSERT_EQ(res, 0x0000'0000'0000'00ffULL);
+  ASSERT_EQ(val, -1);
+}
+
+TEST(Arm64InsnTest, LdsmaxbZeroExtend) {
+  alignas(16) int8_t val = -128;  // 0x80
+  uint64_t addr = reinterpret_cast<uint64_t>(&val);
+  uint64_t src = -1;
+  constexpr auto Ldsmaxb = ASM_INSN_WRAP_FUNC_R_INOUT_RR_ARG_CLOBBER(
+      ".arch armv8-a+lse\n\t"
+      "ldsmaxb %w2, %w0, [%1]",
+      ("memory"));
+  uint64_t res = Ldsmaxb(0xffff'ffff'ffff'ffffULL, addr, src);
+  ASSERT_EQ(res, 0x0000'0000'0000'0080ULL);
+  ASSERT_EQ(val, -1);
+}
+
+TEST(Arm64InsnTest, LdsminhZeroExtend) {
+  alignas(16) int16_t val = -1;  // 0xffff
+  uint64_t addr = reinterpret_cast<uint64_t>(&val);
+  uint64_t src = 0;
+  constexpr auto Ldsminh = ASM_INSN_WRAP_FUNC_R_INOUT_RR_ARG_CLOBBER(
+      ".arch armv8-a+lse\n\t"
+      "ldsminh %w2, %w0, [%1]",
+      ("memory"));
+  uint64_t res = Ldsminh(0xffff'ffff'ffff'ffffULL, addr, src);
+  ASSERT_EQ(res, 0x0000'0000'0000'ffffULL);
+  ASSERT_EQ(val, -1);
+}
+
+TEST(Arm64InsnTest, MovkZeroExtend) {
+  constexpr auto Movk = ASM_INSN_WRAP_FUNC_R_INOUT("movk %w0, #0xbeef, lsl #16");
+
+  // Pre-populate the register with 0xffff'ffff'ffff'ffffULL.
+  // If 32-bit movk fails to zero-extend, the upper 32-bits will remain 0xffff'ffff.
+  uint64_t res = Movk(0xffff'ffff'ffff'ffffULL);
+  ASSERT_EQ(res, 0x0000'0000'beef'ffffULL);
+}
+
 }  // namespace
