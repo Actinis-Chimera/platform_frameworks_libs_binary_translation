@@ -118,7 +118,7 @@ inline bool CompareCode(const ParcelInt* code_template_begin,
 
 namespace riscv32 {
 
-bool AssemblerTest() {
+TEST(AssemblerTestRiscv32, Smoke) {
   MachineCode code;
   Assembler assembler(&code);
   Assembler::Label data_begin, data_end, label;
@@ -309,14 +309,15 @@ bool AssemblerTest() {
   };                    // end:
   // clang-format on
 
-  return CompareCode(std::begin(kCodeTemplate), std::end(kCodeTemplate), code, CPUArch::kRiscv64);
+  EXPECT_TRUE(
+      CompareCode(std::begin(kCodeTemplate), std::end(kCodeTemplate), code, CPUArch::kRiscv64));
 }
 
 }  // namespace riscv32
 
 namespace riscv64 {
 
-bool AssemblerTest() {
+TEST(AssemblerTestRiscv64, Smoke) {
   MachineCode code;
   Assembler assembler(&code);
   Assembler::Label data_begin, data_end;
@@ -505,14 +506,18 @@ bool AssemblerTest() {
   };                    // end:
   // clang-format on
 
-  return CompareCode(std::begin(kCodeTemplate), std::end(kCodeTemplate), code, CPUArch::kRiscv64);
+  EXPECT_TRUE(
+      CompareCode(std::begin(kCodeTemplate), std::end(kCodeTemplate), code, CPUArch::kRiscv64));
 }
 
 }  // namespace riscv64
 
 namespace x86_32 {
 
-bool AssemblerTest(x86_32_or_x86_64::JumpOptimizations kJumpOptimizations) {
+class X86_32 : public ::testing::TestWithParam<x86_32_or_x86_64::JumpOptimizations> {};
+
+TEST_P(X86_32, Smoke) {
+  auto kJumpOptimizations = GetParam();
   MachineCode code;
   Assembler assembler(&code, kJumpOptimizations);
   assembler.Movl(Assembler::eax, {.base = Assembler::esp, .disp = 4});
@@ -548,14 +553,23 @@ bool AssemblerTest(x86_32_or_x86_64::JumpOptimizations kJumpOptimizations) {
   };
   // clang-format on
 
-  return CompareCode(std::begin(kCodeTemplate), std::end(kCodeTemplate), code, CPUArch::kX86_64);
+  EXPECT_TRUE(
+      CompareCode(std::begin(kCodeTemplate), std::end(kCodeTemplate), code, CPUArch::kX86_64));
 }
+
+INSTANTIATE_TEST_SUITE_P(AssemblerTest,
+                         X86_32,
+                         ::testing::Values(x86_32_or_x86_64::JumpOptimizations::kBackwardJumpsOnly,
+                                           x86_32_or_x86_64::JumpOptimizations::kAllJumps));
 
 }  // namespace x86_32
 
 namespace x86_64 {
 
-bool AssemblerTest(x86_32_or_x86_64::JumpOptimizations kJumpOptimizations) {
+class X86_64 : public ::testing::TestWithParam<x86_32_or_x86_64::JumpOptimizations> {};
+
+TEST_P(X86_64, Smoke) {
+  auto kJumpOptimizations = GetParam();
   MachineCode code;
   Assembler assembler(&code, kJumpOptimizations);
   assembler.Movq(Assembler::rax, Assembler::rdi);
@@ -588,15 +602,27 @@ bool AssemblerTest(x86_32_or_x86_64::JumpOptimizations kJumpOptimizations) {
   };
   // clang-format on
 
-  return CompareCode(std::begin(kCodeTemplate), std::end(kCodeTemplate), code, CPUArch::kX86_64);
+  EXPECT_TRUE(
+      CompareCode(std::begin(kCodeTemplate), std::end(kCodeTemplate), code, CPUArch::kX86_64));
 }
+
+INSTANTIATE_TEST_SUITE_P(AssemblerTest,
+                         X86_64,
+                         ::testing::Values(x86_32_or_x86_64::JumpOptimizations::kBackwardJumpsOnly,
+                                           x86_32_or_x86_64::JumpOptimizations::kAllJumps));
 
 }  // namespace x86_64
 
 namespace x86_32_or_x86_64 {
 
-template <typename Assembler>
-bool StickyLongJump() {
+template <typename T>
+class AssemblerTestX86Common : public ::testing::Test {};
+
+using AssemblerTypes = ::testing::Types<berberis::x86_32::Assembler, berberis::x86_64::Assembler>;
+TYPED_TEST_SUITE(AssemblerTestX86Common, AssemblerTypes);
+
+TYPED_TEST(AssemblerTestX86Common, StickyLongJump) {
+  using Assembler = TypeParam;
   // Corner cases that are verified here:
   // 1. Before p2align all jumps may be short — second pass is triggered even if first pass doesn't
   //    detect any overflows.
@@ -657,11 +683,12 @@ bool StickyLongJump() {
   };
   // clang-format on
 
-  return CompareCode(std::begin(kCodeTemplate), std::end(kCodeTemplate), code, CPUArch::kX86_64);
+  EXPECT_TRUE(
+      CompareCode(std::begin(kCodeTemplate), std::end(kCodeTemplate), code, CPUArch::kX86_64));
 }
 
-template <typename Assembler>
-bool Cascade4Jumps() {
+TYPED_TEST(AssemblerTestX86Common, Cascade4Jumps) {
+  using Assembler = TypeParam;
   // Four jumps have to be expanded in sequence: first jump to target0, then to target3, then to
   // target2, then to target 1. Other jumps after long sequence of nops remain short.
   MachineCode code;
@@ -702,11 +729,12 @@ bool Cascade4Jumps() {
   };
   // clang-format on
 
-  return CompareCode(std::begin(kCodeTemplate), std::end(kCodeTemplate), code, CPUArch::kX86_64);
+  EXPECT_TRUE(
+      CompareCode(std::begin(kCodeTemplate), std::end(kCodeTemplate), code, CPUArch::kX86_64));
 }
 
-template <typename Assembler>
-bool Cascade5Jumps() {
+TYPED_TEST(AssemblerTestX86Common, Cascade5Jumps) {
+  using Assembler = TypeParam;
   // Similar to the Cascade4Jumps above, but requires five passes and on five pass all jumps are
   // expanded to avaoid quadratic complexity.
   MachineCode code;
@@ -755,7 +783,8 @@ bool Cascade5Jumps() {
   };
   // clang-format on
 
-  return CompareCode(std::begin(kCodeTemplate), std::end(kCodeTemplate), code, CPUArch::kX86_64);
+  EXPECT_TRUE(
+      CompareCode(std::begin(kCodeTemplate), std::end(kCodeTemplate), code, CPUArch::kX86_64));
 }
 
 }  // namespace x86_32_or_x86_64
@@ -764,7 +793,7 @@ bool Cascade5Jumps() {
 
 namespace x86_32 {
 
-bool LabelTest() {
+TEST(AssemblerTestX86_32, Label) {
   MachineCode code;
   CodeEmitter as(&code);
   Assembler::Label skip, skip2, back, end;
@@ -786,10 +815,10 @@ bool LabelTest() {
   ScopedExecRegion exec(&code);
 
   int result = exec.get<int()>()();
-  return result == 239 + 8 + 12;
+  EXPECT_EQ(result, 239 + 8 + 12);
 }
 
-bool CondTest1() {
+TEST(AssemblerTestX86_32, Cond1) {
   MachineCode code;
   CodeEmitter as(&code);
   as.Movl(Assembler::eax, 0xcccc'cccc);
@@ -805,19 +834,12 @@ bool CondTest1() {
   using TestFunc = uint32_t(int, int);
   auto target_func = exec.get<TestFunc>();
   uint32_t result = target_func(1, 2);
-  if (result != 0xcccc'cc00) {
-    TRACE_AND_ALOGE("Bug in seteq(not equal): %x", result);
-    return false;
-  }
+  EXPECT_EQ(result, 0xcccc'cc00u) << "Bug in seteq(not equal): " << std::hex << result;
   result = target_func(-1, -1);
-  if (result != 0xcccc'cc01) {
-    TRACE_AND_ALOGE("Bug in seteq(equal): %x", result);
-    return false;
-  }
-  return true;
+  EXPECT_EQ(result, 0xcccc'cc01u) << "Bug in seteq(equal): " << std::hex << result;
 }
 
-bool CondTest2() {
+TEST(AssemblerTestX86_32, Cond2) {
   MachineCode code;
   CodeEmitter as(&code);
   as.Movl(Assembler::edx, {.base = Assembler::esp, .disp = 4});  // arg1.
@@ -835,19 +857,12 @@ bool CondTest2() {
   using TestFunc = uint32_t(int, int);
   auto target_func = exec.get<TestFunc>();
   uint32_t result = target_func(0x11, 1);
-  if (result != 0x1) {
-    TRACE_AND_ALOGE("Bug in testb(not zero): %x", result);
-    return false;
-  }
+  EXPECT_EQ(result, 0x1u) << "Bug in testb(not zero): " << std::hex << result;
   result = target_func(0x11, 0x8);
-  if (result != 0x0) {
-    TRACE_AND_ALOGE("Bug in testb(zero): %x", result);
-    return false;
-  }
-  return true;
+  EXPECT_EQ(result, 0x0u) << "Bug in testb(zero): " << std::hex << result;
 }
 
-bool JccTest() {
+TEST(AssemblerTestX86_32, Jcc) {
   MachineCode code;
   CodeEmitter as(&code);
   Assembler::Label equal, above, below, done;
@@ -882,24 +897,14 @@ bool JccTest() {
   using TestFunc = int(int, int);
   auto target_func = exec.get<TestFunc>();
   int result = target_func(1, 1);
-  if (result != 0) {
-    TRACE_AND_ALOGE("Bug in jcc(equal): %x", result);
-    return false;
-  }
+  EXPECT_EQ(result, 0) << "Bug in jcc(equal): " << std::hex << result;
   result = target_func(1, 0);
-  if (result != 1) {
-    TRACE_AND_ALOGE("Bug in jcc(above): %x", result);
-    return false;
-  }
+  EXPECT_EQ(result, 1) << "Bug in jcc(above): " << std::hex << result;
   result = target_func(0, 1);
-  if (result != -1) {
-    TRACE_AND_ALOGE("Bug in jcc(below): %x", result);
-    return false;
-  }
-  return true;
+  EXPECT_EQ(result, -1) << "Bug in jcc(below): " << std::hex << result;
 }
 
-bool ShiftTest() {
+TEST(AssemblerTestX86_32, Shift) {
   MachineCode code;
   CodeEmitter as(&code);
   as.Movl(Assembler::eax, {.base = Assembler::esp, .disp = 4});
@@ -914,10 +919,10 @@ bool ShiftTest() {
 
   using TestFunc = uint32_t(uint32_t);
   uint32_t result = exec.get<TestFunc>()(22);
-  return result == (22 << 4);
+  EXPECT_EQ(result, 22u << 4);
 }
 
-bool LogicTest() {
+TEST(AssemblerTestX86_32, Logic) {
   MachineCode code;
   CodeEmitter as(&code);
   as.Movl(Assembler::eax, {.base = Assembler::esp, .disp = 4});
@@ -932,10 +937,10 @@ bool LogicTest() {
 
   using TestFunc = uint32_t(uint32_t);
   uint32_t result = exec.get<TestFunc>()(239);
-  return result == ((239 ^ 1) & 0xf);
+  EXPECT_EQ(result, (239u ^ 1u) & 0xfu);
 }
 
-bool BsrTest() {
+TEST(AssemblerTestX86_32, Bsr) {
   MachineCode code;
   CodeEmitter as(&code);
 
@@ -950,10 +955,11 @@ bool BsrTest() {
 
   using TestFunc = uint32_t(uint32_t arg);
   auto func = exec.get<TestFunc>();
-  return func(0) == 239 && func(1 << 15) == 15;
+  EXPECT_EQ(func(0), 239u);
+  EXPECT_EQ(func(1 << 15), 15u);
 }
 
-bool CallFPTest() {
+TEST(AssemblerTestX86_32, CallFP) {
   MachineCode code;
   CodeEmitter as(&code);
   as.Push(0x3f80'0000);
@@ -969,10 +975,10 @@ bool CallFPTest() {
 
   using TestFunc = uint32_t();
   uint32_t result = exec.get<TestFunc>()();
-  return result == 0x3f80'0000;
+  EXPECT_EQ(result, 0x3f80'0000u);
 }
 
-bool XmmTest() {
+TEST(AssemblerTestX86_32, Xmm) {
   MachineCode code;
   CodeEmitter as(&code);
   as.Movl(Assembler::eax, 0x3f80'0000);
@@ -988,10 +994,10 @@ bool XmmTest() {
 
   using TestFunc = uint32_t();
   uint32_t result = exec.get<TestFunc>()();
-  return result == 0x4040'0000;
+  EXPECT_EQ(result, 0x4040'0000u);
 }
 
-bool ReadGlobalTest() {
+TEST(AssemblerTestX86_32, ReadGlobal) {
   MachineCode code;
   CodeEmitter as(&code);
   static const uint32_t kData[] __attribute__((aligned(16))) =  // NOLINT
@@ -1013,7 +1019,8 @@ bool ReadGlobalTest() {
   uint8_t res2[16];
   exec.get<TestFunc>()(res1, res2);
 
-  return (memcmp(res1, kData, 8) == 0) && (memcmp(res2, kData, 16) == 0);
+  EXPECT_EQ(memcmp(res1, kData, 8), 0);
+  EXPECT_EQ(memcmp(res2, kData, 16), 0);
 }
 
 }  // namespace x86_32
@@ -1022,7 +1029,7 @@ bool ReadGlobalTest() {
 
 namespace x86_64 {
 
-bool LabelTest() {
+TEST(AssemblerTestX86_64, Label) {
   MachineCode code;
   CodeEmitter as(&code);
   Assembler::Label skip, skip2, back, end;
@@ -1045,10 +1052,10 @@ bool LabelTest() {
 
   using TestFunc = int();
   int result = exec.get<TestFunc>()();
-  return result == uint8_t(239 + 0xc3) + 12;
+  EXPECT_EQ(result, uint8_t(239 + 0xc3) + 12);
 }
 
-bool CondTest1() {
+TEST(AssemblerTestX86_64, Cond1) {
   MachineCode code;
   CodeEmitter as(&code);
   as.Movl(Assembler::rax, 0xcccc'cccc);
@@ -1065,19 +1072,12 @@ bool CondTest1() {
   auto target_func = exec.get<TestFunc>();
   uint32_t result;
   result = target_func(1, 2);
-  if (result != 0xcccc'cc00) {
-    TRACE_AND_ALOGE("Bug in seteq(not equal): %x", result);
-    return false;
-  }
+  EXPECT_EQ(result, 0xcccc'cc00u) << "Bug in seteq(not equal): " << std::hex << result;
   result = target_func(-1, -1);
-  if (result != 0xcccc'cc01) {
-    TRACE_AND_ALOGE("Bug in seteq(equal): %x", result);
-    return false;
-  }
-  return true;
+  EXPECT_EQ(result, 0xcccc'cc01u) << "Bug in seteq(equal): " << std::hex << result;
 }
 
-bool CondTest2() {
+TEST(AssemblerTestX86_64, Cond2) {
   MachineCode code;
   CodeEmitter as(&code);
   as.Movl(Assembler::rdx, Assembler::rdi);  // arg1.
@@ -1097,19 +1097,12 @@ bool CondTest2() {
   using TestFunc = uint32_t(int, int);
   auto target_func = exec.get<TestFunc>();
   uint32_t result = target_func(0x11, 1);
-  if (result != 0x1) {
-    printf("Bug in testb(not zero): %x", result);
-    return false;
-  }
+  EXPECT_EQ(result, 0x1u) << "Bug in testb(not zero): " << std::hex << result;
   result = target_func(0x11, 0x8);
-  if (result != 0x0) {
-    printf("Bug in testb(zero): %x", result);
-    return false;
-  }
-  return true;
+  EXPECT_EQ(result, 0x0u) << "Bug in testb(zero): " << std::hex << result;
 }
 
-bool JccTest() {
+TEST(AssemblerTestX86_64, Jcc) {
   MachineCode code;
   CodeEmitter as(&code);
   Assembler::Label equal, above, below, done;
@@ -1143,24 +1136,14 @@ bool JccTest() {
   auto target_func = exec.get<TestFunc>();
   int result;
   result = target_func(1, 1);
-  if (result != 0) {
-    TRACE_AND_ALOGE("Bug in jcc(equal): %x", result);
-    return false;
-  }
+  EXPECT_EQ(result, 0) << "Bug in jcc(equal): " << std::hex << result;
   result = target_func(1, 0);
-  if (result != 1) {
-    TRACE_AND_ALOGE("Bug in jcc(above): %x", result);
-    return false;
-  }
+  EXPECT_EQ(result, 1) << "Bug in jcc(above): " << std::hex << result;
   result = target_func(0, 1);
-  if (result != -1) {
-    TRACE_AND_ALOGE("Bug in jcc(below): %x", result);
-    return false;
-  }
-  return true;
+  EXPECT_EQ(result, -1) << "Bug in jcc(below): " << std::hex << result;
 }
 
-bool ReadWriteTest() {
+TEST(AssemblerTestX86_64, ReadWrite) {
   MachineCode code;
   CodeEmitter as(&code);
 
@@ -1178,10 +1161,11 @@ bool ReadWriteTest() {
   uint8_t p1[4] = {0x12, 0x34, 0x56, 0x78};
   uint32_t p2 = 0x239;
   uint32_t result = exec.get<TestFunc>()(p1, &p2);
-  return (result == 0x239 + 0x12) && (p2 == result);
+  EXPECT_EQ(result, 0x239u + 0x12u);
+  EXPECT_EQ(p2, result);
 }
 
-bool CallFPTest() {
+TEST(AssemblerTestX86_64, CallFP) {
   MachineCode code;
   CodeEmitter as(&code);
   as.Movl(Assembler::rax, 0x4000'0000);
@@ -1197,10 +1181,10 @@ bool CallFPTest() {
 
   using TestFunc = uint32_t();
   uint32_t result = exec.get<TestFunc>()();
-  return result == 0x3f80'0000;
+  EXPECT_EQ(result, 0x3f80'0000u);
 }
 
-bool XmmTest() {
+TEST(AssemblerTestX86_64, Xmm) {
   MachineCode code;
   CodeEmitter as(&code);
   as.Movl(Assembler::rax, 0x4000'0000);
@@ -1219,10 +1203,10 @@ bool XmmTest() {
 
   using TestFunc = uint32_t();
   uint32_t result = exec.get<TestFunc>()();
-  return result == 0x40c0'0000;
+  EXPECT_EQ(result, 0x40c0'0000u);
 }
 
-bool XmmMemTest() {
+TEST(AssemblerTestX86_64, XmmMem) {
   MachineCode code;
   CodeEmitter as(&code);
 
@@ -1243,10 +1227,11 @@ bool XmmMemTest() {
   using TestFunc = uint64_t(char* p);
   uint64_t result = exec.get<TestFunc>()(p);
   uint64_t doubled = *std::bit_cast<uint64_t*>(p);
-  return result == 0x406d'e000'0000'0000ULL && doubled == 0x407d'e000'0000'0000ULL;
+  EXPECT_EQ(result, 0x406d'e000'0000'0000ULL);
+  EXPECT_EQ(doubled, 0x407d'e000'0000'0000ULL);
 }
 
-bool MovsxblRexTest() {
+TEST(AssemblerTestX86_64, MovsxblRex) {
   MachineCode code;
   CodeEmitter as(&code);
 
@@ -1263,10 +1248,10 @@ bool MovsxblRexTest() {
   using TestFunc = uint32_t();
   uint32_t result = exec.get<TestFunc>()();
 
-  return result == 0xffff'ffff;
+  EXPECT_EQ(result, 0xffff'ffffu);
 }
 
-bool MovzxblRexTest() {
+TEST(AssemblerTestX86_64, MovzxblRex) {
   MachineCode code;
   CodeEmitter as(&code);
 
@@ -1283,10 +1268,10 @@ bool MovzxblRexTest() {
   using TestFunc = uint32_t();
   uint32_t result = exec.get<TestFunc>()();
 
-  return result == 0x0000'00ff;
+  EXPECT_EQ(result, 0x0000'00ffu);
 }
 
-bool ShldlRexTest() {
+TEST(AssemblerTestX86_64, ShldlRex) {
   MachineCode code;
   CodeEmitter as(&code);
 
@@ -1312,10 +1297,10 @@ bool ShldlRexTest() {
   using TestFunc = uint32_t();
   uint32_t result = exec.get<TestFunc>()();
 
-  return result == 0x1212;
+  EXPECT_EQ(result, 0x1212u);
 }
 
-bool ShrdlRexTest() {
+TEST(AssemblerTestX86_64, ShrdlRex) {
   MachineCode code;
   CodeEmitter as(&code);
 
@@ -1341,10 +1326,10 @@ bool ShrdlRexTest() {
   using TestFunc = uint32_t();
   uint32_t result = exec.get<TestFunc>()();
 
-  return result == 0x7878'0000;
+  EXPECT_EQ(result, 0x7878'0000u);
 }
 
-bool ReadGlobalTest() {
+TEST(AssemblerTestX86_64, ReadGlobal) {
   MachineCode code;
   CodeEmitter as(&code);
   static const uint32_t kData[] __attribute__((aligned(16))) =  // NOLINT
@@ -1372,10 +1357,11 @@ bool ReadGlobalTest() {
 
   munmap(data, 4096);
 
-  return (memcmp(res1, kData, 8) == 0) && (memcmp(res2, kData, 16) == 0);
+  EXPECT_EQ(memcmp(res1, kData, 8), 0);
+  EXPECT_EQ(memcmp(res2, kData, 16), 0);
 }
 
-bool MemShiftTest() {
+TEST(AssemblerTestX86_64, MemShift) {
   MachineCode code;
   CodeEmitter as(&code);
 
@@ -1395,10 +1381,10 @@ bool MemShiftTest() {
   using TestFunc = int(int x);
   int result = exec.get<TestFunc>()(0x10);
 
-  return result == 0x20;
+  EXPECT_EQ(result, 0x20);
 }
 
-bool Call32Test() {
+TEST(AssemblerTestX86_64, Call32) {
   MachineCode mc;
   Assembler assembler(&mc);
 
@@ -1410,19 +1396,20 @@ bool Call32Test() {
   assembler.Finalize();
 
   uint8_t* call_bytes = mc.AddrAs<uint8_t>(0);
-  if (call_bytes[0] != 0xe8 || call_bytes[1] != 0xcc || call_bytes[2] != 0xcc ||
-      call_bytes[3] != 0xcc || call_bytes[4] != 0xcc) {
-    return false;
-  }
+  ASSERT_EQ(call_bytes[0], 0xe8);
+  ASSERT_EQ(call_bytes[1], 0xcc);
+  ASSERT_EQ(call_bytes[2], 0xcc);
+  ASSERT_EQ(call_bytes[3], 0xcc);
+  ASSERT_EQ(call_bytes[4], 0xcc);
 
   mc.InstallUnsafe(out, nullptr);
 
   int32_t expected_disp = kTargetOffset - /* insn size */ 5;
   int32_t actual_disp = *std::bit_cast<int32_t*>(&out[1]);
-  return expected_disp == actual_disp;
+  EXPECT_EQ(expected_disp, actual_disp);
 }
 
-bool Call32RelocTest() {
+TEST(AssemblerTestX86_64, Call32Reloc) {
   MachineCode mc;
   Assembler assembler(&mc);
 
@@ -1442,16 +1429,17 @@ bool Call32RelocTest() {
   assembler.Finalize();
 
   uint8_t* call_bytes = mc.AddrAs<uint8_t>(kExpectedCallPos);
-  if (call_bytes[0] != 0xe8 || call_bytes[1] != 0xcc || call_bytes[2] != 0xcc ||
-      call_bytes[3] != 0xcc || call_bytes[4] != 0xcc) {
-    return false;
-  }
+  ASSERT_EQ(call_bytes[0], 0xe8);
+  ASSERT_EQ(call_bytes[1], 0xcc);
+  ASSERT_EQ(call_bytes[2], 0xcc);
+  ASSERT_EQ(call_bytes[3], 0xcc);
+  ASSERT_EQ(call_bytes[4], 0xcc);
 
   mc.InstallUnsafe(out, nullptr);
 
   int32_t expected_disp = kTargetOffset - kExpectedCallPos - /* insn size */ 5;
   int32_t actual_disp = *std::bit_cast<int32_t*>(&out[kExpectedCallPos + 1]);
-  return expected_disp == actual_disp;
+  EXPECT_EQ(expected_disp, actual_disp);
 }
 
 }  // namespace x86_64
@@ -1486,7 +1474,10 @@ void GenInsnsArch(CodeEmitter* as);
 
 #endif
 
-bool ExhaustiveTest(x86_32_or_x86_64::JumpOptimizations kJumpOptimizations) {
+class X86Common : public ::testing::TestWithParam<x86_32_or_x86_64::JumpOptimizations> {};
+
+TEST_P(X86Common, Exhaustive) {
+  auto kJumpOptimizations = GetParam();
   MachineCode code;
   CodeEmitter as(&code, kJumpOptimizations);
 
@@ -1499,11 +1490,12 @@ bool ExhaustiveTest(x86_32_or_x86_64::JumpOptimizations kJumpOptimizations) {
 #endif
   as.Finalize();
 
-  return CompareCode(
-      berberis_gnu_as_output_start, berberis_gnu_as_output_end, code, CPUArch::kX86_64);
+  EXPECT_TRUE(CompareCode(
+      berberis_gnu_as_output_start, berberis_gnu_as_output_end, code, CPUArch::kX86_64));
 }
 
-bool MixedAssembler(x86_32_or_x86_64::JumpOptimizations kJumpOptimizations) {
+TEST_P(X86Common, Mixed) {
+  auto kJumpOptimizations = GetParam();
   MachineCode code;
   // Note: in mixed mode optimizing assemblers can not be used, but we can use JmpNear to
   // effectively disable optimizations.
@@ -1534,66 +1526,14 @@ bool MixedAssembler(x86_32_or_x86_64::JumpOptimizations kJumpOptimizations) {
   };
   // clang-format on
 
-  return CompareCode(std::begin(kCodeTemplate), std::end(kCodeTemplate), code, CPUArch::kX86_64);
+  EXPECT_TRUE(
+      CompareCode(std::begin(kCodeTemplate), std::end(kCodeTemplate), code, CPUArch::kX86_64));
 }
+
+INSTANTIATE_TEST_SUITE_P(AssemblerTest,
+                         X86Common,
+                         ::testing::Values(x86_32_or_x86_64::JumpOptimizations::kBackwardJumpsOnly,
+                                           x86_32_or_x86_64::JumpOptimizations::kAllJumps));
 #endif
 
 }  // namespace berberis
-
-TEST(Assembler, AssemblerTest) {
-  EXPECT_TRUE(berberis::riscv32::AssemblerTest());
-  EXPECT_TRUE(berberis::riscv64::AssemblerTest());
-  EXPECT_TRUE(berberis::x86_32::AssemblerTest(
-      berberis::x86_32_or_x86_64::JumpOptimizations::kBackwardJumpsOnly));
-  EXPECT_TRUE(
-      berberis::x86_32::AssemblerTest(berberis::x86_32_or_x86_64::JumpOptimizations::kAllJumps));
-  EXPECT_TRUE(berberis::x86_64::AssemblerTest(
-      berberis::x86_32_or_x86_64::JumpOptimizations::kBackwardJumpsOnly));
-  EXPECT_TRUE(
-      berberis::x86_64::AssemblerTest(berberis::x86_32_or_x86_64::JumpOptimizations::kAllJumps));
-  EXPECT_TRUE(berberis::x86_32_or_x86_64::StickyLongJump<berberis::x86_32::Assembler>());
-  EXPECT_TRUE(berberis::x86_32_or_x86_64::StickyLongJump<berberis::x86_64::Assembler>());
-  EXPECT_TRUE(berberis::x86_32_or_x86_64::Cascade4Jumps<berberis::x86_32::Assembler>());
-  EXPECT_TRUE(berberis::x86_32_or_x86_64::Cascade4Jumps<berberis::x86_64::Assembler>());
-  EXPECT_TRUE(berberis::x86_32_or_x86_64::Cascade5Jumps<berberis::x86_32::Assembler>());
-  EXPECT_TRUE(berberis::x86_32_or_x86_64::Cascade5Jumps<berberis::x86_64::Assembler>());
-#if defined(__i386__)
-  EXPECT_TRUE(berberis::x86_32::LabelTest());
-  EXPECT_TRUE(berberis::x86_32::CondTest1());
-  EXPECT_TRUE(berberis::x86_32::CondTest2());
-  EXPECT_TRUE(berberis::x86_32::JccTest());
-  EXPECT_TRUE(berberis::x86_32::ShiftTest());
-  EXPECT_TRUE(berberis::x86_32::LogicTest());
-  EXPECT_TRUE(berberis::x86_32::CallFPTest());
-  EXPECT_TRUE(berberis::x86_32::XmmTest());
-  EXPECT_TRUE(berberis::x86_32::BsrTest());
-  EXPECT_TRUE(berberis::x86_32::ReadGlobalTest());
-#elif defined(__amd64__)
-  EXPECT_TRUE(berberis::x86_64::LabelTest());
-  EXPECT_TRUE(berberis::x86_64::CondTest1());
-  EXPECT_TRUE(berberis::x86_64::CondTest2());
-  EXPECT_TRUE(berberis::x86_64::JccTest());
-  EXPECT_TRUE(berberis::x86_64::ReadWriteTest());
-  EXPECT_TRUE(berberis::x86_64::CallFPTest());
-  EXPECT_TRUE(berberis::x86_64::XmmTest());
-  EXPECT_TRUE(berberis::x86_64::XmmMemTest());
-  EXPECT_TRUE(berberis::x86_64::MovsxblRexTest());
-  EXPECT_TRUE(berberis::x86_64::MovzxblRexTest());
-  EXPECT_TRUE(berberis::x86_64::ShldlRexTest());
-  EXPECT_TRUE(berberis::x86_64::ShrdlRexTest());
-  EXPECT_TRUE(berberis::x86_64::ReadGlobalTest());
-  EXPECT_TRUE(berberis::x86_64::MemShiftTest());
-  EXPECT_TRUE(berberis::x86_64::Call32Test());
-  EXPECT_TRUE(berberis::x86_64::Call32RelocTest());
-#endif
-  // Currently we don't support these tests for riscv.
-  // TODO(b/352784623): Implement for riscv.
-#if defined(__i386__) || defined(__x86_64__)
-  EXPECT_TRUE(
-      berberis::ExhaustiveTest(berberis::x86_32_or_x86_64::JumpOptimizations::kBackwardJumpsOnly));
-  EXPECT_TRUE(berberis::ExhaustiveTest(berberis::x86_32_or_x86_64::JumpOptimizations::kAllJumps));
-  EXPECT_TRUE(
-      berberis::MixedAssembler(berberis::x86_32_or_x86_64::JumpOptimizations::kBackwardJumpsOnly));
-  EXPECT_TRUE(berberis::MixedAssembler(berberis::x86_32_or_x86_64::JumpOptimizations::kAllJumps));
-#endif
-}
