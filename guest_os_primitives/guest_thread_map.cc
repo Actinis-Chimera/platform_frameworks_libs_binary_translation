@@ -30,6 +30,12 @@ GuestThreadMap* GuestThreadMap::GetInstance() {
   return g_guest_thread_map;
 }
 
+void GuestThreadMap::ResetAfterFork() {
+  auto* instance = GetInstance();
+  std::lock_guard<std::mutex> lock(instance->mutex_);
+  instance->map_.clear();
+}
+
 void GuestThreadMap::ResetThreadTable(pid_t tid, GuestThread* thread) {
   std::lock_guard<std::mutex> lock(mutex_);
   map_.clear();
