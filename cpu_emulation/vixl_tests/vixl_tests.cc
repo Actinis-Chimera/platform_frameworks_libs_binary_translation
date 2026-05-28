@@ -14,6 +14,8 @@
  * limitations under the License.
  */
 
+#include "gtest/gtest.h"
+
 #include <cstdint>
 #include <cstring>
 #include <iterator>
@@ -24,7 +26,6 @@
 
 #include "aarch64/decoder-aarch64.h"
 #include "aarch64/simulator-aarch64.h"
-#include "gtest/gtest.h"
 
 #include "berberis/guest_state/guest_addr.h"
 #include "berberis/guest_state/guest_state.h"
