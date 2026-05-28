@@ -38,6 +38,7 @@ cc_test {
                 "comprehensive/arm64/simd/addp_test.cc",
                 "comprehensive/arm64/simd/aese_test.cc",
                 "comprehensive/arm64/simd/dup_test.cc",
+                "comprehensive/arm64/simd/ext_test.cc",
                 "comprehensive/arm64/simd/extend_test.cc",
                 "comprehensive/arm64/simd/fcvtns_test.cc",
                 "comprehensive/arm64/simd/insert_test.cc",
