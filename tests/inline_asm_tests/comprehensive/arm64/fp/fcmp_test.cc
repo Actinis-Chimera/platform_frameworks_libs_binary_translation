@@ -42,6 +42,11 @@ constexpr auto Fcmp_d_zero = ASM_INSN_WRAP_FUNC_R_RES_W_ARG(
     "fcmp %d1, #0.0\n\t"
     "mrs %x0, nzcv");
 
+// --- FCCMP (Floating-point Conditional Compare) Tests ---
+constexpr auto Fccmp_s_eq_5 = ASM_INSN_WRAP_FUNC_F_RES_WWF_ARG("fccmp %s1, %s2, #5, eq");
+constexpr auto Fccmp_d_eq_5 = ASM_INSN_WRAP_FUNC_F_RES_WWF_ARG("fccmp %d1, %d2, #5, eq");
+constexpr auto Fccmp_s_ne_10 = ASM_INSN_WRAP_FUNC_F_RES_WWF_ARG("fccmp %s1, %s2, #10, ne");
+
 // NZCV flags mask
 constexpr uint64_t kNzcvMask = 0xf0000000ULL;
 constexpr uint64_t kFlagN = 0x80000000ULL;
@@ -109,6 +114,41 @@ TEST(Arm64InsnTest, Fcmp_Scalar64_Zero) {
   EXPECT_EQ(Fcmp_d_zero(MakeUInt128(AsU64(2.0), 0)) & kNzcvMask, kCondGreater);
   EXPECT_EQ(Fcmp_d_zero(MakeUInt128(AsU64(-2.0), 0)) & kNzcvMask, kCondLess);
   EXPECT_EQ(Fcmp_d_zero(MakeUInt128(AsU64(0.0), 0)) & kNzcvMask, kCondEqual);
+}
+
+TEST(Arm64InsnTest, Fccmp_Scalar32) {
+  __uint128_t arg1 = MakeUInt128(AsU32(2.0f), 0);
+  __uint128_t arg2 = MakeUInt128(AsU32(3.0f), 0);
+  __uint128_t arg3 = MakeUInt128(AsU32(3.0f), 0);
+  __uint128_t arg4 = MakeUInt128(AsU32(2.0f), 0);
+
+  // 1. Condition passes (initial Z=1 -> eq passes)
+  // 2.0 vs 3.0 (Less) -> expected kCondLess (0x80000000)
+  EXPECT_EQ(Fccmp_s_eq_5(arg1, arg2, kFlagZ) & kNzcvMask, kCondLess);
+  // 3.0 vs 2.0 (Greater) -> expected kCondGreater (0x20000000)
+  EXPECT_EQ(Fccmp_s_eq_5(arg3, arg4, kFlagZ) & kNzcvMask, kCondGreater);
+
+  // 2. Condition fails (initial Z=0 -> eq fails)
+  // expected immediate #5 (0x50000000)
+  EXPECT_EQ(Fccmp_s_eq_5(arg1, arg2, kFlagN) & kNzcvMask, 0x50000000ULL);
+
+  // 3. Condition passes (initial Z=0 -> ne passes)
+  // 3.0 vs 2.0 (Greater) -> expected kCondGreater (0x20000000)
+  EXPECT_EQ(Fccmp_s_ne_10(arg3, arg4, kFlagN) & kNzcvMask, kCondGreater);
+
+  // 4. Condition fails (initial Z=1 -> ne fails)
+  // expected immediate #10 (0xa0000000)
+  EXPECT_EQ(Fccmp_s_ne_10(arg3, arg4, kFlagZ) & kNzcvMask, 0xa0000000ULL);
+}
+
+TEST(Arm64InsnTest, Fccmp_Scalar64) {
+  __uint128_t arg1 = MakeUInt128(AsU64(2.0), 0);
+  __uint128_t arg2 = MakeUInt128(AsU64(3.0), 0);
+
+  // Pass (eq passes with Z=1)
+  EXPECT_EQ(Fccmp_d_eq_5(arg1, arg2, kFlagZ) & kNzcvMask, kCondLess);
+  // Fail (eq fails with Z=0)
+  EXPECT_EQ(Fccmp_d_eq_5(arg1, arg2, kFlagN) & kNzcvMask, 0x50000000ULL);
 }
 
 }  // namespace
