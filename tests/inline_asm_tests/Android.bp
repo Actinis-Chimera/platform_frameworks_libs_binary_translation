@@ -41,6 +41,7 @@ cc_test {
                 "comprehensive/arm64/simd/ext_test.cc",
                 "comprehensive/arm64/simd/extend_test.cc",
                 "comprehensive/arm64/simd/fcvtns_test.cc",
+                "comprehensive/arm64/simd/fmaxnm_test.cc",
                 "comprehensive/arm64/simd/insert_test.cc",
                 "comprehensive/arm64/simd/load_store_test.cc",
                 "comprehensive/arm64/simd/mvn_test.cc",
