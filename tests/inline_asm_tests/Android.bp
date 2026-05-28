@@ -36,6 +36,7 @@ cc_test {
                 "comprehensive/arm64/base/branch_test.cc",
                 "comprehensive/arm64/base/conditional_test.cc",
                 "comprehensive/arm64/fp/fcmp_test.cc",
+                "comprehensive/arm64/fp/fcsel_test.cc",
                 "comprehensive/arm64/fp/fcvtns_scalar_test.cc",
                 "comprehensive/arm64/fp/fmov_test.cc",
                 "comprehensive/arm64/simd/addp_test.cc",
