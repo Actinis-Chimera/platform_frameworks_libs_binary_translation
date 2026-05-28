@@ -1,0 +1,114 @@
+/*
+ * Copyright (C) 2026 The Android Open Source Project
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+#include "gtest/gtest.h"
+
+#include <bit>
+#include <cstdint>
+#include <limits>
+
+#include "utility.h"
+
+namespace {
+
+// --- FCMP (Floating-point Compare) Tests ---
+
+constexpr auto Fcmp_s = ASM_INSN_WRAP_FUNC_R_RES_WW_ARG(
+    "fcmp %s1, %s2\n\t"
+    "mrs %x0, nzcv");
+
+constexpr auto Fcmp_d = ASM_INSN_WRAP_FUNC_R_RES_WW_ARG(
+    "fcmp %d1, %d2\n\t"
+    "mrs %x0, nzcv");
+
+constexpr auto Fcmp_s_zero = ASM_INSN_WRAP_FUNC_R_RES_W_ARG(
+    "fcmp %s1, #0.0\n\t"
+    "mrs %x0, nzcv");
+
+constexpr auto Fcmp_d_zero = ASM_INSN_WRAP_FUNC_R_RES_W_ARG(
+    "fcmp %d1, #0.0\n\t"
+    "mrs %x0, nzcv");
+
+// NZCV flags mask
+constexpr uint64_t kNzcvMask = 0xf0000000ULL;
+constexpr uint64_t kFlagN = 0x80000000ULL;
+constexpr uint64_t kFlagZ = 0x40000000ULL;
+constexpr uint64_t kFlagC = 0x20000000ULL;
+constexpr uint64_t kFlagV = 0x10000000ULL;
+
+constexpr uint64_t kCondEqual = kFlagZ | kFlagC;
+constexpr uint64_t kCondLess = kFlagN;
+constexpr uint64_t kCondGreater = kFlagC;
+constexpr uint64_t kCondUnordered = kFlagC | kFlagV;
+
+uint32_t AsU32(float f) {
+  return std::bit_cast<uint32_t>(f);
+}
+uint64_t AsU64(double d) {
+  return std::bit_cast<uint64_t>(d);
+}
+
+TEST(Arm64InsnTest, Fcmp_Scalar32_Register) {
+  // A < B (2.0 vs 3.0) -> Less than
+  EXPECT_EQ(Fcmp_s(MakeUInt128(AsU32(2.0f), 0), MakeUInt128(AsU32(3.0f), 0)) & kNzcvMask,
+            kCondLess);
+
+  // A > B (3.0 vs 2.0) -> Greater than
+  EXPECT_EQ(Fcmp_s(MakeUInt128(AsU32(3.0f), 0), MakeUInt128(AsU32(2.0f), 0)) & kNzcvMask,
+            kCondGreater);
+
+  // A == B (2.0 vs 2.0) -> Equal
+  EXPECT_EQ(Fcmp_s(MakeUInt128(AsU32(2.0f), 0), MakeUInt128(AsU32(2.0f), 0)) & kNzcvMask,
+            kCondEqual);
+
+  // A vs NaN -> Unordered
+  float nan = std::numeric_limits<float>::quiet_NaN();
+  EXPECT_EQ(Fcmp_s(MakeUInt128(AsU32(2.0f), 0), MakeUInt128(AsU32(nan), 0)) & kNzcvMask,
+            kCondUnordered);
+}
+
+TEST(Arm64InsnTest, Fcmp_Scalar64_Register) {
+  EXPECT_EQ(Fcmp_d(MakeUInt128(AsU64(2.0), 0), MakeUInt128(AsU64(3.0), 0)) & kNzcvMask, kCondLess);
+  EXPECT_EQ(Fcmp_d(MakeUInt128(AsU64(3.0), 0), MakeUInt128(AsU64(2.0), 0)) & kNzcvMask,
+            kCondGreater);
+  EXPECT_EQ(Fcmp_d(MakeUInt128(AsU64(2.0), 0), MakeUInt128(AsU64(2.0), 0)) & kNzcvMask, kCondEqual);
+}
+
+TEST(Arm64InsnTest, Fcmp_Scalar32_Zero) {
+  // A > 0 (2.0 vs 0.0) -> Greater than
+  EXPECT_EQ(Fcmp_s_zero(MakeUInt128(AsU32(2.0f), 0)) & kNzcvMask, kCondGreater);
+
+  // A < 0 (-2.0 vs 0.0) -> Less than
+  EXPECT_EQ(Fcmp_s_zero(MakeUInt128(AsU32(-2.0f), 0)) & kNzcvMask, kCondLess);
+
+  // A == 0 (0.0 vs 0.0) -> Equal
+  EXPECT_EQ(Fcmp_s_zero(MakeUInt128(AsU32(0.0f), 0)) & kNzcvMask, kCondEqual);
+
+  // A == 0 (-0.0 vs 0.0) -> Equal
+  EXPECT_EQ(Fcmp_s_zero(MakeUInt128(AsU32(-0.0f), 0)) & kNzcvMask, kCondEqual);
+
+  // NaN vs 0 -> Unordered
+  float nan = std::numeric_limits<float>::quiet_NaN();
+  EXPECT_EQ(Fcmp_s_zero(MakeUInt128(AsU32(nan), 0)) & kNzcvMask, kCondUnordered);
+}
+
+TEST(Arm64InsnTest, Fcmp_Scalar64_Zero) {
+  EXPECT_EQ(Fcmp_d_zero(MakeUInt128(AsU64(2.0), 0)) & kNzcvMask, kCondGreater);
+  EXPECT_EQ(Fcmp_d_zero(MakeUInt128(AsU64(-2.0), 0)) & kNzcvMask, kCondLess);
+  EXPECT_EQ(Fcmp_d_zero(MakeUInt128(AsU64(0.0), 0)) & kNzcvMask, kCondEqual);
+}
+
+}  // namespace
