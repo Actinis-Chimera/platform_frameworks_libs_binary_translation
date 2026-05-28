@@ -532,4 +532,14 @@
     return {res1, res2, res3, res4};                                                   \
   }
 
+#define ASM_INSN_WRAP_VOID_RWW_ARG(ASM)                               \
+  [](void* addr, __uint128_t val1, __uint128_t val2) {                \
+    asm volatile(ASM : : "r"(addr), "w"(val1), "w"(val2) : "memory"); \
+  }
+
+#define ASM_INSN_WRAP_VOID_R_INOUT_WW_ARG(ASM)                       \
+  [](auto*& ptr, __uint128_t val1, __uint128_t val2) {               \
+    asm volatile(ASM : "+r"(ptr) : "w"(val1), "w"(val2) : "memory"); \
+  }
+
 #endif  // BERBERIS_TESTS_INLINE_ASM_TESTS_UTILITY_AARCH64_H_
