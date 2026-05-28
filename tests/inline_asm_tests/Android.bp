@@ -56,6 +56,7 @@ cc_test {
                 "comprehensive/arm64/simd/sqadd_test.cc",
                 "comprehensive/arm64/simd/sqdmlal_test.cc",
                 "comprehensive/arm64/simd/sshr_test.cc",
+                "comprehensive/arm64/simd/ssra_test.cc",
                 "comprehensive/arm64/simd/structure_store_test.cc",
                 "comprehensive/arm64/simd/suqadd_test.cc",
                 "comprehensive/arm64/simd/tbl_test.cc",
