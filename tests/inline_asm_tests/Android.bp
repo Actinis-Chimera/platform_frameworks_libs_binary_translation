@@ -48,6 +48,7 @@ cc_test {
                 "comprehensive/arm64/simd/mvn_test.cc",
                 "comprehensive/arm64/simd/narrow_high_test.cc",
                 "comprehensive/arm64/simd/rev64_test.cc",
+                "comprehensive/arm64/simd/saddl_test.cc",
                 "comprehensive/arm64/simd/saddlv_test.cc",
                 "comprehensive/arm64/simd/smov_test.cc",
                 "comprehensive/arm64/simd/sqadd_test.cc",
