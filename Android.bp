@@ -398,6 +398,7 @@ BERBERIS_DEV_PRODUCT_HOST_PACKAGES = [
     "berberis_vixl_tests",
     "dwarf_reader",
     "gen_intrinsics_tests",
+    "inline_asm_tests_arm64_vixl",
     "nogrod_unit_tests",
 ]
 

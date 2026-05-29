@@ -26,7 +26,6 @@ cc_test {
             enabled: true,
             srcs: [
                 "comprehensive/arm64/base/adc_test.cc",
-                "comprehensive/arm64/base/adds_test.cc",
                 "comprehensive/arm64/base/adr_test.cc",
                 "comprehensive/arm64/base/adrp_test.cc",
                 "comprehensive/arm64/base/ands_test.cc",
@@ -70,6 +69,7 @@ cc_test {
                 "comprehensive/arm64/simd/uzp1_test.cc",
                 "get_fp64_literal.S",
                 "main_arm64.cc",
+                ":berberis_inline_asm_vixl_tests_srcs",
             ],
             cflags: ["-march=armv8-a+crypto"],
         },
@@ -105,4 +105,21 @@ cc_test {
         },
     },
     static_executable: true,
+}
+
+// This file group exist to run inline_asm_tests_arm64 with VIXL (and, potentially, other
+// simulators).  It shouldn't be used in any other situation.
+filegroup {
+    name: "berberis_inline_asm_vixl_tests_srcs",
+    srcs: [
+        "comprehensive/arm64/base/adds_test.cc",
+    ],
+}
+
+// This “header library” exist to run inline_asm_tests_arm64 with VIXL (and, potentially, other
+// simulators).  It shouldn't be used in any other situation.
+cc_library_headers {
+    name: "libberberis_inline_asm_tests_headers",
+    export_include_dirs: ["."],
+    host_supported: true,
 }
