@@ -2079,6 +2079,26 @@ class ValuesToValues {
     return Skip<kCount, TupleType>(std::forward<TupleType>(tuple));
   }
 
+  template <auto kLambda, auto... extra_lambda_values, typename TupleType>
+  static constexpr decltype(auto) SkipWhileNot(TupleType&& tuple) {
+    constexpr std::size_t kCount =
+        TypesToTypes::TakeSkipNotHelper<typename TypesToTypes::ConcatHelper<TupleType>::Result,
+                                        kLambda,
+                                        extra_lambda_values...>::Produce();
+    return Skip<kCount, TupleType>(std::forward<TupleType>(tuple));
+  }
+
+  template <typename TupleType, auto kLambda, auto... extra_lambda_values>
+  static constexpr decltype(auto) SkipWhileNot(TupleType&& tuple,
+                                               MetaValue<kLambda>,
+                                               MetaValue<extra_lambda_values>...) {
+    constexpr std::size_t kCount =
+        TypesToTypes::TakeSkipNotHelper<typename TypesToTypes::ConcatHelper<TupleType>::Result,
+                                        kLambda,
+                                        extra_lambda_values...>::Produce();
+    return Skip<kCount, TupleType>(std::forward<TupleType>(tuple));
+  }
+
   template <typename InitialValueType,
             auto kLambda,
             auto... extra_lambda_values,
@@ -2127,6 +2147,57 @@ class ValuesToValues {
                        initial_value,
                        kLambda,
                        extra_lambda_values...>();
+    return Skip<kCount, TupleType>(std::forward<TupleType>(tuple));
+  }
+
+  template <typename InitialValueType,
+            auto kLambda,
+            auto... extra_lambda_values,
+            typename TupleType>
+  static constexpr decltype(auto) SkipWhileNotWithTemporary(TupleType&& tuple) {
+    constexpr std::size_t kCount =
+        TakeSkipNotHelper<typename TypesToTypes::ConcatHelper<TupleType>::Result,
+                          InitialValueType{},
+                          kLambda,
+                          extra_lambda_values...>();
+    return Skip<kCount, TupleType>(std::forward<TupleType>(tuple));
+  }
+
+  template <typename InitialValueType,
+            typename TupleType,
+            auto kLambda,
+            auto... extra_lambda_values>
+  static constexpr decltype(auto) SkipWhileNotWithTemporary(TupleType&& tuple,
+                                                            MetaValue<kLambda>,
+                                                            MetaValue<extra_lambda_values>...) {
+    constexpr std::size_t kCount =
+        TakeSkipNotHelper<typename TypesToTypes::ConcatHelper<TupleType>::Result,
+                          InitialValueType{},
+                          kLambda,
+                          extra_lambda_values...>();
+    return Skip<kCount, TupleType>(std::forward<TupleType>(tuple));
+  }
+
+  template <auto initial_value, auto kLambda, auto... extra_lambda_values, typename TupleType>
+  static constexpr decltype(auto) SkipWhileNotWithTemporary(TupleType&& tuple) {
+    constexpr std::size_t kCount =
+        TakeSkipNotHelper<typename TypesToTypes::ConcatHelper<TupleType>::Result,
+                          initial_value,
+                          kLambda,
+                          extra_lambda_values...>();
+    return Skip<kCount, TupleType>(std::forward<TupleType>(tuple));
+  }
+
+  template <auto initial_value, typename TupleType, auto kLambda, auto... extra_lambda_values>
+  static constexpr decltype(auto) SkipWhileNotWithTemporary(TupleType&& tuple,
+                                                            MetaValue<initial_value>,
+                                                            MetaValue<kLambda>,
+                                                            MetaValue<extra_lambda_values>...) {
+    constexpr std::size_t kCount =
+        TakeSkipNotHelper<typename TypesToTypes::ConcatHelper<TupleType>::Result,
+                          initial_value,
+                          kLambda,
+                          extra_lambda_values...>();
     return Skip<kCount, TupleType>(std::forward<TupleType>(tuple));
   }
 
@@ -2183,6 +2254,26 @@ class ValuesToValues {
     return Take<kCount, TupleType>(std::forward<TupleType>(tuple));
   }
 
+  template <auto kLambda, auto... extra_lambda_values, typename TupleType>
+  static constexpr decltype(auto) TakeWhileNot(TupleType&& tuple) {
+    constexpr std::size_t kCount =
+        TypesToTypes::TakeSkipNotHelper<typename TypesToTypes::ConcatHelper<TupleType>::Result,
+                                        kLambda,
+                                        extra_lambda_values...>::Produce();
+    return Take<kCount, TupleType>(std::forward<TupleType>(tuple));
+  }
+
+  template <typename TupleType, auto kLambda, auto... extra_lambda_values>
+  static constexpr decltype(auto) TakeWhileNot(TupleType&& tuple,
+                                               MetaValue<kLambda>,
+                                               MetaValue<extra_lambda_values>...) {
+    constexpr std::size_t kCount =
+        TypesToTypes::TakeSkipNotHelper<typename TypesToTypes::ConcatHelper<TupleType>::Result,
+                                        kLambda,
+                                        extra_lambda_values...>::Produce();
+    return Take<kCount, TupleType>(std::forward<TupleType>(tuple));
+  }
+
   template <typename InitialValueType,
             auto kLambda,
             auto... extra_lambda_values,
@@ -2231,6 +2322,57 @@ class ValuesToValues {
                        initial_value,
                        kLambda,
                        extra_lambda_values...>();
+    return Take<kCount, TupleType>(std::forward<TupleType>(tuple));
+  }
+
+  template <typename InitialValueType,
+            auto kLambda,
+            auto... extra_lambda_values,
+            typename TupleType>
+  static constexpr decltype(auto) TakeWhileNotWithTemporary(TupleType&& tuple) {
+    constexpr std::size_t kCount =
+        TakeSkipNotHelper<typename TypesToTypes::ConcatHelper<TupleType>::Result,
+                          InitialValueType{},
+                          kLambda,
+                          extra_lambda_values...>();
+    return Take<kCount, TupleType>(std::forward<TupleType>(tuple));
+  }
+
+  template <typename InitialValueType,
+            typename TupleType,
+            auto kLambda,
+            auto... extra_lambda_values>
+  static constexpr decltype(auto) TakeWhileNotWithTemporary(TupleType&& tuple,
+                                                            MetaValue<kLambda>,
+                                                            MetaValue<extra_lambda_values>...) {
+    constexpr std::size_t kCount =
+        TakeSkipNotHelper<typename TypesToTypes::ConcatHelper<TupleType>::Result,
+                          InitialValueType{},
+                          kLambda,
+                          extra_lambda_values...>();
+    return Take<kCount, TupleType>(std::forward<TupleType>(tuple));
+  }
+
+  template <auto initial_value, auto kLambda, auto... extra_lambda_values, typename TupleType>
+  static constexpr decltype(auto) TakeWhileNotWithTemporary(TupleType&& tuple) {
+    constexpr std::size_t kCount =
+        TakeSkipNotHelper<typename TypesToTypes::ConcatHelper<TupleType>::Result,
+                          initial_value,
+                          kLambda,
+                          extra_lambda_values...>();
+    return Take<kCount, TupleType>(std::forward<TupleType>(tuple));
+  }
+
+  template <auto initial_value, typename TupleType, auto kLambda, auto... extra_lambda_values>
+  static constexpr decltype(auto) TakeWhileNotWithTemporary(TupleType&& tuple,
+                                                            MetaValue<initial_value>,
+                                                            MetaValue<kLambda>,
+                                                            MetaValue<extra_lambda_values>...) {
+    constexpr std::size_t kCount =
+        TakeSkipNotHelper<typename TypesToTypes::ConcatHelper<TupleType>::Result,
+                          initial_value,
+                          kLambda,
+                          extra_lambda_values...>();
     return Take<kCount, TupleType>(std::forward<TupleType>(tuple));
   }
 
@@ -2367,6 +2509,26 @@ class ValuesToValues {
             return true;
           } else {
             return false;
+          }
+        },
+        value,
+        size);
+    return size;
+  }
+
+  template <typename TupleType, auto initial_value, auto kLambda, auto... extra_lambda_values>
+  static constexpr std::size_t TakeSkipNotHelper() {
+    std::size_t size = 0;
+    auto value = initial_value;
+    // Note: we don't really need the return value of TypesToValues::All here, instead we rely on
+    // the fact that TypesToValues::All stops calculations when it finds first false.
+    TypesToValues::All<TupleType>(
+        []<typename Type>(decltype(initial_value)& value, std::size_t& size) {
+          if (kLambda.template operator()<Type>(value, extra_lambda_values...)) {
+            return false;
+          } else {
+            size++;
+            return true;
           }
         },
         value,
