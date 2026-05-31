@@ -48,7 +48,8 @@
         ASM "\n\t"                               \
         "mrs %x0, nzcv\n\t"                      \
         : "+r"(nzcv)                             \
-        : "r"(arg1));                            \
+        : "r"(arg1)                              \
+        : "cc");                                 \
     return nzcv;                                 \
   }
 
@@ -58,7 +59,8 @@
         ASM "\n\t"                                              \
         "mrs %x0, nzcv\n\t"                                     \
         : "+r"(nzcv)                                            \
-        : "r"(arg1), "r"(arg2));                                \
+        : "r"(arg1), "r"(arg2)                                  \
+        : "cc");                                                \
     return nzcv;                                                \
   }
 
@@ -68,7 +70,8 @@
         ASM "\n\t"                                                    \
         "mrs %x0, nzcv"                                               \
         : "+r"(nzcv)                                                  \
-        : "w"(arg1), "w"(arg2));                                      \
+        : "w"(arg1), "w"(arg2)                                        \
+        : "cc");                                                      \
     return nzcv;                                                      \
   }
 // clang-format on
@@ -185,7 +188,9 @@
     asm("msr nzcv, %x1\n\t"                             \
         ASM "\n\t"                                      \
         "mrs %x1, nzcv\n\t"                             \
-        : "=r"(res), "+r"(nzcv));                       \
+        : "=r"(res), "+r"(nzcv)                         \
+        :                                               \
+        : "cc");                                        \
     return {res, nzcv};                                 \
   }
 
@@ -196,7 +201,8 @@
         ASM "\n\t"                                                     \
         "mrs %x1, nzcv\n\t"                                            \
         : "=r"(res), "+r"(nzcv)                                        \
-        : "r"(arg1));                                                  \
+        : "r"(arg1)                                                    \
+        : "cc");                                                       \
     return {res, nzcv};                                                \
   }
 
@@ -207,7 +213,8 @@
         ASM "\n\t"                                                                    \
         "mrs %x1, nzcv\n\t"                                                           \
         : "=r"(res), "+r"(nzcv)                                                       \
-        : "r"(arg1), "r"(arg2));                                                      \
+        : "r"(arg1), "r"(arg2)                                                        \
+        : "cc");                                                                      \
     return {res, nzcv};                                                               \
   }
 // clang-format on
