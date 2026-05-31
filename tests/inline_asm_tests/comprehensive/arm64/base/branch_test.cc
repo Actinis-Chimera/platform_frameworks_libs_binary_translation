@@ -26,19 +26,19 @@ namespace {
 
 TEST(Arm64InsnTest, B_Unconditional) {
   constexpr auto B = ASM_INSN_WRAP_FUNC_R_RES(
-      "mov %0, #1\n\t"
+      "mov %x0, #1\n\t"
       "b 2f\n\t"
-      "mov %0, #2\n\t"
+      "mov %x0, #2\n\t"
       "2:\n\t");
   EXPECT_EQ(B(), 1U);
 }
 
 TEST(Arm64InsnTest, B_Backward) {
   constexpr auto B = ASM_INSN_WRAP_FUNC_R_RES(
-      "mov %0, #1\n\t"
+      "mov %x0, #1\n\t"
       "b 2f\n\t"
       "1:\n\t"
-      "mov %0, #3\n\t"
+      "mov %x0, #3\n\t"
       "b 3f\n\t"
       "2:\n\t"
       "b 1b\n\t"
@@ -50,40 +50,40 @@ TEST(Arm64InsnTest, B_Backward) {
 
 TEST(Arm64InsnTest, B_cond_EQ_branched) {
   constexpr auto B_eq = ASM_INSN_WRAP_FUNC_EARLY_CLOBBER_R_RES_RR_ARG(
-      "mov %0, #1\n\t"
-      "cmp %1, %2\n\t"
+      "mov %x0, #1\n\t"
+      "cmp %x1, %x2\n\t"
       "b.eq 2f\n\t"
-      "mov %0, #2\n\t"
+      "mov %x0, #2\n\t"
       "2:\n\t");
   EXPECT_EQ(B_eq(10ULL, 10ULL), 1U);
 }
 
 TEST(Arm64InsnTest, B_cond_EQ_fallback) {
   constexpr auto B_eq = ASM_INSN_WRAP_FUNC_EARLY_CLOBBER_R_RES_RR_ARG(
-      "mov %0, #1\n\t"
-      "cmp %1, %2\n\t"
+      "mov %x0, #1\n\t"
+      "cmp %x1, %x2\n\t"
       "b.eq 2f\n\t"
-      "mov %0, #2\n\t"
+      "mov %x0, #2\n\t"
       "2:\n\t");
   EXPECT_EQ(B_eq(10ULL, 20ULL), 2U);
 }
 
 TEST(Arm64InsnTest, B_cond_NE_branched) {
   constexpr auto B_ne = ASM_INSN_WRAP_FUNC_EARLY_CLOBBER_R_RES_RR_ARG(
-      "mov %0, #1\n\t"
-      "cmp %1, %2\n\t"
+      "mov %x0, #1\n\t"
+      "cmp %x1, %x2\n\t"
       "b.ne 2f\n\t"
-      "mov %0, #2\n\t"
+      "mov %x0, #2\n\t"
       "2:\n\t");
   EXPECT_EQ(B_ne(10ULL, 20ULL), 1U);
 }
 
 TEST(Arm64InsnTest, B_cond_NE_fallback) {
   constexpr auto B_ne = ASM_INSN_WRAP_FUNC_EARLY_CLOBBER_R_RES_RR_ARG(
-      "mov %0, #1\n\t"
-      "cmp %1, %2\n\t"
+      "mov %x0, #1\n\t"
+      "cmp %x1, %x2\n\t"
       "b.ne 2f\n\t"
-      "mov %0, #2\n\t"
+      "mov %x0, #2\n\t"
       "2:\n\t");
   EXPECT_EQ(B_ne(10ULL, 10ULL), 2U);
 }
@@ -92,12 +92,12 @@ TEST(Arm64InsnTest, B_cond_NE_fallback) {
 
 TEST(Arm64InsnTest, Bl_And_Ret) {
   constexpr auto Bl = ASM_INSN_WRAP_FUNC_R_RES_CLOBBER(
-      "mov %0, #1\n\t"
+      "mov %x0, #1\n\t"
       "bl 2f\n\t"
-      "mov %0, #3\n\t"
+      "mov %x0, #3\n\t"
       "b 3f\n\t"
       "2:\n\t"
-      "mov %0, #2\n\t"
+      "mov %x0, #2\n\t"
       "ret\n\t"
       "3:\n\t",
       ("x30", "cc"));
@@ -108,10 +108,10 @@ TEST(Arm64InsnTest, Bl_And_Ret) {
 
 TEST(Arm64InsnTest, Br) {
   constexpr auto Br = ASM_INSN_WRAP_FUNC_R_RES(
-      "mov %0, #1\n\t"
+      "mov %x0, #1\n\t"
       "adr x9, 2f\n\t"
       "br x9\n\t"
-      "mov %0, #2\n\t"
+      "mov %x0, #2\n\t"
       "2:\n\t");
   EXPECT_EQ(Br(), 1U);
 }
@@ -120,13 +120,13 @@ TEST(Arm64InsnTest, Br) {
 
 TEST(Arm64InsnTest, Blr) {
   constexpr auto Blr = ASM_INSN_WRAP_FUNC_R_RES_CLOBBER(
-      "mov %0, #1\n\t"
+      "mov %x0, #1\n\t"
       "adr x9, 2f\n\t"
       "blr x9\n\t"
-      "mov %0, #3\n\t"
+      "mov %x0, #3\n\t"
       "b 3f\n\t"
       "2:\n\t"
-      "mov %0, #2\n\t"
+      "mov %x0, #2\n\t"
       "ret\n\t"
       "3:\n\t",
       ("x9", "x30", "cc"));
@@ -136,9 +136,9 @@ TEST(Arm64InsnTest, Blr) {
 // --- CBZ (Compare and Branch on Zero) Tests ---
 
 constexpr auto Cbz64 = ASM_INSN_WRAP_FUNC_EARLY_CLOBBER_R_RES_R_ARG(
-    "mov %0, #1\n\t"
-    "cbz %1, 2f\n\t"
-    "mov %0, #2\n\t"
+    "mov %x0, #1\n\t"
+    "cbz %x1, 2f\n\t"
+    "mov %x0, #2\n\t"
     "2:\n\t");
 
 constexpr auto Cbz32 = ASM_INSN_WRAP_FUNC_EARLY_CLOBBER_R_RES_R_ARG(
@@ -166,9 +166,9 @@ TEST(Arm64InsnTest, Cbz_NonZero_32) {
 // --- CBNZ (Compare and Branch on Non-Zero) Tests ---
 
 constexpr auto Cbnz64 = ASM_INSN_WRAP_FUNC_EARLY_CLOBBER_R_RES_R_ARG(
-    "mov %0, #1\n\t"
-    "cbnz %1, 2f\n\t"
-    "mov %0, #2\n\t"
+    "mov %x0, #1\n\t"
+    "cbnz %x1, 2f\n\t"
+    "mov %x0, #2\n\t"
     "2:\n\t");
 
 constexpr auto Cbnz32 = ASM_INSN_WRAP_FUNC_EARLY_CLOBBER_R_RES_R_ARG(
@@ -196,9 +196,9 @@ TEST(Arm64InsnTest, Cbnz_NonZero_32) {
 // --- TBZ (Test and Branch on Zero) Tests ---
 
 constexpr auto Tbz64 = ASM_INSN_WRAP_FUNC_EARLY_CLOBBER_R_RES_R_ARG(
-    "mov %0, #1\n\t"
-    "tbz %1, #3, 2f\n\t"
-    "mov %0, #2\n\t"
+    "mov %x0, #1\n\t"
+    "tbz %x1, #3, 2f\n\t"
+    "mov %x0, #2\n\t"
     "2:\n\t");
 
 constexpr auto Tbz32 = ASM_INSN_WRAP_FUNC_EARLY_CLOBBER_R_RES_R_ARG(
@@ -226,9 +226,9 @@ TEST(Arm64InsnTest, Tbz_BitOne_32) {
 // --- TBNZ (Test and Branch on Non-Zero) Tests ---
 
 constexpr auto Tbnz64 = ASM_INSN_WRAP_FUNC_EARLY_CLOBBER_R_RES_R_ARG(
-    "mov %0, #1\n\t"
-    "tbnz %1, #3, 2f\n\t"
-    "mov %0, #2\n\t"
+    "mov %x0, #1\n\t"
+    "tbnz %x1, #3, 2f\n\t"
+    "mov %x0, #2\n\t"
     "2:\n\t");
 
 constexpr auto Tbnz32 = ASM_INSN_WRAP_FUNC_EARLY_CLOBBER_R_RES_R_ARG(

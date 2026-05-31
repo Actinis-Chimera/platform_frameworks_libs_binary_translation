@@ -42,7 +42,7 @@ TEST(Arm64InsnTest, InsGeneral) {
   EXPECT_EQ(InsWord(arg, res), MakeUInt128(0xdddd'cccc'2222'bbbbULL, 0x3333'cccc'4444'ddddULL));
 
   // 64-bit (Doubleword)
-  constexpr auto InsDouble = ASM_INSN_WRAP_FUNC_W_RES_R_W0_ARG("ins %0.d[1], %1");
+  constexpr auto InsDouble = ASM_INSN_WRAP_FUNC_W_RES_R_W0_ARG("ins %0.d[1], %x1");
   EXPECT_EQ(InsDouble(arg, res), MakeUInt128(0x1111'aaaa'2222'bbbbULL, 0xffff'eeee'dddd'ccccULL));
 }
 

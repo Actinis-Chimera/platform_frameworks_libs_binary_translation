@@ -25,7 +25,7 @@ namespace {
 // --- BFI (Bitfield Insert) Tests ---
 
 TEST(Arm64InsnTest, Bfi_64) {
-  constexpr auto impl = ASM_INSN_WRAP_FUNC_R_RES_R0_ARG("bfi %0, %1, #4, #8");
+  constexpr auto impl = ASM_INSN_WRAP_FUNC_R_RES_R0_ARG("bfi %x0, %x1, #4, #8");
   uint64_t dst = 0x1111'1111'1111'1111ULL;
   uint64_t src = 0xaaaa'aaaa'aaaa'aaaaULL;
 
@@ -47,7 +47,7 @@ TEST(Arm64InsnTest, Bfi_32) {
 // --- BFC (Bitfield Clear) Tests ---
 
 TEST(Arm64InsnTest, Bfc_64) {
-  constexpr auto impl = ASM_INSN_WRAP_FUNC_R_RES_0_ARG("bfc %0, #4, #8");
+  constexpr auto impl = ASM_INSN_WRAP_FUNC_R_RES_0_ARG("bfc %x0, #4, #8");
   uint64_t dst = 0xffff'ffff'ffff'ffffULL;
 
   // Clear 8 bits starting at bit 4.
@@ -67,7 +67,7 @@ TEST(Arm64InsnTest, Bfc_32) {
 // --- BFXIL (Bitfield Extract and Insert Low) Tests ---
 
 TEST(Arm64InsnTest, Bfxil_64) {
-  constexpr auto impl = ASM_INSN_WRAP_FUNC_R_RES_R0_ARG("bfxil %0, %1, #4, #8");
+  constexpr auto impl = ASM_INSN_WRAP_FUNC_R_RES_R0_ARG("bfxil %x0, %x1, #4, #8");
   uint64_t dst = 0x1111'1111'1111'1111ULL;
   uint64_t src = 0xaaaa'aaaa'aaaa'aaaaULL;
 

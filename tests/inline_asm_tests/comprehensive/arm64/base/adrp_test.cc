@@ -24,9 +24,9 @@ namespace {
 
 TEST(Arm64InsnTest, Adrp_SamePage) {
   constexpr auto AdrpSamePage = ASM_INSN_WRAP_FUNC_RR_RES_CLOBBER(
-      "adrp %0, 1f\n\t"
+      "adrp %x0, 1f\n\t"
       "1:\n\t"
-      "adr %1, 1b\n\t",
+      "adr %x1, 1b\n\t",
       ("cc"));
   auto [adrp_val, pc_val] = AdrpSamePage();
 
@@ -38,8 +38,8 @@ TEST(Arm64InsnTest, Adrp_SamePage) {
 TEST(Arm64InsnTest, Adrp_OffsetPage) {
   constexpr auto AdrpOffsetPage = ASM_INSN_WRAP_FUNC_RR_RES_CLOBBER(
       "1:\n\t"
-      "adrp %0, 1b + 4096\n\t"
-      "adr %1, 1b\n\t",
+      "adrp %x0, 1b + 4096\n\t"
+      "adr %x1, 1b\n\t",
       ("cc"));
   auto [adrp_val, pc_val] = AdrpOffsetPage();
 
@@ -52,8 +52,8 @@ TEST(Arm64InsnTest, Adrp_OffsetPage) {
 TEST(Arm64InsnTest, Adrp_NegativeOffsetPage) {
   constexpr auto AdrpNegativeOffsetPage = ASM_INSN_WRAP_FUNC_RR_RES_CLOBBER(
       "1:\n\t"
-      "adrp %0, 1b - 4096\n\t"
-      "adr %1, 1b\n\t",
+      "adrp %x0, 1b - 4096\n\t"
+      "adr %x1, 1b\n\t",
       ("cc"));
   auto [adrp_val, pc_val] = AdrpNegativeOffsetPage();
 
