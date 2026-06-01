@@ -923,83 +923,85 @@ constexpr bool TestFunc() {
   static_assert(
       std::is_same_v<TypesToTypes::Skip<TupleType<char, const int&&>, 1>, std::tuple<const int&&>>);
 
-  static_assert(std::is_same_v<TypesToTypes::SkipWhile<const TupleType<char, const int>,
-                                                       []<typename T>() { return true; }>,
-                               std::tuple<>>);
-  static_assert(std::is_same_v<
-                TypesToTypes::SkipWhile<const TupleType<char, const int>,
-                                        []<typename T>() { return std::is_same_v<T, const char>; }>,
-                std::tuple<const int>>);
-  static_assert(std::is_same_v<
-                TypesToTypes::SkipWhile<const TupleType<char, const int>,
-                                        []<typename T>() { return std::is_same_v<T, const int>; }>,
-                std::tuple<const char, const int>>);
-
-  static_assert(std::is_same_v<TypesToTypes::SkipWhile<const TupleType<char, const int>&,
-                                                       []<typename T>() { return true; }>,
+  static_assert(std::is_same_v<TypesToTypes::SkipWhileNot<const TupleType<char, const int>,
+                                                          []<typename T>() { return false; }>,
                                std::tuple<>>);
   static_assert(
       std::is_same_v<
-          TypesToTypes::SkipWhile<const TupleType<char, const int>&,
-                                  []<typename T>() { return std::is_same_v<T, const char&>; }>,
+          TypesToTypes::SkipWhileNot<const TupleType<char, const int>,
+                                     []<typename T>() { return !std::is_same_v<T, const char>; }>,
+          std::tuple<const int>>);
+  static_assert(
+      std::is_same_v<
+          TypesToTypes::SkipWhileNot<const TupleType<char, const int>,
+                                     []<typename T>() { return !std::is_same_v<T, const int>; }>,
+          std::tuple<const char, const int>>);
+
+  static_assert(std::is_same_v<TypesToTypes::SkipWhileNot<const TupleType<char, const int>&,
+                                                          []<typename T>() { return false; }>,
+                               std::tuple<>>);
+  static_assert(
+      std::is_same_v<
+          TypesToTypes::SkipWhileNot<const TupleType<char, const int>&,
+                                     []<typename T>() { return !std::is_same_v<T, const char&>; }>,
           std::tuple<const int&>>);
-  static_assert(std::is_same_v<
-                TypesToTypes::SkipWhile<const TupleType<char, const int>&,
-                                        []<typename T>() { return std::is_same_v<T, const int&>; }>,
-                std::tuple<const char&, const int&>>);
+  static_assert(
+      std::is_same_v<
+          TypesToTypes::SkipWhileNot<const TupleType<char, const int>&,
+                                     []<typename T>() { return !std::is_same_v<T, const int&>; }>,
+          std::tuple<const char&, const int&>>);
 
-  static_assert(std::is_same_v<TypesToTypes::SkipWhile<const TupleType<char, const int>&&,
-                                                       []<typename T>() { return true; }>,
+  static_assert(std::is_same_v<TypesToTypes::SkipWhileNot<const TupleType<char, const int>&&,
+                                                          []<typename T>() { return false; }>,
                                std::tuple<>>);
   static_assert(
       std::is_same_v<
-          TypesToTypes::SkipWhile<const TupleType<char, const int>&&,
-                                  []<typename T>() { return std::is_same_v<T, const char&&>; }>,
+          TypesToTypes::SkipWhileNot<const TupleType<char, const int>&&,
+                                     []<typename T>() { return !std::is_same_v<T, const char&&>; }>,
           std::tuple<const int&&>>);
   static_assert(
       std::is_same_v<
-          TypesToTypes::SkipWhile<const TupleType<char, const int>&&,
-                                  []<typename T>() { return std::is_same_v<T, const int&&>; }>,
+          TypesToTypes::SkipWhileNot<const TupleType<char, const int>&&,
+                                     []<typename T>() { return !std::is_same_v<T, const int&&>; }>,
           std::tuple<const char&&, const int&&>>);
 
+  static_assert(std::is_same_v<TypesToTypes::SkipWhileNot<TupleType<char, const int>,
+                                                          []<typename T>() { return false; }>,
+                               std::tuple<>>);
+  static_assert(std::is_same_v<
+                TypesToTypes::SkipWhileNot<TupleType<char, const int>,
+                                           []<typename T>() { return !std::is_same_v<T, char>; }>,
+                std::tuple<const int>>);
   static_assert(
       std::is_same_v<
-          TypesToTypes::SkipWhile<TupleType<char, const int>, []<typename T>() { return true; }>,
-          std::tuple<>>);
-  static_assert(
-      std::is_same_v<TypesToTypes::SkipWhile<TupleType<char, const int>,
-                                             []<typename T>() { return std::is_same_v<T, char>; }>,
-                     std::tuple<const int>>);
-  static_assert(std::is_same_v<
-                TypesToTypes::SkipWhile<TupleType<char, const int>,
-                                        []<typename T>() { return std::is_same_v<T, const int>; }>,
-                std::tuple<char, const int>>);
+          TypesToTypes::SkipWhileNot<TupleType<char, const int>,
+                                     []<typename T>() { return !std::is_same_v<T, const int>; }>,
+          std::tuple<char, const int>>);
 
+  static_assert(std::is_same_v<TypesToTypes::SkipWhileNot<TupleType<char, const int>&,
+                                                          []<typename T>() { return false; }>,
+                               std::tuple<>>);
+  static_assert(std::is_same_v<
+                TypesToTypes::SkipWhileNot<TupleType<char, const int>&,
+                                           []<typename T>() { return !std::is_same_v<T, char&>; }>,
+                std::tuple<const int&>>);
   static_assert(
       std::is_same_v<
-          TypesToTypes::SkipWhile<TupleType<char, const int>&, []<typename T>() { return true; }>,
-          std::tuple<>>);
-  static_assert(
-      std::is_same_v<TypesToTypes::SkipWhile<TupleType<char, const int>&,
-                                             []<typename T>() { return std::is_same_v<T, char&>; }>,
-                     std::tuple<const int&>>);
-  static_assert(std::is_same_v<
-                TypesToTypes::SkipWhile<TupleType<char, const int>&,
-                                        []<typename T>() { return std::is_same_v<T, const int&>; }>,
-                std::tuple<char&, const int&>>);
+          TypesToTypes::SkipWhileNot<TupleType<char, const int>&,
+                                     []<typename T>() { return !std::is_same_v<T, const int&>; }>,
+          std::tuple<char&, const int&>>);
 
-  static_assert(
-      std::is_same_v<
-          TypesToTypes::SkipWhile<TupleType<char, const int>&&, []<typename T>() { return true; }>,
-          std::tuple<>>);
+  static_assert(std::is_same_v<TypesToTypes::SkipWhileNot<TupleType<char, const int>&&,
+                                                          []<typename T>() { return false; }>,
+                               std::tuple<>>);
   static_assert(std::is_same_v<
-                TypesToTypes::SkipWhile<TupleType<char, const int>&&,
-                                        []<typename T>() { return std::is_same_v<T, char&&>; }>,
+                TypesToTypes::SkipWhileNot<TupleType<char, const int>&&,
+                                           []<typename T>() { return !std::is_same_v<T, char&&>; }>,
                 std::tuple<const int&&>>);
   static_assert(
       std::is_same_v<
-          TypesToTypes::SkipWhile<TupleType<char, const int>&&,
-                                  []<typename T>() { return std::is_same_v<T, const int&&>; }>,
+          TypesToTypes::SkipWhileNot<TupleType<char, const int>&&,
+                                     []<typename T>() { return !std::is_same_v<T, const int&&>; }>,
           std::tuple<char&&, const int&&>>);
 
   static_assert(std::is_same_v<TypesToTypes::Span<const TupleType<char, const int>, 1, 2>,
@@ -1055,83 +1057,86 @@ constexpr bool TestFunc() {
   static_assert(
       std::is_same_v<TypesToTypes::Take<TupleType<char, const int>&&, 1>, std::tuple<char&&>>);
 
-  static_assert(std::is_same_v<
-                TypesToTypes::TakeWhile<const TupleType<char, const int>,
-                                        []<typename T>() { return std::is_same_v<T, const int>; }>,
-                std::tuple<>>);
-  static_assert(std::is_same_v<
-                TypesToTypes::TakeWhile<const TupleType<char, const int>,
-                                        []<typename T>() { return std::is_same_v<T, const char>; }>,
-                std::tuple<const char>>);
-  static_assert(std::is_same_v<TypesToTypes::TakeWhile<const TupleType<char, const int>,
-                                                       []<typename T>() { return true; }>,
+  static_assert(
+      std::is_same_v<
+          TypesToTypes::TakeWhileNot<const TupleType<char, const int>,
+                                     []<typename T>() { return !std::is_same_v<T, const int>; }>,
+          std::tuple<>>);
+  static_assert(
+      std::is_same_v<
+          TypesToTypes::TakeWhileNot<const TupleType<char, const int>,
+                                     []<typename T>() { return !std::is_same_v<T, const char>; }>,
+          std::tuple<const char>>);
+  static_assert(std::is_same_v<TypesToTypes::TakeWhileNot<const TupleType<char, const int>,
+                                                          []<typename T>() { return false; }>,
                                std::tuple<const char, const int>>);
 
-  static_assert(std::is_same_v<
-                TypesToTypes::TakeWhile<const TupleType<char, const int>&,
-                                        []<typename T>() { return std::is_same_v<T, const int>; }>,
-                std::tuple<>>);
   static_assert(
       std::is_same_v<
-          TypesToTypes::TakeWhile<const TupleType<char, const int>&,
-                                  []<typename T>() { return std::is_same_v<T, const char&>; }>,
+          TypesToTypes::TakeWhileNot<const TupleType<char, const int>&,
+                                     []<typename T>() { return !std::is_same_v<T, const int>; }>,
+          std::tuple<>>);
+  static_assert(
+      std::is_same_v<
+          TypesToTypes::TakeWhileNot<const TupleType<char, const int>&,
+                                     []<typename T>() { return !std::is_same_v<T, const char&>; }>,
           std::tuple<const char&>>);
-  static_assert(std::is_same_v<TypesToTypes::TakeWhile<const TupleType<char, const int>&,
-                                                       []<typename T>() { return true; }>,
+  static_assert(std::is_same_v<TypesToTypes::TakeWhileNot<const TupleType<char, const int>&,
+                                                          []<typename T>() { return false; }>,
                                std::tuple<const char&, const int&>>);
 
-  static_assert(std::is_same_v<
-                TypesToTypes::TakeWhile<const TupleType<char, const int>&&,
-                                        []<typename T>() { return std::is_same_v<T, const int>; }>,
-                std::tuple<>>);
   static_assert(
       std::is_same_v<
-          TypesToTypes::TakeWhile<const TupleType<char, const int>&&,
-                                  []<typename T>() { return std::is_same_v<T, const char&&>; }>,
+          TypesToTypes::TakeWhileNot<const TupleType<char, const int>&&,
+                                     []<typename T>() { return !std::is_same_v<T, const int>; }>,
+          std::tuple<>>);
+  static_assert(
+      std::is_same_v<
+          TypesToTypes::TakeWhileNot<const TupleType<char, const int>&&,
+                                     []<typename T>() { return !std::is_same_v<T, const char&&>; }>,
           std::tuple<const char&&>>);
-  static_assert(std::is_same_v<TypesToTypes::TakeWhile<const TupleType<char, const int>&&,
-                                                       []<typename T>() { return true; }>,
+  static_assert(std::is_same_v<TypesToTypes::TakeWhileNot<const TupleType<char, const int>&&,
+                                                          []<typename T>() { return false; }>,
                                std::tuple<const char&&, const int&&>>);
 
-  static_assert(std::is_same_v<
-                TypesToTypes::TakeWhile<TupleType<char, const int>,
-                                        []<typename T>() { return std::is_same_v<T, const int>; }>,
-                std::tuple<>>);
-  static_assert(
-      std::is_same_v<TypesToTypes::TakeWhile<TupleType<char, const int>,
-                                             []<typename T>() { return std::is_same_v<T, char>; }>,
-                     std::tuple<char>>);
   static_assert(
       std::is_same_v<
-          TypesToTypes::TakeWhile<TupleType<char, const int>, []<typename T>() { return true; }>,
-          std::tuple<char, const int>>);
-
-  static_assert(std::is_same_v<
-                TypesToTypes::TakeWhile<TupleType<char, const int>&,
-                                        []<typename T>() { return std::is_same_v<T, const int&>; }>,
-                std::tuple<>>);
-  static_assert(
-      std::is_same_v<TypesToTypes::TakeWhile<TupleType<char, const int>&,
-                                             []<typename T>() { return std::is_same_v<T, char&>; }>,
-                     std::tuple<char&>>);
-  static_assert(
-      std::is_same_v<
-          TypesToTypes::TakeWhile<TupleType<char, const int>&, []<typename T>() { return true; }>,
-          std::tuple<char&, const int&>>);
-
-  static_assert(
-      std::is_same_v<
-          TypesToTypes::TakeWhile<TupleType<char, const int>&&,
-                                  []<typename T>() { return std::is_same_v<T, const int&&>; }>,
+          TypesToTypes::TakeWhileNot<TupleType<char, const int>,
+                                     []<typename T>() { return !std::is_same_v<T, const int>; }>,
           std::tuple<>>);
   static_assert(std::is_same_v<
-                TypesToTypes::TakeWhile<TupleType<char, const int>&&,
-                                        []<typename T>() { return std::is_same_v<T, char&&>; }>,
-                std::tuple<char&&>>);
+                TypesToTypes::TakeWhileNot<TupleType<char, const int>,
+                                           []<typename T>() { return !std::is_same_v<T, char>; }>,
+                std::tuple<char>>);
+  static_assert(std::is_same_v<TypesToTypes::TakeWhileNot<TupleType<char, const int>,
+                                                          []<typename T>() { return false; }>,
+                               std::tuple<char, const int>>);
+
   static_assert(
       std::is_same_v<
-          TypesToTypes::TakeWhile<TupleType<char, const int>&&, []<typename T>() { return true; }>,
-          std::tuple<char&&, const int&&>>);
+          TypesToTypes::TakeWhileNot<TupleType<char, const int>&,
+                                     []<typename T>() { return !std::is_same_v<T, const int&>; }>,
+          std::tuple<>>);
+  static_assert(std::is_same_v<
+                TypesToTypes::TakeWhileNot<TupleType<char, const int>&,
+                                           []<typename T>() { return !std::is_same_v<T, char&>; }>,
+                std::tuple<char&>>);
+  static_assert(std::is_same_v<TypesToTypes::TakeWhileNot<TupleType<char, const int>&,
+                                                          []<typename T>() { return false; }>,
+                               std::tuple<char&, const int&>>);
+
+  static_assert(
+      std::is_same_v<
+          TypesToTypes::TakeWhileNot<TupleType<char, const int>&&,
+                                     []<typename T>() { return !std::is_same_v<T, const int&&>; }>,
+          std::tuple<>>);
+  static_assert(std::is_same_v<
+                TypesToTypes::TakeWhileNot<TupleType<char, const int>&&,
+                                           []<typename T>() { return !std::is_same_v<T, char&&>; }>,
+                std::tuple<char&&>>);
+  static_assert(std::is_same_v<TypesToTypes::TakeWhileNot<TupleType<char, const int>&&,
+                                                          []<typename T>() { return false; }>,
+                               std::tuple<char&&, const int&&>>);
 
   // Note that array of references is illegal thus all references are removed in transformation.
   // But you may add or remove const in many ways.

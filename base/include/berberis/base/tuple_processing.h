@@ -685,6 +685,8 @@ class TypesToTypes {
   class TakeHelper;
   template <typename TupleType, auto kLambda, auto... extra_lambda_values>
   class TakeSkipHelper;
+  template <typename TupleType, auto kLambda, auto... extra_lambda_values>
+  class TakeSkipNotHelper;
   template <typename ArrayType, typename TupleType>
   class ToArrayHelper;
   template <typename... Types>
@@ -789,6 +791,9 @@ class TypesToTypes {
   template <typename TupleType, auto kLambda>
   using SkipWhile = Skip<TupleType, TakeSkipHelper<TupleType, kLambda>::Produce()>;
 
+  template <typename TupleType, auto kLambda>
+  using SkipWhileNot = Skip<TupleType, TakeSkipNotHelper<TupleType, kLambda>::Produce()>;
+
   template <typename TupleType, std::size_t kCount>
   using Take =
       typename FlatMapHelper<Enumerate<TupleType>, TakeHelper<TupleType, kCount>{}>::Result;
@@ -798,6 +803,9 @@ class TypesToTypes {
 
   template <typename TupleType, auto kLambda>
   using TakeWhile = Take<TupleType, TakeSkipHelper<TupleType, kLambda>::Produce()>;
+
+  template <typename TupleType, auto kLambda>
+  using TakeWhileNot = Take<TupleType, TakeSkipNotHelper<TupleType, kLambda>::Produce()>;
 
   template <typename ArrayType, typename TupleType = void>
   using ToArray = typename ToArrayHelper<ArrayType, TupleType>::Result;
@@ -1529,6 +1537,27 @@ class TypesToTypes::TakeSkipHelper {
       return true;
     } else {
       return false;
+    }
+  }
+};
+
+template <typename TupleType, auto kLambda, auto... extra_lambda_values>
+class TypesToTypes::TakeSkipNotHelper {
+ public:
+  static constexpr std::size_t Produce() {
+    std::size_t size = 0;
+    // Note: we don't really need the return value of TypesToValues::All here, instead we rely on
+    // the fact that TypesToValues::All stops calculations when it finds first false.
+    TypesToValues::All<TupleType>(TakeSkipNotHelper{}, size);
+    return size;
+  }
+  template <typename Type>
+  constexpr auto operator()(std::size_t& size) const {
+    if (kLambda.template operator()<Type>(extra_lambda_values...)) {
+      return false;
+    } else {
+      size++;
+      return true;
     }
   }
 };
