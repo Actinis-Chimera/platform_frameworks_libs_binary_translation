@@ -2431,6 +2431,27 @@ constexpr bool TestFunc() {
   static_assert(kSkipResult2 == std::tuple{'A'});
   static_assert(std::is_same_v<decltype(kSkipResult2), const std::tuple<char>>);
   // Skip everything.
+  constexpr auto kSkipResult3 =
+      ValuesToValues::SkipWhile<[]<typename T>(const int* kExtraArg1, const int* kExtraArg2) {
+        CHECK_EQ(kExtraArg1, &kForEachInt1);
+        CHECK_EQ(kExtraArg2, &kForEachInt2);
+        return true;
+      },
+                                &kForEachInt1,
+                                &kForEachInt2>(MoveToNonConst(kForEachTupleTypeIn));
+  static_assert(kSkipResult3 == std::tuple{});
+  static_assert(std::is_same_v<decltype(kSkipResult3), const std::tuple<>>);
+  constexpr auto kSkipResult4 =
+      ValuesToValues::SkipWhile(MoveToNonConst(kForEachTupleTypeIn),
+                                kMeta<[]<typename T>(const int* kExtraArg1, const int* kExtraArg2) {
+                                  CHECK_EQ(kExtraArg1, &kForEachInt1);
+                                  CHECK_EQ(kExtraArg2, &kForEachInt2);
+                                  return true;
+                                }>,
+                                kMeta<&kForEachInt1>,
+                                kMeta<&kForEachInt2>);
+  static_assert(kSkipResult4 == std::tuple{});
+  static_assert(std::is_same_v<decltype(kSkipResult4), const std::tuple<>>);
   constexpr auto kSkipResult5 =
       ValuesToValues::SkipWhileNot<[]<typename T>(const int* kExtraArg1, const int* kExtraArg2) {
         CHECK_EQ(kExtraArg1, &kForEachInt1);
@@ -2452,6 +2473,55 @@ constexpr bool TestFunc() {
       kMeta<&kForEachInt2>);
   static_assert(kSkipResult6 == std::tuple{});
   static_assert(std::is_same_v<decltype(kSkipResult6), const std::tuple<>>);
+  constexpr auto kSkipResult7 = ValuesToValues::SkipWhileWithTemporary<
+      std::size_t,
+      []<typename T>(std::size_t& count, const int* kExtraArg1, const int* kExtraArg2) {
+        CHECK_EQ(1 / sizeof(T), count++);
+        CHECK_EQ(kExtraArg1, &kForEachInt1);
+        CHECK_EQ(kExtraArg2, &kForEachInt2);
+        return true;
+      },
+      &kForEachInt1,
+      &kForEachInt2>(MoveToNonConst(kForEachTupleTypeIn));
+  static_assert(kSkipResult7 == std::tuple{});
+  static_assert(std::is_same_v<decltype(kSkipResult7), const std::tuple<>>);
+  constexpr auto kSkipResult8 = ValuesToValues::SkipWhileWithTemporary<std::size_t>(
+      MoveToNonConst(kForEachTupleTypeIn),
+      kMeta<[]<typename T>(std::size_t& count, const int* kExtraArg1, const int* kExtraArg2) {
+        CHECK_EQ(1 / sizeof(T), count++);
+        CHECK_EQ(kExtraArg1, &kForEachInt1);
+        CHECK_EQ(kExtraArg2, &kForEachInt2);
+        return true;
+      }>,
+      kMeta<&kForEachInt1>,
+      kMeta<&kForEachInt2>);
+  static_assert(kSkipResult8 == std::tuple{});
+  static_assert(std::is_same_v<decltype(kSkipResult8), const std::tuple<>>);
+  constexpr auto kSkipResult9 = ValuesToValues::SkipWhileWithTemporary<
+      42,
+      []<typename T>(int& count, const int* kExtraArg1, const int* kExtraArg2) {
+        CHECK_EQ(1 / sizeof(T) + 42, count++);
+        CHECK_EQ(kExtraArg1, &kForEachInt1);
+        CHECK_EQ(kExtraArg2, &kForEachInt2);
+        return true;
+      },
+      &kForEachInt1,
+      &kForEachInt2>(MoveToNonConst(kForEachTupleTypeIn));
+  static_assert(kSkipResult9 == std::tuple{});
+  static_assert(std::is_same_v<decltype(kSkipResult9), const std::tuple<>>);
+  constexpr auto kSkipResult10 = ValuesToValues::SkipWhileWithTemporary(
+      MoveToNonConst(kForEachTupleTypeIn),
+      kMeta<42>,
+      kMeta<[]<typename T>(int& count, const int* kExtraArg1, const int* kExtraArg2) {
+        CHECK_EQ(1 / sizeof(T) + 42, count++);
+        CHECK_EQ(kExtraArg1, &kForEachInt1);
+        CHECK_EQ(kExtraArg2, &kForEachInt2);
+        return true;
+      }>,
+      kMeta<&kForEachInt1>,
+      kMeta<&kForEachInt2>);
+  static_assert(kSkipResult10 == std::tuple{});
+  static_assert(std::is_same_v<decltype(kSkipResult10), const std::tuple<>>);
   constexpr auto kSkipResult11 = ValuesToValues::SkipWhileNotWithTemporary<
       std::size_t,
       []<typename T>(std::size_t& count, const int* kExtraArg1, const int* kExtraArg2) {
@@ -2502,6 +2572,27 @@ constexpr bool TestFunc() {
   static_assert(kSkipResult14 == std::tuple{});
   static_assert(std::is_same_v<decltype(kSkipResult14), const std::tuple<>>);
   // Skip const int& (first one).
+  constexpr auto kSkipResult15 =
+      ValuesToValues::SkipWhile<[]<typename T>(const int* kExtraArg1, const int* kExtraArg2) {
+        CHECK_EQ(kExtraArg1, &kForEachInt1);
+        CHECK_EQ(kExtraArg2, &kForEachInt2);
+        return std::is_same_v<T, const int&>;
+      },
+                                &kForEachInt1,
+                                &kForEachInt2>(MoveToNonConst(kForEachTupleTypeIn));
+  static_assert(kSkipResult15 == std::tuple{'A'});
+  static_assert(std::is_same_v<decltype(kSkipResult15), const std::tuple<char>>);
+  constexpr auto kSkipResult16 =
+      ValuesToValues::SkipWhile(MoveToNonConst(kForEachTupleTypeIn),
+                                kMeta<[]<typename T>(const int* kExtraArg1, const int* kExtraArg2) {
+                                  CHECK_EQ(kExtraArg1, &kForEachInt1);
+                                  CHECK_EQ(kExtraArg2, &kForEachInt2);
+                                  return std::is_same_v<T, const int&>;
+                                }>,
+                                kMeta<&kForEachInt1>,
+                                kMeta<&kForEachInt2>);
+  static_assert(kSkipResult16 == std::tuple{'A'});
+  static_assert(std::is_same_v<decltype(kSkipResult16), const std::tuple<char>>);
   constexpr auto kSkipResult17 =
       ValuesToValues::SkipWhileNot<[]<typename T>(const int* kExtraArg1, const int* kExtraArg2) {
         CHECK_EQ(kExtraArg1, &kForEachInt1);
@@ -2523,6 +2614,55 @@ constexpr bool TestFunc() {
       kMeta<&kForEachInt2>);
   static_assert(kSkipResult18 == std::tuple{'A'});
   static_assert(std::is_same_v<decltype(kSkipResult18), const std::tuple<char>>);
+  constexpr auto kSkipResult19 = ValuesToValues::SkipWhileWithTemporary<
+      42,
+      []<typename T>(int& count, const int* kExtraArg1, const int* kExtraArg2) {
+        CHECK_EQ(1 / sizeof(T) + 42, count++);
+        CHECK_EQ(kExtraArg1, &kForEachInt1);
+        CHECK_EQ(kExtraArg2, &kForEachInt2);
+        return std::is_same_v<T, const int&>;
+      },
+      &kForEachInt1,
+      &kForEachInt2>(MoveToNonConst(kForEachTupleTypeIn));
+  static_assert(kSkipResult19 == std::tuple{'A'});
+  static_assert(std::is_same_v<decltype(kSkipResult19), const std::tuple<char>>);
+  constexpr auto kSkipResult20 = ValuesToValues::SkipWhileWithTemporary(
+      MoveToNonConst(kForEachTupleTypeIn),
+      kMeta<42>,
+      kMeta<[]<typename T>(int& count, const int* kExtraArg1, const int* kExtraArg2) {
+        CHECK_EQ(1 / sizeof(T) + 42, count++);
+        CHECK_EQ(kExtraArg1, &kForEachInt1);
+        CHECK_EQ(kExtraArg2, &kForEachInt2);
+        return std::is_same_v<T, const int&>;
+      }>,
+      kMeta<&kForEachInt1>,
+      kMeta<&kForEachInt2>);
+  static_assert(kSkipResult20 == std::tuple{'A'});
+  static_assert(std::is_same_v<decltype(kSkipResult20), const std::tuple<char>>);
+  constexpr auto kSkipResult21 = ValuesToValues::SkipWhileWithTemporary<
+      std::size_t,
+      []<typename T>(std::size_t& count, const int* kExtraArg1, const int* kExtraArg2) {
+        CHECK_EQ(1 / sizeof(T), count++);
+        CHECK_EQ(kExtraArg1, &kForEachInt1);
+        CHECK_EQ(kExtraArg2, &kForEachInt2);
+        return std::is_same_v<T, const int&>;
+      },
+      &kForEachInt1,
+      &kForEachInt2>(MoveToNonConst(kForEachTupleTypeIn));
+  static_assert(kSkipResult21 == std::tuple{'A'});
+  static_assert(std::is_same_v<decltype(kSkipResult21), const std::tuple<char>>);
+  constexpr auto kSkipResult22 = ValuesToValues::SkipWhileWithTemporary<std::size_t>(
+      MoveToNonConst(kForEachTupleTypeIn),
+      kMeta<[]<typename T>(std::size_t& count, const int* kExtraArg1, const int* kExtraArg2) {
+        CHECK_EQ(1 / sizeof(T), count++);
+        CHECK_EQ(kExtraArg1, &kForEachInt1);
+        CHECK_EQ(kExtraArg2, &kForEachInt2);
+        return std::is_same_v<T, const int&>;
+      }>,
+      kMeta<&kForEachInt1>,
+      kMeta<&kForEachInt2>);
+  static_assert(kSkipResult22 == std::tuple{'A'});
+  static_assert(std::is_same_v<decltype(kSkipResult22), const std::tuple<char>>);
   constexpr auto kSkipResult23 = ValuesToValues::SkipWhileNotWithTemporary<
       42,
       []<typename T>(int& count, const int* kExtraArg1, const int* kExtraArg2) {
@@ -2573,6 +2713,27 @@ constexpr bool TestFunc() {
   static_assert(kSkipResult26 == std::tuple{'A'});
   static_assert(std::is_same_v<decltype(kSkipResult26), const std::tuple<char>>);
   // Skip char (none, first one doesn't match).
+  constexpr auto kSkipResult27 =
+      ValuesToValues::SkipWhile<[]<typename T>(const int* kExtraArg1, const int* kExtraArg2) {
+        CHECK_EQ(kExtraArg1, &kForEachInt1);
+        CHECK_EQ(kExtraArg2, &kForEachInt2);
+        return std::is_same_v<T, char>;
+      },
+                                &kForEachInt1,
+                                &kForEachInt2>(MoveToNonConst(kForEachTupleTypeIn));
+  static_assert(kSkipResult27 == std::tuple{kForEachInt1, 'A'});
+  static_assert(std::is_same_v<decltype(kSkipResult27), const std::tuple<const int&, char>>);
+  constexpr auto kSkipResult28 =
+      ValuesToValues::SkipWhile(MoveToNonConst(kForEachTupleTypeIn),
+                                kMeta<[]<typename T>(const int* kExtraArg1, const int* kExtraArg2) {
+                                  CHECK_EQ(kExtraArg1, &kForEachInt1);
+                                  CHECK_EQ(kExtraArg2, &kForEachInt2);
+                                  return std::is_same_v<T, char>;
+                                }>,
+                                kMeta<&kForEachInt1>,
+                                kMeta<&kForEachInt2>);
+  static_assert(kSkipResult28 == std::tuple{kForEachInt1, 'A'});
+  static_assert(std::is_same_v<decltype(kSkipResult28), const std::tuple<const int&, char>>);
   constexpr auto kSkipResult29 =
       ValuesToValues::SkipWhileNot<[]<typename T>(const int* kExtraArg1, const int* kExtraArg2) {
         CHECK_EQ(kExtraArg1, &kForEachInt1);
@@ -2594,6 +2755,55 @@ constexpr bool TestFunc() {
       kMeta<&kForEachInt2>);
   static_assert(kSkipResult30 == std::tuple{kForEachInt1, 'A'});
   static_assert(std::is_same_v<decltype(kSkipResult30), const std::tuple<const int&, char>>);
+  constexpr auto kSkipResult31 = ValuesToValues::SkipWhileWithTemporary<
+      std::size_t,
+      []<typename T>(std::size_t& count, const int* kExtraArg1, const int* kExtraArg2) {
+        CHECK_EQ(1 / sizeof(T), count++);
+        CHECK_EQ(kExtraArg1, &kForEachInt1);
+        CHECK_EQ(kExtraArg2, &kForEachInt2);
+        return std::is_same_v<T, char>;
+      },
+      &kForEachInt1,
+      &kForEachInt2>(MoveToNonConst(kForEachTupleTypeIn));
+  static_assert(kSkipResult31 == std::tuple{kForEachInt1, 'A'});
+  static_assert(std::is_same_v<decltype(kSkipResult31), const std::tuple<const int&, char>>);
+  constexpr auto kSkipResult32 = ValuesToValues::SkipWhileWithTemporary<std::size_t>(
+      MoveToNonConst(kForEachTupleTypeIn),
+      kMeta<[]<typename T>(std::size_t& count, const int* kExtraArg1, const int* kExtraArg2) {
+        CHECK_EQ(1 / sizeof(T), count++);
+        CHECK_EQ(kExtraArg1, &kForEachInt1);
+        CHECK_EQ(kExtraArg2, &kForEachInt2);
+        return std::is_same_v<T, char>;
+      }>,
+      kMeta<&kForEachInt1>,
+      kMeta<&kForEachInt2>);
+  static_assert(kSkipResult32 == std::tuple{kForEachInt1, 'A'});
+  static_assert(std::is_same_v<decltype(kSkipResult32), const std::tuple<const int&, char>>);
+  constexpr auto kSkipResult33 = ValuesToValues::SkipWhileWithTemporary<
+      42,
+      []<typename T>(int& count, const int* kExtraArg1, const int* kExtraArg2) {
+        CHECK_EQ(1 / sizeof(T) + 42, count++);
+        CHECK_EQ(kExtraArg1, &kForEachInt1);
+        CHECK_EQ(kExtraArg2, &kForEachInt2);
+        return std::is_same_v<T, char>;
+      },
+      &kForEachInt1,
+      &kForEachInt2>(MoveToNonConst(kForEachTupleTypeIn));
+  static_assert(kSkipResult33 == std::tuple{kForEachInt1, 'A'});
+  static_assert(std::is_same_v<decltype(kSkipResult33), const std::tuple<const int&, char>>);
+  constexpr auto kSkipResult34 = ValuesToValues::SkipWhileWithTemporary(
+      MoveToNonConst(kForEachTupleTypeIn),
+      kMeta<42>,
+      kMeta<[]<typename T>(int& count, const int* kExtraArg1, const int* kExtraArg2) {
+        CHECK_EQ(1 / sizeof(T) + 42, count++);
+        CHECK_EQ(kExtraArg1, &kForEachInt1);
+        CHECK_EQ(kExtraArg2, &kForEachInt2);
+        return std::is_same_v<T, char>;
+      }>,
+      kMeta<&kForEachInt1>,
+      kMeta<&kForEachInt2>);
+  static_assert(kSkipResult34 == std::tuple{kForEachInt1, 'A'});
+  static_assert(std::is_same_v<decltype(kSkipResult34), const std::tuple<const int&, char>>);
   constexpr auto kSkipResult35 = ValuesToValues::SkipWhileNotWithTemporary<
       std::size_t,
       []<typename T>(std::size_t& count, const int* kExtraArg1, const int* kExtraArg2) {
@@ -2669,6 +2879,27 @@ constexpr bool TestFunc() {
   static_assert(kTakeResult2 == std::tuple{kForEachInt1});
   static_assert(std::is_same_v<decltype(kTakeResult2), const std::tuple<const int&>>);
   // Take char (none, first one doesn't match).
+  constexpr auto kTakeResult3 =
+      ValuesToValues::TakeWhile<[]<typename T>(const int* kExtraArg1, const int* kExtraArg2) {
+        CHECK_EQ(kExtraArg1, &kForEachInt1);
+        CHECK_EQ(kExtraArg2, &kForEachInt2);
+        return std::is_same_v<T, char>;
+      },
+                                &kForEachInt1,
+                                &kForEachInt2>(MoveToNonConst(kForEachTupleTypeIn));
+  static_assert(kTakeResult3 == std::tuple{});
+  static_assert(std::is_same_v<decltype(kTakeResult3), const std::tuple<>>);
+  constexpr auto kTakeResult4 =
+      ValuesToValues::TakeWhile(MoveToNonConst(kForEachTupleTypeIn),
+                                kMeta<[]<typename T>(const int* kExtraArg1, const int* kExtraArg2) {
+                                  CHECK_EQ(kExtraArg1, &kForEachInt1);
+                                  CHECK_EQ(kExtraArg2, &kForEachInt2);
+                                  return std::is_same_v<T, char>;
+                                }>,
+                                kMeta<&kForEachInt1>,
+                                kMeta<&kForEachInt2>);
+  static_assert(kTakeResult4 == std::tuple{});
+  static_assert(std::is_same_v<decltype(kTakeResult4), const std::tuple<>>);
   constexpr auto kTakeResult5 =
       ValuesToValues::TakeWhileNot<[]<typename T>(const int* kExtraArg1, const int* kExtraArg2) {
         CHECK_EQ(kExtraArg1, &kForEachInt1);
@@ -2690,6 +2921,55 @@ constexpr bool TestFunc() {
       kMeta<&kForEachInt2>);
   static_assert(kTakeResult6 == std::tuple{});
   static_assert(std::is_same_v<decltype(kTakeResult6), const std::tuple<>>);
+  constexpr auto kTakeResult7 = ValuesToValues::TakeWhileWithTemporary<
+      std::size_t,
+      []<typename T>(std::size_t& count, const int* kExtraArg1, const int* kExtraArg2) {
+        CHECK_EQ(1 / sizeof(T), count++);
+        CHECK_EQ(kExtraArg1, &kForEachInt1);
+        CHECK_EQ(kExtraArg2, &kForEachInt2);
+        return std::is_same_v<T, char>;
+      },
+      &kForEachInt1,
+      &kForEachInt2>(MoveToNonConst(kForEachTupleTypeIn));
+  static_assert(kTakeResult7 == std::tuple{});
+  static_assert(std::is_same_v<decltype(kTakeResult7), const std::tuple<>>);
+  constexpr auto kTakeResult8 = ValuesToValues::TakeWhileWithTemporary<std::size_t>(
+      MoveToNonConst(kForEachTupleTypeIn),
+      kMeta<[]<typename T>(std::size_t& count, const int* kExtraArg1, const int* kExtraArg2) {
+        CHECK_EQ(1 / sizeof(T), count++);
+        CHECK_EQ(kExtraArg1, &kForEachInt1);
+        CHECK_EQ(kExtraArg2, &kForEachInt2);
+        return std::is_same_v<T, char>;
+      }>,
+      kMeta<&kForEachInt1>,
+      kMeta<&kForEachInt2>);
+  static_assert(kTakeResult8 == std::tuple{});
+  static_assert(std::is_same_v<decltype(kTakeResult8), const std::tuple<>>);
+  constexpr auto kTakeResult9 = ValuesToValues::TakeWhileWithTemporary<
+      42,
+      []<typename T>(int& count, const int* kExtraArg1, const int* kExtraArg2) {
+        CHECK_EQ(1 / sizeof(T) + 42, count++);
+        CHECK_EQ(kExtraArg1, &kForEachInt1);
+        CHECK_EQ(kExtraArg2, &kForEachInt2);
+        return std::is_same_v<T, char>;
+      },
+      &kForEachInt1,
+      &kForEachInt2>(MoveToNonConst(kForEachTupleTypeIn));
+  static_assert(kTakeResult9 == std::tuple{});
+  static_assert(std::is_same_v<decltype(kTakeResult9), const std::tuple<>>);
+  constexpr auto kTakeResult10 = ValuesToValues::TakeWhileWithTemporary(
+      MoveToNonConst(kForEachTupleTypeIn),
+      kMeta<42>,
+      kMeta<[]<typename T>(int& count, const int* kExtraArg1, const int* kExtraArg2) {
+        CHECK_EQ(1 / sizeof(T) + 42, count++);
+        CHECK_EQ(kExtraArg1, &kForEachInt1);
+        CHECK_EQ(kExtraArg2, &kForEachInt2);
+        return std::is_same_v<T, char>;
+      }>,
+      kMeta<&kForEachInt1>,
+      kMeta<&kForEachInt2>);
+  static_assert(kTakeResult10 == std::tuple{});
+  static_assert(std::is_same_v<decltype(kTakeResult10), const std::tuple<>>);
   constexpr auto kTakeResult11 = ValuesToValues::TakeWhileNotWithTemporary<
       std::size_t,
       []<typename T>(std::size_t& count, const int* kExtraArg1, const int* kExtraArg2) {
@@ -2740,6 +3020,27 @@ constexpr bool TestFunc() {
   static_assert(kTakeResult14 == std::tuple{});
   static_assert(std::is_same_v<decltype(kTakeResult14), const std::tuple<>>);
   // Take const int& (first one).
+  constexpr auto kTakeResult15 =
+      ValuesToValues::TakeWhile<[]<typename T>(const int* kExtraArg1, const int* kExtraArg2) {
+        CHECK_EQ(kExtraArg1, &kForEachInt1);
+        CHECK_EQ(kExtraArg2, &kForEachInt2);
+        return std::is_same_v<T, const int&>;
+      },
+                                &kForEachInt1,
+                                &kForEachInt2>(MoveToNonConst(kForEachTupleTypeIn));
+  static_assert(kTakeResult15 == std::tuple{kForEachInt1});
+  static_assert(std::is_same_v<decltype(kTakeResult15), const std::tuple<const int&>>);
+  constexpr auto kTakeResult16 =
+      ValuesToValues::TakeWhile(MoveToNonConst(kForEachTupleTypeIn),
+                                kMeta<[]<typename T>(const int* kExtraArg1, const int* kExtraArg2) {
+                                  CHECK_EQ(kExtraArg1, &kForEachInt1);
+                                  CHECK_EQ(kExtraArg2, &kForEachInt2);
+                                  return std::is_same_v<T, const int&>;
+                                }>,
+                                kMeta<&kForEachInt1>,
+                                kMeta<&kForEachInt2>);
+  static_assert(kTakeResult16 == std::tuple{kForEachInt1});
+  static_assert(std::is_same_v<decltype(kTakeResult16), const std::tuple<const int&>>);
   constexpr auto kTakeResult17 =
       ValuesToValues::TakeWhileNot<[]<typename T>(const int* kExtraArg1, const int* kExtraArg2) {
         CHECK_EQ(kExtraArg1, &kForEachInt1);
@@ -2761,6 +3062,55 @@ constexpr bool TestFunc() {
       kMeta<&kForEachInt2>);
   static_assert(kTakeResult18 == std::tuple{kForEachInt1});
   static_assert(std::is_same_v<decltype(kTakeResult18), const std::tuple<const int&>>);
+  constexpr auto kTakeResult19 = ValuesToValues::TakeWhileWithTemporary<
+      std::size_t,
+      []<typename T>(std::size_t& count, const int* kExtraArg1, const int* kExtraArg2) {
+        CHECK_EQ(1 / sizeof(T), count++);
+        CHECK_EQ(kExtraArg1, &kForEachInt1);
+        CHECK_EQ(kExtraArg2, &kForEachInt2);
+        return std::is_same_v<T, const int&>;
+      },
+      &kForEachInt1,
+      &kForEachInt2>(MoveToNonConst(kForEachTupleTypeIn));
+  static_assert(kTakeResult19 == std::tuple{kForEachInt1});
+  static_assert(std::is_same_v<decltype(kTakeResult19), const std::tuple<const int&>>);
+  constexpr auto kTakeResult20 = ValuesToValues::TakeWhileWithTemporary<std::size_t>(
+      MoveToNonConst(kForEachTupleTypeIn),
+      kMeta<[]<typename T>(std::size_t& count, const int* kExtraArg1, const int* kExtraArg2) {
+        CHECK_EQ(1 / sizeof(T), count++);
+        CHECK_EQ(kExtraArg1, &kForEachInt1);
+        CHECK_EQ(kExtraArg2, &kForEachInt2);
+        return std::is_same_v<T, const int&>;
+      }>,
+      kMeta<&kForEachInt1>,
+      kMeta<&kForEachInt2>);
+  static_assert(kTakeResult20 == std::tuple{kForEachInt1});
+  static_assert(std::is_same_v<decltype(kTakeResult20), const std::tuple<const int&>>);
+  constexpr auto kTakeResult21 = ValuesToValues::TakeWhileWithTemporary<
+      42,
+      []<typename T>(int& count, const int* kExtraArg1, const int* kExtraArg2) {
+        CHECK_EQ(1 / sizeof(T) + 42, count++);
+        CHECK_EQ(kExtraArg1, &kForEachInt1);
+        CHECK_EQ(kExtraArg2, &kForEachInt2);
+        return std::is_same_v<T, const int&>;
+      },
+      &kForEachInt1,
+      &kForEachInt2>(MoveToNonConst(kForEachTupleTypeIn));
+  static_assert(kTakeResult21 == std::tuple{kForEachInt1});
+  static_assert(std::is_same_v<decltype(kTakeResult21), const std::tuple<const int&>>);
+  constexpr auto kTakeResult22 = ValuesToValues::TakeWhileWithTemporary(
+      MoveToNonConst(kForEachTupleTypeIn),
+      kMeta<42>,
+      kMeta<[]<typename T>(int& count, const int* kExtraArg1, const int* kExtraArg2) {
+        CHECK_EQ(1 / sizeof(T) + 42, count++);
+        CHECK_EQ(kExtraArg1, &kForEachInt1);
+        CHECK_EQ(kExtraArg2, &kForEachInt2);
+        return std::is_same_v<T, const int&>;
+      }>,
+      kMeta<&kForEachInt1>,
+      kMeta<&kForEachInt2>);
+  static_assert(kTakeResult22 == std::tuple{kForEachInt1});
+  static_assert(std::is_same_v<decltype(kTakeResult22), const std::tuple<const int&>>);
   constexpr auto kTakeResult23 = ValuesToValues::TakeWhileNotWithTemporary<
       std::size_t,
       []<typename T>(std::size_t& count, const int* kExtraArg1, const int* kExtraArg2) {
@@ -2811,6 +3161,27 @@ constexpr bool TestFunc() {
   static_assert(kTakeResult26 == std::tuple{kForEachInt1});
   static_assert(std::is_same_v<decltype(kTakeResult26), const std::tuple<const int&>>);
   // Take everything.
+  constexpr auto kTakeResult27 =
+      ValuesToValues::TakeWhile<[]<typename T>(const int* kExtraArg1, const int* kExtraArg2) {
+        CHECK_EQ(kExtraArg1, &kForEachInt1);
+        CHECK_EQ(kExtraArg2, &kForEachInt2);
+        return true;
+      },
+                                &kForEachInt1,
+                                &kForEachInt2>(MoveToNonConst(kForEachTupleTypeIn));
+  static_assert(kTakeResult27 == std::tuple{kForEachInt1, 'A'});
+  static_assert(std::is_same_v<decltype(kTakeResult27), const std::tuple<const int&, char>>);
+  constexpr auto kTakeResult28 =
+      ValuesToValues::TakeWhile(MoveToNonConst(kForEachTupleTypeIn),
+                                kMeta<[]<typename T>(const int* kExtraArg1, const int* kExtraArg2) {
+                                  CHECK_EQ(kExtraArg1, &kForEachInt1);
+                                  CHECK_EQ(kExtraArg2, &kForEachInt2);
+                                  return true;
+                                }>,
+                                kMeta<&kForEachInt1>,
+                                kMeta<&kForEachInt2>);
+  static_assert(kTakeResult28 == std::tuple{kForEachInt1, 'A'});
+  static_assert(std::is_same_v<decltype(kTakeResult28), const std::tuple<const int&, char>>);
   constexpr auto kTakeResult29 =
       ValuesToValues::TakeWhileNot<[]<typename T>(const int* kExtraArg1, const int* kExtraArg2) {
         CHECK_EQ(kExtraArg1, &kForEachInt1);
@@ -2832,6 +3203,55 @@ constexpr bool TestFunc() {
       kMeta<&kForEachInt2>);
   static_assert(kTakeResult30 == std::tuple{kForEachInt1, 'A'});
   static_assert(std::is_same_v<decltype(kTakeResult30), const std::tuple<const int&, char>>);
+  constexpr auto kTakeResult31 = ValuesToValues::TakeWhileWithTemporary<
+      std::size_t,
+      []<typename T>(std::size_t& count, const int* kExtraArg1, const int* kExtraArg2) {
+        CHECK_EQ(1 / sizeof(T), count++);
+        CHECK_EQ(kExtraArg1, &kForEachInt1);
+        CHECK_EQ(kExtraArg2, &kForEachInt2);
+        return true;
+      },
+      &kForEachInt1,
+      &kForEachInt2>(MoveToNonConst(kForEachTupleTypeIn));
+  static_assert(kTakeResult31 == std::tuple{kForEachInt1, 'A'});
+  static_assert(std::is_same_v<decltype(kTakeResult31), const std::tuple<const int&, char>>);
+  constexpr auto kTakeResult32 = ValuesToValues::TakeWhileWithTemporary<std::size_t>(
+      MoveToNonConst(kForEachTupleTypeIn),
+      kMeta<[]<typename T>(std::size_t& count, const int* kExtraArg1, const int* kExtraArg2) {
+        CHECK_EQ(1 / sizeof(T), count++);
+        CHECK_EQ(kExtraArg1, &kForEachInt1);
+        CHECK_EQ(kExtraArg2, &kForEachInt2);
+        return true;
+      }>,
+      kMeta<&kForEachInt1>,
+      kMeta<&kForEachInt2>);
+  static_assert(kTakeResult32 == std::tuple{kForEachInt1, 'A'});
+  static_assert(std::is_same_v<decltype(kTakeResult32), const std::tuple<const int&, char>>);
+  constexpr auto kTakeResult33 = ValuesToValues::TakeWhileWithTemporary<
+      42,
+      []<typename T>(int& count, const int* kExtraArg1, const int* kExtraArg2) {
+        CHECK_EQ(1 / sizeof(T) + 42, count++);
+        CHECK_EQ(kExtraArg1, &kForEachInt1);
+        CHECK_EQ(kExtraArg2, &kForEachInt2);
+        return true;
+      },
+      &kForEachInt1,
+      &kForEachInt2>(MoveToNonConst(kForEachTupleTypeIn));
+  static_assert(kTakeResult33 == std::tuple{kForEachInt1, 'A'});
+  static_assert(std::is_same_v<decltype(kTakeResult33), const std::tuple<const int&, char>>);
+  constexpr auto kTakeResult34 = ValuesToValues::TakeWhileWithTemporary(
+      MoveToNonConst(kForEachTupleTypeIn),
+      kMeta<42>,
+      kMeta<[]<typename T>(int& count, const int* kExtraArg1, const int* kExtraArg2) {
+        CHECK_EQ(1 / sizeof(T) + 42, count++);
+        CHECK_EQ(kExtraArg1, &kForEachInt1);
+        CHECK_EQ(kExtraArg2, &kForEachInt2);
+        return true;
+      }>,
+      kMeta<&kForEachInt1>,
+      kMeta<&kForEachInt2>);
+  static_assert(kTakeResult34 == std::tuple{kForEachInt1, 'A'});
+  static_assert(std::is_same_v<decltype(kTakeResult34), const std::tuple<const int&, char>>);
   constexpr auto kTakeResult35 = ValuesToValues::TakeWhileNotWithTemporary<
       std::size_t,
       []<typename T>(std::size_t& count, const int* kExtraArg1, const int* kExtraArg2) {
