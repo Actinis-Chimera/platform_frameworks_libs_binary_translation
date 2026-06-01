@@ -25,7 +25,7 @@ namespace {
 // --- ASR (Immediate) Tests ---
 
 TEST(Arm64InsnTest, Asr_Imm64) {
-  constexpr auto impl = ASM_INSN_WRAP_FUNC_R_RES_R_ARG("asr %0, %1, #4");
+  constexpr auto impl = ASM_INSN_WRAP_FUNC_R_RES_R_ARG("asr %x0, %x1, #4");
 
   // Shift positive
   EXPECT_EQ(impl(0x1230ULL), 0x123ULL);
@@ -47,7 +47,7 @@ TEST(Arm64InsnTest, Asr_Imm32) {
 // --- ASRV (Variable) Tests ---
 
 TEST(Arm64InsnTest, Asrv_64) {
-  constexpr auto impl = ASM_INSN_WRAP_FUNC_R_RES_RR_ARG("asrv %0, %1, %2");
+  constexpr auto impl = ASM_INSN_WRAP_FUNC_R_RES_RR_ARG("asrv %x0, %x1, %x2");
 
   // Positive
   EXPECT_EQ(impl(0x1230ULL, 4ULL), 0x123ULL);

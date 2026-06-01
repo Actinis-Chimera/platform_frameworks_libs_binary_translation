@@ -36,14 +36,14 @@ TEST(Arm64InsnTest, LdpQ) {
   __uint128_t res2 = 0;
 
   // LDP standard offset (0 bytes)
-  asm volatile("ldp %q0, %q1, [%2]" : "=w"(res1), "=w"(res2) : "r"(buffer) : "memory");
+  asm volatile("ldp %q0, %q1, [%x2]" : "=w"(res1), "=w"(res2) : "r"(buffer) : "memory");
   EXPECT_EQ(res1, MakeUInt128(0x1111'2222'3333'4444ULL, 0x5555'6666'7777'8888ULL));
   EXPECT_EQ(res2, MakeUInt128(0x9999'aaaa'bbbb'ccccULL, 0xdddd'eeee'ffff'0000ULL));
 
   // LDP signed immediate offset (16 bytes)
   res1 = 0;
   res2 = 0;
-  asm volatile("ldp %q0, %q1, [%2, #16]" : "=w"(res1), "=w"(res2) : "r"(buffer) : "memory");
+  asm volatile("ldp %q0, %q1, [%x2, #16]" : "=w"(res1), "=w"(res2) : "r"(buffer) : "memory");
   EXPECT_EQ(res1, MakeUInt128(0x9999'aaaa'bbbb'ccccULL, 0xdddd'eeee'ffff'0000ULL));
   EXPECT_EQ(res2, MakeUInt128(0xaaaa'bbbb'cccc'ddddULL, 0x1234'5678'9abc'def0ULL));
 
@@ -51,7 +51,7 @@ TEST(Arm64InsnTest, LdpQ) {
   res1 = 0;
   res2 = 0;
   uint64_t* ptr = buffer;
-  asm volatile("ldp %q0, %q1, [%2, #16]!" : "=w"(res1), "=w"(res2), "+r"(ptr)::"memory");
+  asm volatile("ldp %q0, %q1, [%x2, #16]!" : "=w"(res1), "=w"(res2), "+r"(ptr)::"memory");
   EXPECT_EQ(res1, MakeUInt128(0x9999'aaaa'bbbb'ccccULL, 0xdddd'eeee'ffff'0000ULL));
   EXPECT_EQ(res2, MakeUInt128(0xaaaa'bbbb'cccc'ddddULL, 0x1234'5678'9abc'def0ULL));
   EXPECT_EQ(ptr, buffer + 2);
@@ -60,7 +60,7 @@ TEST(Arm64InsnTest, LdpQ) {
   res1 = 0;
   res2 = 0;
   ptr = buffer;
-  asm volatile("ldp %q0, %q1, [%2], #32" : "=w"(res1), "=w"(res2), "+r"(ptr)::"memory");
+  asm volatile("ldp %q0, %q1, [%x2], #32" : "=w"(res1), "=w"(res2), "+r"(ptr)::"memory");
   EXPECT_EQ(res1, MakeUInt128(0x1111'2222'3333'4444ULL, 0x5555'6666'7777'8888ULL));
   EXPECT_EQ(res2, MakeUInt128(0x9999'aaaa'bbbb'ccccULL, 0xdddd'eeee'ffff'0000ULL));
   EXPECT_EQ(ptr, buffer + 4);
@@ -77,14 +77,14 @@ TEST(Arm64InsnTest, LdpD) {
   uint64_t res2 = 0;
 
   // LDP standard offset
-  asm volatile("ldp %d0, %d1, [%2]" : "=w"(res1), "=w"(res2) : "r"(buffer) : "memory");
+  asm volatile("ldp %d0, %d1, [%x2]" : "=w"(res1), "=w"(res2) : "r"(buffer) : "memory");
   EXPECT_EQ(res1, 0x1111'2222'3333'4444ULL);
   EXPECT_EQ(res2, 0x5555'6666'7777'8888ULL);
 
   // LDP signed immediate offset (8 bytes)
   res1 = 0;
   res2 = 0;
-  asm volatile("ldp %d0, %d1, [%2, #8]" : "=w"(res1), "=w"(res2) : "r"(buffer) : "memory");
+  asm volatile("ldp %d0, %d1, [%x2, #8]" : "=w"(res1), "=w"(res2) : "r"(buffer) : "memory");
   EXPECT_EQ(res1, 0x5555'6666'7777'8888ULL);
   EXPECT_EQ(res2, 0x9999'aaaa'bbbb'ccccULL);
 
@@ -92,7 +92,7 @@ TEST(Arm64InsnTest, LdpD) {
   res1 = 0;
   res2 = 0;
   uint64_t* ptr = buffer;
-  asm volatile("ldp %d0, %d1, [%2, #8]!" : "=w"(res1), "=w"(res2), "+r"(ptr)::"memory");
+  asm volatile("ldp %d0, %d1, [%x2, #8]!" : "=w"(res1), "=w"(res2), "+r"(ptr)::"memory");
   EXPECT_EQ(res1, 0x5555'6666'7777'8888ULL);
   EXPECT_EQ(res2, 0x9999'aaaa'bbbb'ccccULL);
   EXPECT_EQ(ptr, buffer + 1);
@@ -101,7 +101,7 @@ TEST(Arm64InsnTest, LdpD) {
   res1 = 0;
   res2 = 0;
   ptr = buffer;
-  asm volatile("ldp %d0, %d1, [%2], #16" : "=w"(res1), "=w"(res2), "+r"(ptr)::"memory");
+  asm volatile("ldp %d0, %d1, [%x2], #16" : "=w"(res1), "=w"(res2), "+r"(ptr)::"memory");
   EXPECT_EQ(res1, 0x1111'2222'3333'4444ULL);
   EXPECT_EQ(res2, 0x5555'6666'7777'8888ULL);
   EXPECT_EQ(ptr, buffer + 2);
@@ -114,14 +114,14 @@ TEST(Arm64InsnTest, LdpS) {
   uint32_t res2 = 0;
 
   // LDP standard offset
-  asm volatile("ldp %s0, %s1, [%2]" : "=w"(res1), "=w"(res2) : "r"(buffer) : "memory");
+  asm volatile("ldp %s0, %s1, [%x2]" : "=w"(res1), "=w"(res2) : "r"(buffer) : "memory");
   EXPECT_EQ(res1, 0x1111'2222U);
   EXPECT_EQ(res2, 0x3333'4444U);
 
   // LDP signed immediate offset (4 bytes)
   res1 = 0;
   res2 = 0;
-  asm volatile("ldp %s0, %s1, [%2, #4]" : "=w"(res1), "=w"(res2) : "r"(buffer) : "memory");
+  asm volatile("ldp %s0, %s1, [%x2, #4]" : "=w"(res1), "=w"(res2) : "r"(buffer) : "memory");
   EXPECT_EQ(res1, 0x3333'4444U);
   EXPECT_EQ(res2, 0x5555'6666U);
 
@@ -129,7 +129,7 @@ TEST(Arm64InsnTest, LdpS) {
   res1 = 0;
   res2 = 0;
   uint32_t* ptr = buffer;
-  asm volatile("ldp %s0, %s1, [%2, #4]!" : "=w"(res1), "=w"(res2), "+r"(ptr)::"memory");
+  asm volatile("ldp %s0, %s1, [%x2, #4]!" : "=w"(res1), "=w"(res2), "+r"(ptr)::"memory");
   EXPECT_EQ(res1, 0x3333'4444U);
   EXPECT_EQ(res2, 0x5555'6666U);
   EXPECT_EQ(ptr, buffer + 1);
@@ -138,7 +138,7 @@ TEST(Arm64InsnTest, LdpS) {
   res1 = 0;
   res2 = 0;
   ptr = buffer;
-  asm volatile("ldp %s0, %s1, [%2], #8" : "=w"(res1), "=w"(res2), "+r"(ptr)::"memory");
+  asm volatile("ldp %s0, %s1, [%x2], #8" : "=w"(res1), "=w"(res2), "+r"(ptr)::"memory");
   EXPECT_EQ(res1, 0x1111'2222U);
   EXPECT_EQ(res2, 0x3333'4444U);
   EXPECT_EQ(ptr, buffer + 2);
@@ -154,7 +154,7 @@ TEST(Arm64InsnTest, LdurQ) {
   __uint128_t res = 0;
 
   // Load unscaled 128-bit vector register with an unaligned offset of 1 byte
-  asm volatile("ldur %q0, [%1, #1]" : "=w"(res) : "r"(buffer) : "memory");
+  asm volatile("ldur %q0, [%x1, #1]" : "=w"(res) : "r"(buffer) : "memory");
 
   uint64_t expected_low = 0;
   uint64_t expected_high = 0;
@@ -171,7 +171,7 @@ TEST(Arm64InsnTest, LdurD) {
   uint64_t res = 0;
 
   // Load unscaled 64-bit vector register with offset 1
-  asm volatile("ldur %d0, [%1, #1]" : "=w"(res) : "r"(buffer) : "memory");
+  asm volatile("ldur %d0, [%x1, #1]" : "=w"(res) : "r"(buffer) : "memory");
 
   uint64_t expected = 0;
   std::memcpy(&expected, buffer + 1, 8);
@@ -186,7 +186,7 @@ TEST(Arm64InsnTest, LdurS) {
   uint32_t res = 0;
 
   // Load unscaled 32-bit vector register with offset 1
-  asm volatile("ldur %s0, [%1, #1]" : "=w"(res) : "r"(buffer) : "memory");
+  asm volatile("ldur %s0, [%x1, #1]" : "=w"(res) : "r"(buffer) : "memory");
 
   uint32_t expected = 0;
   std::memcpy(&expected, buffer + 1, 4);
@@ -202,7 +202,7 @@ TEST(Arm64InsnTest, StpQ) {
   __uint128_t val2 = MakeUInt128(0x9999'aaaa'bbbb'ccccULL, 0xdddd'eeee'ffff'0000ULL);
 
   // STP signed immediate offset (16 bytes)
-  asm volatile("stp %q0, %q1, [%2, #16]" ::"w"(val1), "w"(val2), "r"(buffer) : "memory");
+  asm volatile("stp %q0, %q1, [%x2, #16]" ::"w"(val1), "w"(val2), "r"(buffer) : "memory");
 
   __uint128_t read_val1 = 0;
   __uint128_t read_val2 = 0;
@@ -214,7 +214,7 @@ TEST(Arm64InsnTest, StpQ) {
   // STP pre-indexed
   std::memset(buffer, 0, sizeof(buffer));
   uint8_t* ptr = buffer;
-  asm volatile("stp %q1, %q2, [%0, #16]!" : "+r"(ptr) : "w"(val1), "w"(val2) : "memory");
+  asm volatile("stp %q1, %q2, [%x0, #16]!" : "+r"(ptr) : "w"(val1), "w"(val2) : "memory");
   EXPECT_EQ(ptr, buffer + 16);
   std::memcpy(&read_val1, buffer + 16, 16);
   std::memcpy(&read_val2, buffer + 32, 16);
@@ -224,7 +224,7 @@ TEST(Arm64InsnTest, StpQ) {
   // STP post-indexed
   std::memset(buffer, 0, sizeof(buffer));
   ptr = buffer;
-  asm volatile("stp %q1, %q2, [%0], #32" : "+r"(ptr) : "w"(val1), "w"(val2) : "memory");
+  asm volatile("stp %q1, %q2, [%x0], #32" : "+r"(ptr) : "w"(val1), "w"(val2) : "memory");
   EXPECT_EQ(ptr, buffer + 32);
   std::memcpy(&read_val1, buffer, 16);
   std::memcpy(&read_val2, buffer + 16, 16);
@@ -239,7 +239,7 @@ TEST(Arm64InsnTest, StpD) {
   uint64_t val2 = 0x5555'6666'7777'8888ULL;
 
   // STP signed immediate offset (8 bytes)
-  asm volatile("stp %d0, %d1, [%2, #8]" ::"w"(val1), "w"(val2), "r"(buffer) : "memory");
+  asm volatile("stp %d0, %d1, [%x2, #8]" ::"w"(val1), "w"(val2), "r"(buffer) : "memory");
 
   uint64_t read_val1 = 0;
   uint64_t read_val2 = 0;
@@ -256,7 +256,7 @@ TEST(Arm64InsnTest, StpS) {
   uint32_t val2 = 0x3333'4444U;
 
   // STP signed immediate offset (4 bytes)
-  asm volatile("stp %s0, %s1, [%2, #4]" ::"w"(val1), "w"(val2), "r"(buffer) : "memory");
+  asm volatile("stp %s0, %s1, [%x2, #4]" ::"w"(val1), "w"(val2), "r"(buffer) : "memory");
 
   uint32_t read_val1 = 0;
   uint32_t read_val2 = 0;
@@ -274,7 +274,7 @@ TEST(Arm64InsnTest, SturQ) {
   __uint128_t val = MakeUInt128(0x1111'2222'3333'4444ULL, 0x5555'6666'7777'8888ULL);
 
   // Store unscaled with offset 1
-  asm volatile("stur %q0, [%1, #1]" ::"w"(val), "r"(buffer) : "memory");
+  asm volatile("stur %q0, [%x1, #1]" ::"w"(val), "r"(buffer) : "memory");
 
   __uint128_t read_val = 0;
   std::memcpy(&read_val, buffer + 1, 16);
@@ -286,7 +286,7 @@ TEST(Arm64InsnTest, SturD) {
   std::memset(buffer, 0, sizeof(buffer));
   uint64_t val = 0x1111'2222'3333'4444ULL;
 
-  asm volatile("stur %d0, [%1, #1]" ::"w"(val), "r"(buffer) : "memory");
+  asm volatile("stur %d0, [%x1, #1]" ::"w"(val), "r"(buffer) : "memory");
 
   uint64_t read_val = 0;
   std::memcpy(&read_val, buffer + 1, 8);
@@ -298,7 +298,7 @@ TEST(Arm64InsnTest, SturS) {
   std::memset(buffer, 0, sizeof(buffer));
   uint32_t val = 0x1111'2222U;
 
-  asm volatile("stur %s0, [%1, #1]" ::"w"(val), "r"(buffer) : "memory");
+  asm volatile("stur %s0, [%x1, #1]" ::"w"(val), "r"(buffer) : "memory");
 
   uint32_t read_val = 0;
   std::memcpy(&read_val, buffer + 1, 4);
@@ -314,7 +314,7 @@ TEST(Arm64InsnTest, StnpQ) {
   __uint128_t val2 = MakeUInt128(0x9999'aaaa'bbbb'ccccULL, 0xdddd'eeee'ffff'0000ULL);
 
   // STNP signed immediate offset (16 bytes)
-  asm volatile("stnp %q0, %q1, [%2, #16]" ::"w"(val1), "w"(val2), "r"(buffer) : "memory");
+  asm volatile("stnp %q0, %q1, [%x2, #16]" ::"w"(val1), "w"(val2), "r"(buffer) : "memory");
 
   __uint128_t read_val1 = 0;
   __uint128_t read_val2 = 0;
@@ -330,7 +330,7 @@ TEST(Arm64InsnTest, StnpD) {
   uint64_t val1 = 0x1111'2222'3333'4444ULL;
   uint64_t val2 = 0x5555'6666'7777'8888ULL;
 
-  asm volatile("stnp %d0, %d1, [%2, #8]" ::"w"(val1), "w"(val2), "r"(buffer) : "memory");
+  asm volatile("stnp %d0, %d1, [%x2, #8]" ::"w"(val1), "w"(val2), "r"(buffer) : "memory");
 
   uint64_t read_val1 = 0;
   uint64_t read_val2 = 0;
@@ -346,7 +346,7 @@ TEST(Arm64InsnTest, StnpS) {
   uint32_t val1 = 0x1111'2222U;
   uint32_t val2 = 0x3333'4444U;
 
-  asm volatile("stnp %s0, %s1, [%2, #4]" ::"w"(val1), "w"(val2), "r"(buffer) : "memory");
+  asm volatile("stnp %s0, %s1, [%x2, #4]" ::"w"(val1), "w"(val2), "r"(buffer) : "memory");
 
   uint32_t read_val1 = 0;
   uint32_t read_val2 = 0;

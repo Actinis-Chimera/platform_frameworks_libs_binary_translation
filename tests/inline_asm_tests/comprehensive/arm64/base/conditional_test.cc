@@ -25,9 +25,9 @@ namespace {
 
 // --- CCMP (Conditional Compare) Tests ---
 
-constexpr auto Ccmp64Reg = ASM_INSN_WRAP_FUNC_F_RES_RRF_ARG("ccmp %1, %2, #4, eq");
+constexpr auto Ccmp64Reg = ASM_INSN_WRAP_FUNC_F_RES_RRF_ARG("ccmp %x1, %x2, #4, eq");
 constexpr auto Ccmp32Reg = ASM_INSN_WRAP_FUNC_F_RES_RRF_ARG("ccmp %w1, %w2, #4, eq");
-constexpr auto Ccmp64Imm = ASM_INSN_WRAP_FUNC_F_RES_RF_ARG("ccmp %1, #10, #4, eq");
+constexpr auto Ccmp64Imm = ASM_INSN_WRAP_FUNC_F_RES_RF_ARG("ccmp %x1, #10, #4, eq");
 constexpr auto Ccmp32Imm = ASM_INSN_WRAP_FUNC_F_RES_RF_ARG("ccmp %w1, #10, #4, eq");
 
 TEST(Arm64InsnTest, Ccmp64RegMetEqual) {
@@ -92,9 +92,9 @@ TEST(Arm64InsnTest, Ccmp32ImmNotMet) {
 
 // --- CCMN (Conditional Compare Negative) Tests ---
 
-constexpr auto Ccmn64Reg = ASM_INSN_WRAP_FUNC_F_RES_RRF_ARG("ccmn %1, %2, #4, eq");
+constexpr auto Ccmn64Reg = ASM_INSN_WRAP_FUNC_F_RES_RRF_ARG("ccmn %x1, %x2, #4, eq");
 constexpr auto Ccmn32Reg = ASM_INSN_WRAP_FUNC_F_RES_RRF_ARG("ccmn %w1, %w2, #4, eq");
-constexpr auto Ccmn64Imm = ASM_INSN_WRAP_FUNC_F_RES_RF_ARG("ccmn %1, #10, #4, eq");
+constexpr auto Ccmn64Imm = ASM_INSN_WRAP_FUNC_F_RES_RF_ARG("ccmn %x1, #10, #4, eq");
 constexpr auto Ccmn32Imm = ASM_INSN_WRAP_FUNC_F_RES_RF_ARG("ccmn %w1, #10, #4, eq");
 
 TEST(Arm64InsnTest, Ccmn64RegMetEqual) {
@@ -159,7 +159,7 @@ TEST(Arm64InsnTest, Ccmn32ImmNotMet) {
 
 // --- CSEL (Conditional Select) Tests ---
 
-constexpr auto Csel64 = ASM_INSN_WRAP_FUNC_RF_RES_RRF_ARG("csel %0, %2, %3, eq");
+constexpr auto Csel64 = ASM_INSN_WRAP_FUNC_RF_RES_RRF_ARG("csel %x0, %x2, %x3, eq");
 constexpr auto Csel32 = ASM_INSN_WRAP_FUNC_RF_RES_RRF_ARG("csel %w0, %w2, %w3, eq");
 
 TEST(Arm64InsnTest, Csel64Met) {
@@ -184,11 +184,11 @@ TEST(Arm64InsnTest, Csel32NotMet) {
 
 // --- CSINC, CSINV, CSNEG (Conditional Select Variants) Tests ---
 
-constexpr auto Csinc64 = ASM_INSN_WRAP_FUNC_RF_RES_RRF_ARG("csinc %0, %2, %3, eq");
+constexpr auto Csinc64 = ASM_INSN_WRAP_FUNC_RF_RES_RRF_ARG("csinc %x0, %x2, %x3, eq");
 constexpr auto Csinc32 = ASM_INSN_WRAP_FUNC_RF_RES_RRF_ARG("csinc %w0, %w2, %w3, eq");
-constexpr auto Csinv64 = ASM_INSN_WRAP_FUNC_RF_RES_RRF_ARG("csinv %0, %2, %3, eq");
+constexpr auto Csinv64 = ASM_INSN_WRAP_FUNC_RF_RES_RRF_ARG("csinv %x0, %x2, %x3, eq");
 constexpr auto Csinv32 = ASM_INSN_WRAP_FUNC_RF_RES_RRF_ARG("csinv %w0, %w2, %w3, eq");
-constexpr auto Csneg64 = ASM_INSN_WRAP_FUNC_RF_RES_RRF_ARG("csneg %0, %2, %3, eq");
+constexpr auto Csneg64 = ASM_INSN_WRAP_FUNC_RF_RES_RRF_ARG("csneg %x0, %x2, %x3, eq");
 constexpr auto Csneg32 = ASM_INSN_WRAP_FUNC_RF_RES_RRF_ARG("csneg %w0, %w2, %w3, eq");
 
 TEST(Arm64InsnTest, Csinc64Met) {
@@ -253,11 +253,11 @@ TEST(Arm64InsnTest, Csneg32NotMet) {
 
 // --- CINC, CINV, CNEG (Conditional Helpers - Aliases) Tests ---
 
-constexpr auto Cinc64 = ASM_INSN_WRAP_FUNC_RF_RES_RF_ARG("cinc %0, %2, eq");
+constexpr auto Cinc64 = ASM_INSN_WRAP_FUNC_RF_RES_RF_ARG("cinc %x0, %x2, eq");
 constexpr auto Cinc32 = ASM_INSN_WRAP_FUNC_RF_RES_RF_ARG("cinc %w0, %w2, eq");
-constexpr auto Cinv64 = ASM_INSN_WRAP_FUNC_RF_RES_RF_ARG("cinv %0, %2, eq");
+constexpr auto Cinv64 = ASM_INSN_WRAP_FUNC_RF_RES_RF_ARG("cinv %x0, %x2, eq");
 constexpr auto Cinv32 = ASM_INSN_WRAP_FUNC_RF_RES_RF_ARG("cinv %w0, %w2, eq");
-constexpr auto Cneg64 = ASM_INSN_WRAP_FUNC_RF_RES_RF_ARG("cneg %0, %2, eq");
+constexpr auto Cneg64 = ASM_INSN_WRAP_FUNC_RF_RES_RF_ARG("cneg %x0, %x2, eq");
 constexpr auto Cneg32 = ASM_INSN_WRAP_FUNC_RF_RES_RF_ARG("cneg %w0, %w2, eq");
 
 TEST(Arm64InsnTest, Cinc64Met) {
@@ -322,9 +322,9 @@ TEST(Arm64InsnTest, Cneg32NotMet) {
 
 // --- CSET, CSETM (Conditional Set - Aliases) Tests ---
 
-constexpr auto Cset64 = ASM_INSN_WRAP_FUNC_RF_RES_F_ARG("cset %0, eq");
+constexpr auto Cset64 = ASM_INSN_WRAP_FUNC_RF_RES_F_ARG("cset %x0, eq");
 constexpr auto Cset32 = ASM_INSN_WRAP_FUNC_RF_RES_F_ARG("cset %w0, eq");
-constexpr auto Csetm64 = ASM_INSN_WRAP_FUNC_RF_RES_F_ARG("csetm %0, eq");
+constexpr auto Csetm64 = ASM_INSN_WRAP_FUNC_RF_RES_F_ARG("csetm %x0, eq");
 constexpr auto Csetm32 = ASM_INSN_WRAP_FUNC_RF_RES_F_ARG("csetm %w0, eq");
 
 TEST(Arm64InsnTest, Cset64Met) {

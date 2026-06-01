@@ -25,11 +25,11 @@ namespace {
 TEST(Arm64InsnTest, Adr_SelfAndForwardAndBackward) {
   constexpr auto AdrForwardBackward = ASM_INSN_WRAP_FUNC_RRR_RES_CLOBBER(
       "1:\n\t"
-      "adr %0, .\n\t"
-      "adr %1, 2f\n\t"
+      "adr %x0, .\n\t"
+      "adr %x1, 2f\n\t"
       "nop\n\t"
       "2:\n\t"
-      "adr %2, 1b\n\t",
+      "adr %x2, 1b\n\t",
       ("cc"));
   auto [pc_base, adr_forward, adr_backward] = AdrForwardBackward();
 
@@ -40,9 +40,9 @@ TEST(Arm64InsnTest, Adr_SelfAndForwardAndBackward) {
 
 TEST(Arm64InsnTest, Adr_Difference) {
   constexpr auto AdrDifference = ASM_INSN_WRAP_FUNC_RR_RES_CLOBBER(
-      "adr %0, .\n\t"
+      "adr %x0, .\n\t"
       "nop\n\t"
-      "adr %1, .\n\t",
+      "adr %x1, .\n\t",
       ("cc"));
   auto [adr1, adr2] = AdrDifference();
 
