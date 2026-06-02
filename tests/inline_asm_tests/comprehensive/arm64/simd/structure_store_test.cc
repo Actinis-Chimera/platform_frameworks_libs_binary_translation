@@ -32,7 +32,12 @@ TEST(Arm64InsnTest, St2_Multiple_8b) {
   __uint128_t val2 = MakeUInt128(0x1817'1615'1413'1211ULL, 0ULL);
 
   // Standard interleave store
-  ASM_INSN_WRAP_VOID_RWW_ARG("st2 {%1.8b, %2.8b}, [%x0]")(buffer, val1, val2);
+  constexpr auto St2_8b = ASM_INSN_WRAP_FUNC_VOID_WWR_CLOBBER(
+      "mov v31.16b, %0.16b\n\t"
+      "mov v0.16b, %1.16b\n\t"
+      "st2 {v31.8b, v0.8b}, [%x2]",
+      ("v31", "v0", "memory"));
+  St2_8b(val1, val2, reinterpret_cast<uint64_t>(buffer));
 
   uint8_t expected[] = {0x01,
                         0x11,
@@ -55,7 +60,12 @@ TEST(Arm64InsnTest, St2_Multiple_8b) {
   // Post-indexed interleave store
   std::memset(buffer, 0, sizeof(buffer));
   uint8_t* ptr = buffer;
-  ASM_INSN_WRAP_VOID_R_INOUT_WW_ARG("st2 {%1.8b, %2.8b}, [%x0], #16")(ptr, val1, val2);
+  constexpr auto St2_8b_Post = ASM_INSN_WRAP_FUNC_VOID_R_INOUT_WW_CLOBBER(
+      "mov v31.16b, %1.16b\n\t"
+      "mov v0.16b, %2.16b\n\t"
+      "st2 {v31.8b, v0.8b}, [%x0], #16",
+      ("v31", "v0", "memory"));
+  ptr = reinterpret_cast<uint8_t*>(St2_8b_Post(reinterpret_cast<uint64_t>(buffer), val1, val2));
   EXPECT_EQ(ptr, buffer + 16);
   EXPECT_EQ(std::memcmp(buffer, expected, 16), 0);
 }
@@ -66,7 +76,12 @@ TEST(Arm64InsnTest, St2_Multiple_4s) {
   __uint128_t val1 = MakeU32x4(1, 2, 3, 4);
   __uint128_t val2 = MakeU32x4(11, 12, 13, 14);
 
-  ASM_INSN_WRAP_VOID_RWW_ARG("st2 {%1.4s, %2.4s}, [%x0]")(buffer, val1, val2);
+  constexpr auto St2_4s = ASM_INSN_WRAP_FUNC_VOID_WWR_CLOBBER(
+      "mov v31.16b, %0.16b\n\t"
+      "mov v0.16b, %1.16b\n\t"
+      "st2 {v31.4s, v0.4s}, [%x2]",
+      ("v31", "v0", "memory"));
+  St2_4s(val1, val2, reinterpret_cast<uint64_t>(buffer));
 
   uint32_t expected[] = {1, 11, 2, 12, 3, 13, 4, 14};
   EXPECT_EQ(std::memcmp(buffer, expected, 32), 0);
@@ -79,7 +94,12 @@ TEST(Arm64InsnTest, St2_Single_Element_2s) {
   __uint128_t val2 = MakeU32x4(11, 12, 0, 0);
 
   // Store a single 2-element structure from lane index 1
-  ASM_INSN_WRAP_VOID_RWW_ARG("st2 {%1.s, %2.s}[1], [%x0]")(buffer, val1, val2);
+  constexpr auto St2_Single_2s = ASM_INSN_WRAP_FUNC_VOID_WWR_CLOBBER(
+      "mov v31.16b, %0.16b\n\t"
+      "mov v0.16b, %1.16b\n\t"
+      "st2 {v31.s, v0.s}[1], [%x2]",
+      ("v31", "v0", "memory"));
+  St2_Single_2s(val1, val2, reinterpret_cast<uint64_t>(buffer));
 
   uint32_t expected[] = {2, 12};
   EXPECT_EQ(buffer[0], expected[0]);
