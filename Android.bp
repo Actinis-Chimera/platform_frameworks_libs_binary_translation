@@ -53,6 +53,9 @@ cc_defaults {
         android_arm64: {
             enabled: false,
         },
+        host_linux_arm64: {
+            enabled: false,
+        },
     },
     multilib: {
         lib32: {
