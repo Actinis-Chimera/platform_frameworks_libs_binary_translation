@@ -103,7 +103,7 @@ TEST(Arm64InsnTest, Ssra_Vector4H_8H) {
 TEST(Arm64InsnTest, Ssra_Vector2S_4S) {
   // 2S Shift 16
   {
-    __uint128_t vn = MakeU32x4(0x100000, -0x100000, 0, 0);
+    __uint128_t vn = MakeU32x4(0x0010'0000U, 0xfff0'0000U, 0, 0);
     __uint128_t qd = MakeU32x4(100000, 100000, 0, 0);
     __uint128_t expected = MakeU32x4(100016, 99984, 0, 0);
     EXPECT_EQ(Ssra_2s(vn, qd), expected);
@@ -121,7 +121,7 @@ TEST(Arm64InsnTest, Ssra_Vector2S_4S) {
 }
 
 TEST(Arm64InsnTest, Ssra_Vector2D) {
-  __uint128_t vn = MakeUInt128(0x100000000ULL, -0x100000000ULL);
+  __uint128_t vn = MakeUInt128(0x0000'0001'0000'0000ULL, 0xffff'ffff'f000'0000ULL);
   __uint128_t qd = MakeUInt128(10000000000ULL, 10000000000ULL);
   __uint128_t expected = MakeUInt128(10000000001ULL, 9999999999ULL);
   EXPECT_EQ(Ssra_2d(vn, qd), expected);
