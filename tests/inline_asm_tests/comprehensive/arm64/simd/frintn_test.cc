@@ -33,13 +33,6 @@ constexpr auto Frintn_d = ASM_INSN_WRAP_FUNC_W_RES_W_ARG("frintn %d0, %d1");
 constexpr auto Frintn_4s = ASM_INSN_WRAP_FUNC_W_RES_W_ARG("frintn %0.4s, %1.4s");
 constexpr auto Frintn_2d = ASM_INSN_WRAP_FUNC_W_RES_W_ARG("frintn %0.2d, %1.2d");
 
-uint32_t AsU32(float f) {
-  return std::bit_cast<uint32_t>(f);
-}
-uint64_t AsU64(double d) {
-  return std::bit_cast<uint64_t>(d);
-}
-
 TEST(Arm64InsnTest, Frintn_Scalar32) {
   // Ties to even
   EXPECT_EQ(Frintn_s(MakeUInt128(AsU32(0.5f), 0)), MakeUInt128(AsU32(0.0f), 0));

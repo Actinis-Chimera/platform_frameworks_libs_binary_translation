@@ -33,13 +33,6 @@ constexpr auto Fmaxnm_3d = ASM_INSN_WRAP_FUNC_W_RES_WW_ARG("fmaxnm %d0, %d1, %d2
 constexpr auto Fmaxnm_4s = ASM_INSN_WRAP_FUNC_W_RES_WW_ARG("fmaxnm %0.4s, %1.4s, %2.4s");
 constexpr auto Fmaxnm_2d = ASM_INSN_WRAP_FUNC_W_RES_WW_ARG("fmaxnm %0.2d, %1.2d, %2.2d");
 
-uint32_t AsU32(float f) {
-  return std::bit_cast<uint32_t>(f);
-}
-uint64_t AsU64(double d) {
-  return std::bit_cast<uint64_t>(d);
-}
-
 TEST(Arm64InsnTest, Fmaxnm_Scalar32) {
   // Standard: max(2.0, 3.0) = 3.0
   EXPECT_EQ(Fmaxnm_3s(MakeUInt128(AsU32(2.0f), 0), MakeUInt128(AsU32(3.0f), 0)),

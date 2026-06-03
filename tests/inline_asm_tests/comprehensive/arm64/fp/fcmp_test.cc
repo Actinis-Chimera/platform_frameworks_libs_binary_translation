@@ -59,13 +59,6 @@ constexpr uint64_t kCondLess = kFlagN;
 constexpr uint64_t kCondGreater = kFlagC;
 constexpr uint64_t kCondUnordered = kFlagC | kFlagV;
 
-uint32_t AsU32(float f) {
-  return std::bit_cast<uint32_t>(f);
-}
-uint64_t AsU64(double d) {
-  return std::bit_cast<uint64_t>(d);
-}
-
 TEST(Arm64InsnTest, Fcmp_Scalar32_Register) {
   // A < B (2.0 vs 3.0) -> Less than
   EXPECT_EQ(Fcmp_s(MakeUInt128(AsU32(2.0f), 0), MakeUInt128(AsU32(3.0f), 0)) & kNzcvMask,

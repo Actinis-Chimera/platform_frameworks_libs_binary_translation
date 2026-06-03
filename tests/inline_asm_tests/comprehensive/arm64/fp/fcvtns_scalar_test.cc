@@ -33,13 +33,6 @@ constexpr auto Fcvtns_x_s = ASM_INSN_WRAP_FUNC_R_RES_W_ARG("fcvtns %x0, %s1");
 constexpr auto Fcvtns_w_d = ASM_INSN_WRAP_FUNC_R_RES_W_ARG("fcvtns %w0, %d1");
 constexpr auto Fcvtns_x_d = ASM_INSN_WRAP_FUNC_R_RES_W_ARG("fcvtns %x0, %d1");
 
-uint32_t AsU32(float f) {
-  return std::bit_cast<uint32_t>(f);
-}
-uint64_t AsU64(double d) {
-  return std::bit_cast<uint64_t>(d);
-}
-
 TEST(Arm64InsnTest, Fcvtns_Scalar_FloatTo32Int) {
   // Ties to even
   EXPECT_EQ(static_cast<int32_t>(Fcvtns_w_s(MakeUInt128(AsU32(0.5f), 0))), 0);
