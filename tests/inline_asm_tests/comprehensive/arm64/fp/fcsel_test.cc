@@ -43,7 +43,7 @@ auto Fcsel_d_ne = [](uint64_t nzcv, __uint128_t arg1, __uint128_t arg2) -> __uin
   return res;
 };
 
-constexpr uint64_t kFlagZ = 0x40000000ULL;
+constexpr uint64_t kFlagZ = 0x0000'0000'4000'0000ULL;
 
 TEST(Arm64InsnTest, Fcsel_Scalar32) {
   __uint128_t arg1 = MakeUInt128(AsU32(1.0f), 0);

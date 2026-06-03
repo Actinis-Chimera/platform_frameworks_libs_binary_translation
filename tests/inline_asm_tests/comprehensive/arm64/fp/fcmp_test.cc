@@ -48,11 +48,11 @@ constexpr auto Fccmp_d_eq_5 = ASM_INSN_WRAP_FUNC_F_RES_WWF_ARG("fccmp %d1, %d2, 
 constexpr auto Fccmp_s_ne_10 = ASM_INSN_WRAP_FUNC_F_RES_WWF_ARG("fccmp %s1, %s2, #10, ne");
 
 // NZCV flags mask
-constexpr uint64_t kNzcvMask = 0xf0000000ULL;
-constexpr uint64_t kFlagN = 0x80000000ULL;
-constexpr uint64_t kFlagZ = 0x40000000ULL;
-constexpr uint64_t kFlagC = 0x20000000ULL;
-constexpr uint64_t kFlagV = 0x10000000ULL;
+constexpr uint64_t kNzcvMask = 0x0000'0000'f000'0000ULL;
+constexpr uint64_t kFlagN = 0x0000'0000'8000'0000ULL;
+constexpr uint64_t kFlagZ = 0x0000'0000'4000'0000ULL;
+constexpr uint64_t kFlagC = 0x0000'0000'2000'0000ULL;
+constexpr uint64_t kFlagV = 0x0000'0000'1000'0000ULL;
 
 constexpr uint64_t kCondEqual = kFlagZ | kFlagC;
 constexpr uint64_t kCondLess = kFlagN;
@@ -123,7 +123,7 @@ TEST(Arm64InsnTest, Fccmp_Scalar32) {
 
   // 2. Condition fails (initial Z=0 -> eq fails)
   // expected immediate #5 (0x50000000)
-  EXPECT_EQ(Fccmp_s_eq_5(arg1, arg2, kFlagN) & kNzcvMask, 0x50000000ULL);
+  EXPECT_EQ(Fccmp_s_eq_5(arg1, arg2, kFlagN) & kNzcvMask, 0x0000'0000'5000'0000ULL);
 
   // 3. Condition passes (initial Z=0 -> ne passes)
   // 3.0 vs 2.0 (Greater) -> expected kCondGreater (0x20000000)
@@ -131,7 +131,7 @@ TEST(Arm64InsnTest, Fccmp_Scalar32) {
 
   // 4. Condition fails (initial Z=1 -> ne fails)
   // expected immediate #10 (0xa0000000)
-  EXPECT_EQ(Fccmp_s_ne_10(arg3, arg4, kFlagZ) & kNzcvMask, 0xa0000000ULL);
+  EXPECT_EQ(Fccmp_s_ne_10(arg3, arg4, kFlagZ) & kNzcvMask, 0x0000'0000'a000'0000ULL);
 }
 
 TEST(Arm64InsnTest, Fccmp_Scalar64) {
@@ -141,7 +141,7 @@ TEST(Arm64InsnTest, Fccmp_Scalar64) {
   // Pass (eq passes with Z=1)
   EXPECT_EQ(Fccmp_d_eq_5(arg1, arg2, kFlagZ) & kNzcvMask, kCondLess);
   // Fail (eq fails with Z=0)
-  EXPECT_EQ(Fccmp_d_eq_5(arg1, arg2, kFlagN) & kNzcvMask, 0x50000000ULL);
+  EXPECT_EQ(Fccmp_d_eq_5(arg1, arg2, kFlagN) & kNzcvMask, 0x0000'0000'5000'0000ULL);
 }
 
 }  // namespace

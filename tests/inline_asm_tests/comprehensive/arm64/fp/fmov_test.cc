@@ -62,14 +62,14 @@ TEST(Arm64InsnTest, Fmov_Scalar_SimdToSimd) {
 }
 
 TEST(Arm64InsnTest, Fmov_Scalar_GprToSimd) {
-  EXPECT_EQ(Fmov_s_w(0x3f800000U), MakeUInt128(0x3f800000U, 0));
-  EXPECT_EQ(Fmov_d_x(0x4000000000000000ULL), MakeUInt128(0x4000000000000000ULL, 0));
+  EXPECT_EQ(Fmov_s_w(0x3f80'0000U), MakeUInt128(0x3f80'0000U, 0));
+  EXPECT_EQ(Fmov_d_x(0x4000'0000'0000'0000ULL), MakeUInt128(0x4000'0000'0000'0000ULL, 0));
 }
 
 TEST(Arm64InsnTest, Fmov_Scalar_SimdToGpr) {
-  EXPECT_EQ(static_cast<uint32_t>(Fmov_w_s(MakeUInt128(0x3f800000U, 0))), 0x3f800000U);
-  EXPECT_EQ(static_cast<uint64_t>(Fmov_x_d(MakeUInt128(0x4000000000000000ULL, 0))),
-            0x4000000000000000ULL);
+  EXPECT_EQ(static_cast<uint32_t>(Fmov_w_s(MakeUInt128(0x3f80'0000U, 0))), 0x3f80'0000U);
+  EXPECT_EQ(static_cast<uint64_t>(Fmov_x_d(MakeUInt128(0x4000'0000'0000'0000ULL, 0))),
+            0x4000'0000'0000'0000ULL);
 }
 
 TEST(Arm64InsnTest, Fmov_Scalar_Immediate) {

@@ -68,7 +68,7 @@ TEST(Arm64InsnTest, Fcvtns_Vector2D_Ties) {
   EXPECT_EQ(Fcvtns_2d(arg), expected);
 
   arg = MakeF64x2(-0.5, -1.5);
-  expected = MakeUInt128(0x0000'0000'0000'0000ULL, 0xfffffffffffffffeULL);
+  expected = MakeUInt128(0x0000'0000'0000'0000ULL, 0xffff'ffff'ffff'fffeULL);
   EXPECT_EQ(Fcvtns_2d(arg), expected);
 }
 
