@@ -212,6 +212,13 @@
     return {res1, res2, res3};                                                  \
   }
 
+#define ASM_INSN_WRAP_FUNC_VOID_R_INOUT_WW_CLOBBER(ASM, CLOBBERS)                     \
+  [](uint64_t addr_in, __uint128_t arg1, __uint128_t arg2) -> uint64_t {              \
+    uint64_t addr = addr_in;                                                          \
+    asm volatile(ASM : "+r"(addr) : "w"(arg1), "w"(arg2) : ASM_INSN_EXPAND CLOBBERS); \
+    return addr;                                                                      \
+  }
+
 #define ASM_INSN_WRAP_FUNC_VOID_RW_CLOBBER(ASM, CLOBBERS)         \
   [](uint64_t arg1, __uint128_t arg2) {                           \
     asm(ASM : : "r"(arg1), "w"(arg2) : ASM_INSN_EXPAND CLOBBERS); \
@@ -220,6 +227,11 @@
 #define ASM_INSN_WRAP_FUNC_VOID_WR_CLOBBER(ASM, CLOBBERS)         \
   [](__uint128_t arg1, uint64_t arg2) {                           \
     asm(ASM : : "w"(arg1), "r"(arg2) : ASM_INSN_EXPAND CLOBBERS); \
+  }
+
+#define ASM_INSN_WRAP_FUNC_VOID_WWR_CLOBBER(ASM, CLOBBERS)                            \
+  [](__uint128_t arg1, __uint128_t arg2, uint64_t arg3) {                             \
+    asm volatile(ASM : : "w"(arg1), "w"(arg2), "r"(arg3) : ASM_INSN_EXPAND CLOBBERS); \
   }
 
 #define ASM_INSN_WRAP_FUNC_VOID_WWWR_CLOBBER(ASM, CLOBBERS)                             \
