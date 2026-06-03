@@ -56,13 +56,6 @@ auto Fmov_d_imm_neg0_5 = []() -> __uint128_t {
   return res;
 };
 
-uint32_t AsU32(float f) {
-  return std::bit_cast<uint32_t>(f);
-}
-uint64_t AsU64(double d) {
-  return std::bit_cast<uint64_t>(d);
-}
-
 TEST(Arm64InsnTest, Fmov_Scalar_SimdToSimd) {
   EXPECT_EQ(Fmov_s_s(MakeUInt128(AsU32(1.0f), 0)), MakeUInt128(AsU32(1.0f), 0));
   EXPECT_EQ(Fmov_d_d(MakeUInt128(AsU64(2.0), 0)), MakeUInt128(AsU64(2.0), 0));

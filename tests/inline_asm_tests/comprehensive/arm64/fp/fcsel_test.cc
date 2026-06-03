@@ -45,13 +45,6 @@ auto Fcsel_d_ne = [](uint64_t nzcv, __uint128_t arg1, __uint128_t arg2) -> __uin
 
 constexpr uint64_t kFlagZ = 0x40000000ULL;
 
-uint32_t AsU32(float f) {
-  return std::bit_cast<uint32_t>(f);
-}
-uint64_t AsU64(double d) {
-  return std::bit_cast<uint64_t>(d);
-}
-
 TEST(Arm64InsnTest, Fcsel_Scalar32) {
   __uint128_t arg1 = MakeUInt128(AsU32(1.0f), 0);
   __uint128_t arg2 = MakeUInt128(AsU32(2.0f), 0);

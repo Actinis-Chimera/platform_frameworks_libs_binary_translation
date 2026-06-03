@@ -30,13 +30,6 @@ namespace {
 constexpr auto Fmadd_s = ASM_INSN_WRAP_FUNC_W_RES_WWW_ARG("fmadd %s0, %s1, %s2, %s3");
 constexpr auto Fmadd_d = ASM_INSN_WRAP_FUNC_W_RES_WWW_ARG("fmadd %d0, %d1, %d2, %d3");
 
-uint32_t AsU32(float f) {
-  return std::bit_cast<uint32_t>(f);
-}
-uint64_t AsU64(double d) {
-  return std::bit_cast<uint64_t>(d);
-}
-
 TEST(Arm64InsnTest, Fmadd_Scalar32) {
   // Standard: 2.0f * 3.0f + 4.0f = 10.0f
   EXPECT_EQ(

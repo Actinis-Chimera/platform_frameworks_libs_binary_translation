@@ -43,6 +43,14 @@ constexpr __uint128_t MakeU32x4(uint32_t u0, uint32_t u1, uint32_t u2, uint32_t 
          (static_cast<__uint128_t>(u1) << 32) | static_cast<__uint128_t>(u0);
 }
 
+inline uint32_t AsU32(float f) {
+  return std::bit_cast<uint32_t>(f);
+}
+
+inline uint64_t AsU64(double d) {
+  return std::bit_cast<uint64_t>(d);
+}
+
 constexpr uint64_t MakeNZCV(uint64_t nzcv) {
   return nzcv << 28;
 }
