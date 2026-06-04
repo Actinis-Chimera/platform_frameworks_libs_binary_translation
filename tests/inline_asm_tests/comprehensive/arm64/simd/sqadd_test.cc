@@ -38,7 +38,7 @@ TEST(Arm64InsnTest, Sqadd_Scalar32) {
   {
     auto [res, fpsr] = Sqadd_s(MakeUInt128(10, 0), MakeUInt128(20, 0));
     EXPECT_EQ(res, MakeUInt128(30, 0));
-    EXPECT_EQ(fpsr & kFpsrQcBit, 0U);
+    ASSERT_NO_Q_BIT(fpsr);
   }
 
   // INT32_MAX - 5 + 10 = INT32_MAX (saturated)
@@ -47,7 +47,7 @@ TEST(Arm64InsnTest, Sqadd_Scalar32) {
     auto [res, fpsr] = Sqadd_s(MakeUInt128(arg1_val, 0), MakeUInt128(10, 0));
     uint32_t expected = static_cast<uint32_t>(std::numeric_limits<int32_t>::max());
     EXPECT_EQ(res, MakeUInt128(expected, 0));
-    EXPECT_EQ(fpsr & kFpsrQcBit, kFpsrQcBit);
+    ASSERT_Q_BIT(fpsr);
   }
 
   // INT32_MIN + 5 - 10 = INT32_MIN (saturated)
@@ -57,7 +57,7 @@ TEST(Arm64InsnTest, Sqadd_Scalar32) {
     auto [res, fpsr] = Sqadd_s(MakeUInt128(arg1_val, 0), MakeUInt128(arg2_val, 0));
     uint32_t expected = static_cast<uint32_t>(std::numeric_limits<int32_t>::min());
     EXPECT_EQ(res, MakeUInt128(expected, 0));
-    EXPECT_EQ(fpsr & kFpsrQcBit, kFpsrQcBit);
+    ASSERT_Q_BIT(fpsr);
   }
 }
 
@@ -66,7 +66,7 @@ TEST(Arm64InsnTest, Sqadd_Scalar64) {
   {
     auto [res, fpsr] = Sqadd_d(MakeUInt128(10, 0), MakeUInt128(20, 0));
     EXPECT_EQ(res, MakeUInt128(30, 0));
-    EXPECT_EQ(fpsr & kFpsrQcBit, 0U);
+    ASSERT_NO_Q_BIT(fpsr);
   }
 
   // INT64_MAX - 5 + 10 = INT64_MAX (saturated)
@@ -75,7 +75,7 @@ TEST(Arm64InsnTest, Sqadd_Scalar64) {
     auto [res, fpsr] = Sqadd_d(MakeUInt128(arg1_val, 0), MakeUInt128(10, 0));
     uint64_t expected = static_cast<uint64_t>(std::numeric_limits<int64_t>::max());
     EXPECT_EQ(res, MakeUInt128(expected, 0));
-    EXPECT_EQ(fpsr & kFpsrQcBit, kFpsrQcBit);
+    ASSERT_Q_BIT(fpsr);
   }
 
   // INT64_MIN + 5 - 10 = INT64_MIN (saturated)
@@ -85,7 +85,7 @@ TEST(Arm64InsnTest, Sqadd_Scalar64) {
     auto [res, fpsr] = Sqadd_d(MakeUInt128(arg1_val, 0), MakeUInt128(arg2_val, 0));
     uint64_t expected = static_cast<uint64_t>(std::numeric_limits<int64_t>::min());
     EXPECT_EQ(res, MakeUInt128(expected, 0));
-    EXPECT_EQ(fpsr & kFpsrQcBit, kFpsrQcBit);
+    ASSERT_Q_BIT(fpsr);
   }
 }
 
@@ -134,7 +134,7 @@ TEST(Arm64InsnTest, Sqadd_Vector8B) {
 
   auto [res, fpsr] = Sqadd_8b(arg1, arg2);
   EXPECT_EQ(res, expected);
-  EXPECT_EQ(fpsr & kFpsrQcBit, kFpsrQcBit);
+  ASSERT_Q_BIT(fpsr);
 }
 
 TEST(Arm64InsnTest, Sqadd_Vector4S) {
@@ -147,7 +147,7 @@ TEST(Arm64InsnTest, Sqadd_Vector4S) {
 
   auto [res, fpsr] = Sqadd_4s(arg1, arg2);
   EXPECT_EQ(res, expected);
-  EXPECT_EQ(fpsr & kFpsrQcBit, kFpsrQcBit);
+  ASSERT_Q_BIT(fpsr);
 }
 
 TEST(Arm64InsnTest, Sqadd_Vector2D) {
@@ -160,7 +160,7 @@ TEST(Arm64InsnTest, Sqadd_Vector2D) {
 
   auto [res, fpsr] = Sqadd_2d(arg1, arg2);
   EXPECT_EQ(res, expected);
-  EXPECT_EQ(fpsr & kFpsrQcBit, kFpsrQcBit);
+  ASSERT_Q_BIT(fpsr);
 }
 
 }  // namespace
