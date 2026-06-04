@@ -64,10 +64,20 @@ constexpr bool kVixlInstructionSupported<
     }                                                                         \
   }
 
+SUPPORT_INSTRUCTION(b, B);
+SUPPORT_INSTRUCTION(bl, Bl);
+SUPPORT_INSTRUCTION(blr, Blr);
+SUPPORT_INSTRUCTION(br, Br);
+SUPPORT_INSTRUCTION(cbnz, Cbnz);
+SUPPORT_INSTRUCTION(cbz, Cbz);
 SUPPORT_INSTRUCTION(mrs, Mrs);
 SUPPORT_INSTRUCTION(msr, Msr);
+SUPPORT_INSTRUCTION(mov, Mov);
+SUPPORT_INSTRUCTION(mvn, Mvn);
 SUPPORT_INSTRUCTION(nop, Nop);
 SUPPORT_INSTRUCTION(ret, Ret);
+SUPPORT_INSTRUCTION(tbnz, Tbnz);
+SUPPORT_INSTRUCTION(tbz, Tbz);
 
 #define SUPPORT_ARITH_INSTRUCTION(AsmName, VixlName)                                \
   template <>                                                                       \
@@ -101,6 +111,65 @@ SUPPORT_ARITH_INSTRUCTION(sbcs, Sbcs);
 SUPPORT_ARITH_INSTRUCTION(sub, Sub);
 SUPPORT_ARITH_INSTRUCTION(subs, Subs);
 
+#define SUPPORT_COMPAR_INSTRUCTION(AsmName, VixlName)                                    \
+  template <>                                                                            \
+  class VixlInstruction<#AsmName> {                                                      \
+   public:                                                                               \
+    static decltype(auto) operator()(auto&& assembler, const auto& rd, const auto& rn) { \
+      return assembler.VixlName(rd, rn);                                                 \
+    }                                                                                    \
+    static decltype(auto) operator()(auto&& assembler,                                   \
+                                     const auto& rd,                                     \
+                                     const auto& rn,                                     \
+                                     vixl::aarch64::Shift shift,                         \
+                                     unsigned amount) {                                  \
+      return assembler.VixlName(rd, vixl::aarch64::Operand(rn, shift, amount));          \
+    }                                                                                    \
+  }
+
+SUPPORT_COMPAR_INSTRUCTION(cmn, Cmn);
+SUPPORT_COMPAR_INSTRUCTION(cmp, Cmp);
+SUPPORT_COMPAR_INSTRUCTION(neg, Neg);
+SUPPORT_COMPAR_INSTRUCTION(negs, Negs);
+SUPPORT_COMPAR_INSTRUCTION(ngc, Ngc);
+SUPPORT_COMPAR_INSTRUCTION(ngcs, Ngcs);
+
+#define SUPPORT_COND_BRANCH(CondName, VixlCond)                                       \
+  template <>                                                                         \
+  class VixlInstruction<"b." #CondName> {                                             \
+   public:                                                                            \
+    static decltype(auto) operator()(auto&& assembler, vixl::aarch64::Label* label) { \
+      return assembler.B(label, vixl::aarch64::VixlCond);                             \
+    }                                                                                 \
+  }
+
+SUPPORT_COND_BRANCH(eq, eq);
+SUPPORT_COND_BRANCH(ge, ge);
+SUPPORT_COND_BRANCH(gt, gt);
+SUPPORT_COND_BRANCH(hi, hi);
+SUPPORT_COND_BRANCH(hs, hs);
+SUPPORT_COND_BRANCH(le, le);
+SUPPORT_COND_BRANCH(lo, lo);
+SUPPORT_COND_BRANCH(ls, ls);
+SUPPORT_COND_BRANCH(lt, lt);
+SUPPORT_COND_BRANCH(mi, mi);
+SUPPORT_COND_BRANCH(ne, ne);
+SUPPORT_COND_BRANCH(pl, pl);
+SUPPORT_COND_BRANCH(vc, vc);
+SUPPORT_COND_BRANCH(vs, vs);
+
+template <>
+class VixlInstruction<"adr"> {
+ public:
+  static decltype(auto) operator()(auto&& assembler, const auto& rd, vixl::aarch64::Label* label) {
+    return assembler.Adr(rd, label);
+  }
+  static decltype(auto) operator()(auto&& assembler, const auto& rd, int64_t imm21) {
+    vixl::aarch64::SingleEmissionCheckScope guard(&assembler);
+    assembler.adr(rd, imm21);
+  }
+};
+
 class Aarch64Assembler : public vixl::aarch64::MacroAssembler {
  public:
   void EnableAssembler() { SetAllowAssembler(true); }
@@ -109,7 +178,8 @@ class Aarch64Assembler : public vixl::aarch64::MacroAssembler {
 template <StringLiteral kAsm, StringLiteral kOperands, StringLiteral kClobbers>
 class InterpretArmGenCode {
  public:
-  InterpretArmGenCode(Aarch64Assembler& as) : as_(as), supported_(Generate()) {}
+  InterpretArmGenCode(Aarch64Assembler& as, std::array<vixl::aarch64::Label, 10>& labels)
+      : as_(as), labels_(labels), supported_(Generate()) {}
   InterpretArmGenCode(InterpretArmGenCode&&) = delete;
   operator bool() { return std::move(supported_); }
 
@@ -155,6 +225,13 @@ class InterpretArmGenCode {
                                                                         false) {
     constexpr StringLiteral kInstructionName =
         std::get<0>(std::get<MetaIndex{}>(kInstructionsSplitInfo));
+    if constexpr (constexpr auto kLabel = NumberAfterPrefix<kInstructionName, unsigned>();
+                  kLabel.has_value()) {
+      // Label recognized as number and colon after said number. Only 10 labels are supported.
+      static_assert(kLabel->value < 10U);
+      static_assert(std::string_view{kLabel->suffix} == ":");
+      return false;
+    }
     if (!kVixlInstructionSupported<kInstructionName> && print_error_message) {
       std::println(stderr,
                    "Unsupported instruction in VIXL emulation layer: {}",
@@ -164,6 +241,7 @@ class InterpretArmGenCode {
   };
 
   Aarch64Assembler& as_;
+  std::array<vixl::aarch64::Label, 10>& labels_;
   bool supported_;
 
   bool Generate() {
@@ -173,38 +251,67 @@ class InterpretArmGenCode {
           IsValidInstruction, true);
       return false;
     } else {
+      constexpr size_t kMachineInstructionCount =
+          TypesToValues::Produce<TypesToTypes::Indexes<decltype(kInstructionsSplitInfo)>>(
+              size_t{0}, []<typename MetaIndex>(size_t& counter) {
+                constexpr StringLiteral kInstructionName =
+                    std::get<0>(std::get<MetaIndex{}>(kInstructionsSplitInfo));
+                if constexpr (constexpr auto kLabel =
+                                  NumberAfterPrefix<kInstructionName, unsigned>();
+                              kLabel.has_value()) {
+                  // Label recognized as number and colon after said number. Only 10 labels
+                  // supported.
+                  static_assert(kLabel->value < 10U);
+                  static_assert(std::string_view{kLabel->suffix} == ":");
+                  return;
+                }
+                counter++;
+              });
+
       // Generate the AArch64 machine instructions into the MacroAssembler buffer.
       as_.EnableAssembler();
       {
-        vixl::EmissionCheckScope scope(
-            &as_,
-            std::tuple_size_v<decltype(kInstructionsSplitInfo)> * vixl::aarch64::kInstructionSize,
-            vixl::CodeBufferCheckScope::kExactSize);
+        vixl::EmissionCheckScope scope(&as_,
+                                       kMachineInstructionCount * vixl::aarch64::kInstructionSize,
+                                       vixl::CodeBufferCheckScope::kExactSize);
         TypesToValues::ForEach<TypesToTypes::Indexes<decltype(kInstructionsSplitInfo)>>(
             [this]<typename MetaIndex>() {
               static constexpr StringLiteral kInstructionName =
                   std::get<0>(std::get<MetaIndex{}>(kInstructionsSplitInfo));
-              static constexpr auto KArguments =
-                  std::get<1>(std::get<MetaIndex{}>(kInstructionsSplitInfo));
-              std::apply(
-                  VixlInstruction<kInstructionName>{},
-                  std::tuple_cat(
-                      std::tuple<Aarch64Assembler&>{as_},
-                      TypesToValues::FlatMap<ValuesToTypes::MetaValues<&KArguments>>(
-                          [this]<typename Operand>() {
-                            (void)this;
-                            constexpr StringLiteral kOperand = Operand::kValue;
-                            if constexpr (auto result = TryGetFixedArgument<kOperand>();
-                                          !std::is_same_v<std::monostate, decltype(result)>) {
-                              return result;
-                            } else if constexpr (auto result = TryGetRegister<kOperand>();
-                                                 !std::is_same_v<std::monostate,
-                                                                 decltype(result)>) {
-                              return result;
-                            } else {
-                              static_assert(kDependentValueFalse<kOperand>);
-                            }
-                          })));
+              if constexpr (constexpr auto kLabel = NumberAfterPrefix<kInstructionName, unsigned>();
+                            kLabel.has_value()) {
+                // Label recognized as number and colon after said number. Only 10 labels supported.
+                static_assert(kLabel->value < 10U);
+                static_assert(std::string_view{kLabel->suffix} == ":");
+                as_.Bind(&labels_[kLabel->value]);
+              } else {
+                static constexpr auto KArguments =
+                    std::get<1>(std::get<MetaIndex{}>(kInstructionsSplitInfo));
+                std::apply(
+                    VixlInstruction<kInstructionName>{},
+                    std::tuple_cat(
+                        std::tuple<Aarch64Assembler&>{as_},
+                        TypesToValues::FlatMap<
+                            ValuesToTypes::MetaValues<&KArguments>>([this]<typename Operand>() {
+                          (void)this;
+                          constexpr StringLiteral kOperand = Operand::kValue;
+                          if constexpr (auto result = TryGetFixedArgument<kOperand>();
+                                        !std::is_same_v<std::monostate, decltype(result)>) {
+                            return result;
+                          } else if constexpr (auto result = TryGetRegister<kOperand>();
+                                               !std::is_same_v<std::monostate, decltype(result)>) {
+                            return result;
+                          } else if constexpr (auto result = TryGetImmediate<kOperand>();
+                                               !std::is_same_v<std::monostate, decltype(result)>) {
+                            return result;
+                          } else if constexpr (auto result = TryGetLabel<kOperand>();
+                                               !std::is_same_v<std::monostate, decltype(result)>) {
+                            return result;
+                          } else {
+                            static_assert(kDependentValueFalse<kOperand>);
+                          }
+                        })));
+              }
             });
       }
       as_.FinalizeCode();
@@ -224,7 +331,7 @@ class InterpretArmGenCode {
   }
 
   template <StringLiteral kOperand>
-  auto TryGetRegister() {
+  static auto TryGetRegister() {
     if constexpr (constexpr auto kRegIdx = NumberAfterPrefix<kOperand, unsigned, "%w", "%x">();
                   kRegIdx.has_value()) {
       static_assert(kRegIdx->value < std::tuple_size_v<decltype(kSplitOperands)>);
@@ -235,6 +342,30 @@ class InterpretArmGenCode {
       static_assert(kRegIdx->value <= 30);
       static_assert(std::string_view{kRegIdx->suffix} == "");
       return std::tuple{vixl::aarch64::Register(kRegIdx->value, 32 << kRegIdx->prefix_counter)};
+    } else {
+      return std::monostate{};
+    }
+  }
+
+  template <StringLiteral kOperand>
+  static constexpr auto TryGetImmediate() {
+    if constexpr (constexpr auto kValue = NumberAfterPrefix<kOperand, uint64_t, "#">();
+                  kValue.has_value()) {
+      static_assert(std::string_view{kValue->suffix} == "");
+      return std::tuple{kValue->value};
+    } else {
+      return std::monostate{};
+    }
+  }
+
+  template <StringLiteral kOperand>
+  auto TryGetLabel() {
+    if constexpr (constexpr auto kLabel = NumberAfterPrefix<kOperand, unsigned>();
+                  kLabel.has_value()) {
+      static_assert(kLabel->value < 10U);
+      static_assert(std::string_view{kLabel->suffix} == "b" ||
+                    std::string_view{kLabel->suffix} == "f");
+      return std::tuple{&labels_[kLabel->value]};
     } else {
       return std::monostate{};
     }
@@ -309,7 +440,7 @@ class InterpretArmExecute {
   }
 };
 
-// IterpretArm is a pure replacement for `asm`. It does NOT include clever logic.
+// InterpretArm is a pure replacement for `asm`. It does NOT include clever logic.
 // It parses the `kAsm` string at compile time, matching instruction names against
 // the `VixlInstruction` database. It uses `kInputs` and `kOutputs` to determine
 // the register mapping order, maintaining the same order as the original `asm` call:
@@ -321,10 +452,11 @@ template <StringLiteral kAsm,
           typename ArgTuple>
 ResTuple InterpretArm(ArgTuple&& args) {
   Aarch64Assembler as;
+  std::array<vixl::aarch64::Label, 10> labels;
   vixl::aarch64::Decoder decoder;
   vixl::aarch64::Simulator simulator(&decoder);
 
-  if (InterpretArmGenCode<kAsm, kOperands, kClobbers>(as)) {
+  if (InterpretArmGenCode<kAsm, kOperands, kClobbers>(as, labels)) {
     return InterpretArmExecute<kOperands, ResTuple, ArgTuple>(as, simulator, std::move(args));
   } else {
     return {};
