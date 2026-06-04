@@ -91,6 +91,73 @@ static_assert(std::string_view{std::get<0>(kResultNoSplit)} == "no_split_char");
 constexpr auto kResultEmpty = SplitLiteral<"">(kComma);
 static_assert(std::tuple_size_v<decltype(kResultEmpty)> == 0);
 
+// NumberAfterPrefix_NoPrefix
+constexpr auto kResultDec = NumberAfterPrefix<"123", int>();
+static_assert(kResultDec.has_value());
+static_assert(kResultDec->value == 123);
+static_assert(std::string_view{kResultDec->suffix} == "");
+
+constexpr auto kResultHex = NumberAfterPrefix<"0x7b", int>();
+static_assert(kResultHex.has_value());
+static_assert(kResultHex->value == 123);
+
+static_assert(!NumberAfterPrefix<"abc", int>().has_value());
+
+// NumberAfterPrefix_WithPrefix
+constexpr auto kResultPrefixed = NumberAfterPrefix<"prefix123", int, "prefix">();
+static_assert(kResultPrefixed.has_value());
+static_assert(kResultPrefixed->value == 123);
+static_assert(std::string_view{kResultPrefixed->suffix} == "");
+
+static_assert(!NumberAfterPrefix<"other123", int, "prefix">().has_value());
+static_assert(!NumberAfterPrefix<"prefixabc", int, "prefix">().has_value());
+
+// NumberAfterPrefix_Hex
+constexpr auto kResultHexLower = NumberAfterPrefix<"prefix0x1a", int, "prefix">();
+static_assert(kResultHexLower.has_value());
+static_assert(kResultHexLower->value == 26);
+
+constexpr auto kResultHexUpper = NumberAfterPrefix<"prefix0X1A", int, "prefix">();
+static_assert(kResultHexUpper.has_value());
+static_assert(kResultHexUpper->value == 26);
+
+// NumberAfterPrefix_Suffix
+constexpr auto kResultSuffix = NumberAfterPrefix<"prefix123suffix", int, "prefix">();
+static_assert(kResultSuffix.has_value());
+static_assert(kResultSuffix->value == 123);
+static_assert(std::string_view{kResultSuffix->suffix} == "suffix");
+
+// NumberAfterPrefix_MultiplePrefixes
+constexpr auto kResultMult0 = NumberAfterPrefix<"pre0_123", int, "pre0_", "pre1_">();
+static_assert(kResultMult0.has_value());
+static_assert(kResultMult0->value == 123);
+static_assert(kResultMult0->prefix_counter == 0);
+
+constexpr auto kResultMult1 = NumberAfterPrefix<"pre1_456", int, "pre0_", "pre1_">();
+static_assert(kResultMult1.has_value());
+static_assert(kResultMult1->value == 456);
+static_assert(kResultMult1->prefix_counter == 1);
+
+static_assert(!NumberAfterPrefix<"other_123", int, "pre0_", "pre1_">().has_value());
+static_assert(!NumberAfterPrefix<"pre0_pre1_123", int, "pre0_", "pre1_">().has_value());
+
+// NumberAfterPrefix_Rejection_NoCrash
+static_assert(!NumberAfterPrefix<"", int>().has_value());
+static_assert(!NumberAfterPrefix<"prefix", int, "prefix">().has_value());
+static_assert(!NumberAfterPrefix<"prefix-123", unsigned, "prefix">().has_value());
+static_assert(!NumberAfterPrefix<"0x", int>().has_value());
+static_assert(!NumberAfterPrefix<"prefix0x", int, "prefix">().has_value());
+
+// NumberAfterPrefix_UserExample
+constexpr auto kRegIdxInfo_suffix = StringLiteral{".s[1]"};
+constexpr auto kLaneInfo =
+    NumberAfterPrefix<kRegIdxInfo_suffix, unsigned, ".d[", ".s[", ".h[", ".b[">();
+
+static_assert(kLaneInfo.has_value());
+static_assert(kLaneInfo->value == 1);
+static_assert(kLaneInfo->prefix_counter == 1);
+static_assert(std::string_view{kLaneInfo->suffix} == "]");
+
 }  // namespace
 
 }  // namespace berberis

@@ -19,6 +19,7 @@
 
 #include <algorithm>
 #include <array>
+#include <charconv>
 #include <limits>
 #include <tuple>
 #include <vector>
@@ -139,6 +140,155 @@ constexpr auto SplitLiteral(auto&& lambda) {
     constexpr std::pair<size_t, size_t> kPositions = MetaBoundary{};
     return SubLiteral<kLiteral, kPositions.first, kPositions.second - kPositions.first>();
   });
+}
+
+// Helper struct for NumberAfterPrefix when prefix is not used or only one prefix is provided,
+// and there is no suffix.
+template <typename IntegerType>
+struct Number {
+  // Allows implicit conversion to the integer type.
+  operator IntegerType() { return value; }
+  const IntegerType value;
+  // Sometimes suffix is optional. Make it possible to access it without worrying about whether it's
+  // available.
+  static constexpr StringLiteral suffix = StringLiteral{""};
+};
+
+// Helper struct for NumberAfterPrefix when there is a suffix but only one prefix (or none).
+template <typename IntegerType, size_t N>
+struct NumberAndSuffix {
+  const IntegerType value;
+  const StringLiteral<N> suffix;
+};
+
+// Helper struct for NumberAfterPrefix when there are multiple prefixes, but no suffix.
+template <typename IntegerType>
+struct NumberAndPrefixSelector {
+  operator IntegerType() { return value; }
+  const IntegerType value;
+  const size_t prefix_counter;  // Index of the matched prefix.
+  // Sometimes suffix is optional. Make it possible to access it without worrying about whether it's
+  // available.
+  static constexpr StringLiteral suffix = StringLiteral{""};
+};
+
+// Helper struct for NumberAfterPrefix when there are multiple prefixes and a suffix.
+template <typename IntegerType, size_t N>
+struct NumberAndSuffixAndPrefixSelector {
+  const IntegerType value;
+  const size_t prefix_counter;  // Index of the matched prefix.
+  const StringLiteral<N> suffix;
+};
+
+// Parses a number from a compile-time StringLiteral after matching one of the given prefixes.
+//
+// Template parameters:
+//   kOperand: The input StringLiteral to parse.
+//   IntegerType: The integer type to parse into (e.g., int, unsigned).
+//   kPrefixes: A list of StringLiteral prefixes to match against.
+//
+// Returns:
+//   An std::optional containing a structure with the parsed value, and optionally
+//   the index of the matched prefix and the remaining suffix string.
+//   - If prefixes are specified but none match: returns empty optional of Number<std::monostate>.
+//   - If match succeeds but parsing fails: returns empty optional of the
+//     appropriate selector struct.
+//   - If match and parse succeed: returns optional containing the populated
+//     selector struct.
+//
+// Supports decimal and hexadecimal (prefixed with 0x or 0X) numbers.
+template <StringLiteral kOperand, typename IntegerType, StringLiteral... kPrefixes>
+constexpr auto NumberAfterPrefix() {
+  static constexpr size_t kNoPrefixMatch = std::numeric_limits<size_t>::max();
+  static constexpr size_t kParseError = std::numeric_limits<size_t>::max() - 1;
+  struct ParsedResult {
+    IntegerType value;
+    size_t suffix_position;
+    size_t prefix_counter;
+  };
+  // Perform the parsing in a constexpr lambda to allow compile-time execution.
+  // This lambda verifies if any prefix matches and determines which prefix matched
+  // (via `prefix_counter`), allowing callers to differentiate handling based on the matched prefix.
+  constexpr auto kParsedResult = [] -> ParsedResult {
+    size_t prefix_size = 0, prefix_counter = 0;
+    if (sizeof...(kPrefixes) > 0) {
+      // Iterate through prefixes and check if kOperand starts with any of them.
+      if (ValuesToValues::All(
+              std::tuple{kPrefixes...}, [&prefix_size, &prefix_counter](auto&& prefix) {
+                prefix_size = std::size(prefix.value) - 1;
+                // If it matches, std::char_traits::compare returns 0.
+                if (std::char_traits<char>::compare(prefix, kOperand, prefix_size) != 0) {
+                  prefix_counter++;
+                  return true;  // Continue to next prefix
+                }
+                return false;  // Found match, stop iteration
+              })) {
+        // None of the prefixes matched.
+        // Return suffix_position as kNoPrefixMatch to indicate no match.
+        return {0, kNoPrefixMatch, 0};
+      }
+    }
+    // A prefix matched (or no prefixes were specified).
+    // Now parse the number after the prefix.
+    IntegerType value;
+    int base = 10;
+    size_t parse_offset = prefix_size;
+    // Check for "0x" or "0X" hex prefix.
+    if (std::size(kOperand.value) - prefix_size > 2 && kOperand.value[prefix_size] == '0' &&
+        (kOperand.value[prefix_size + 1] == 'x' || kOperand.value[prefix_size + 1] == 'X')) {
+      base = 16;
+      parse_offset += 2;
+    }
+    // Parse the integer using std::from_chars (constexpr in C++20).
+    auto* start = std::begin(kOperand.value) + parse_offset;
+    auto* end = std::end(kOperand.value);
+    auto [ptr, ec] = std::from_chars(start, end, value, base);
+    if (ec != std::errc{}) {
+      // Parsing failed (e.g. no digits, overflow).
+      // Return suffix_position as kParseError to indicate parse failure.
+      return {0, kParseError, prefix_counter};
+    } else {
+      // Parsing succeeded. Return the value and the position of the suffix.
+      return {value, static_cast<size_t>(ptr - std::begin(kOperand.value)), prefix_counter};
+    }
+  }();
+
+  // Return the appropriate std::optional based on the parsing result.
+  if constexpr (kParsedResult.suffix_position == kNoPrefixMatch) {
+    // Prefix match failed.
+    return std::optional<Number<std::monostate>>{};
+  } else if constexpr (sizeof...(kPrefixes) <= 1) {
+    // 0 or 1 prefix specified.
+    if constexpr (kParsedResult.suffix_position == kParseError) {
+      // Parse failed.
+      return std::optional<Number<IntegerType>>{};
+    } else if constexpr (kParsedResult.suffix_position + 1 == std::size(kOperand.value)) {
+      // Parsed to the end of the string (no suffix).
+      return std::optional{Number<IntegerType>{kParsedResult.value}};
+    } else {
+      // Parsed successfully and has a suffix.
+      return std::optional{
+          NumberAndSuffix<IntegerType, std::size(kOperand.value) - kParsedResult.suffix_position>{
+              kParsedResult.value, SubLiteral<kOperand, kParsedResult.suffix_position>()}};
+    }
+  } else {
+    // Multiple prefixes specified.
+    if constexpr (kParsedResult.suffix_position == kParseError) {
+      // Parse failed.
+      return std::optional<NumberAndPrefixSelector<IntegerType>>{};
+    } else if constexpr (kParsedResult.suffix_position + 1 == std::size(kOperand.value)) {
+      // Parsed successfully (no suffix). Include the prefix index.
+      return std::optional{
+          NumberAndPrefixSelector<IntegerType>{kParsedResult.value, kParsedResult.prefix_counter}};
+    } else {
+      // Parsed successfully and has a suffix. Include prefix index and suffix.
+      constexpr size_t kSuffixLen = std::size(kOperand.value) - kParsedResult.suffix_position;
+      return std::optional{NumberAndSuffixAndPrefixSelector<IntegerType, kSuffixLen>{
+          kParsedResult.value,
+          kParsedResult.prefix_counter,
+          SubLiteral<kOperand, kParsedResult.suffix_position>()}};
+    }
+  }
 }
 
 }  // namespace berberis
