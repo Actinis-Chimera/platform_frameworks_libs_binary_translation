@@ -56,26 +56,24 @@ TEST(Arm64InsnTest, Orr_Vector4S_Immediate) {
 }
 
 TEST(Arm64InsnTest, Orr_Vector8H_Immediate) {
-  int16_t arg_lanes[8] = {0x1234,
-                          0x5678,
-                          static_cast<int16_t>(0x9abc),
-                          static_cast<int16_t>(0xdef0),
-                          0x0000,
-                          static_cast<int16_t>(0xffff),
-                          static_cast<int16_t>(0xaaaa),
-                          0x5555};
-  int16_t expected_lanes[8] = {0x1234 | 0x5500,
-                               0x5678 | 0x5500,
-                               static_cast<int16_t>(0x9abc | 0x5500),
-                               static_cast<int16_t>(0xdef0 | 0x5500),
-                               0x5500,
-                               static_cast<int16_t>(0xffff),
-                               static_cast<int16_t>(0xaaaa | 0x5500),
-                               0x5555 | 0x5500};
-
-  __uint128_t arg, expected;
-  std::memcpy(&arg, arg_lanes, 16);
-  std::memcpy(&expected, expected_lanes, 16);
+  __uint128_t arg = Simd128{.s16_x8 = {0x1234,
+                                       0x5678,
+                                       static_cast<int16_t>(0x9abc),
+                                       static_cast<int16_t>(0xdef0),
+                                       0x0000,
+                                       static_cast<int16_t>(0xffff),
+                                       static_cast<int16_t>(0xaaaa),
+                                       0x5555}}
+                        .u128;
+  __uint128_t expected = Simd128{.s16_x8 = {0x1234 | 0x5500,
+                                            0x5678 | 0x5500,
+                                            static_cast<int16_t>(0x9abc | 0x5500),
+                                            static_cast<int16_t>(0xdef0 | 0x5500),
+                                            0x5500,
+                                            static_cast<int16_t>(0xffff),
+                                            static_cast<int16_t>(0xaaaa | 0x5500),
+                                            0x5555 | 0x5500}}
+                             .u128;
 
   EXPECT_EQ(Orr_8h_imm_55_lsl8(arg), expected);
 }

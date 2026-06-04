@@ -35,37 +35,27 @@ constexpr auto Saddl_2d = ASM_INSN_WRAP_FUNC_W_RES_WW_ARG("saddl %0.2d, %1.2s, %
 constexpr auto Saddl2_2d = ASM_INSN_WRAP_FUNC_W_RES_WW_ARG("saddl2 %0.2d, %1.4s, %2.4s");
 
 TEST(Arm64InsnTest, Saddl_Vector8H) {
-  int8_t vn_bytes[16] = {10, -20, 30, -40, 50, -60, 70, -80, 5, -5, 15, -15, 25, -25, 35, -35};
-  int8_t vm_bytes[16] = {5, 5, 5, 5, 5, 5, 5, 5, 10, 10, 10, 10, 10, 10, 10, 10};
-
-  __uint128_t vn, vm;
-  std::memcpy(&vn, vn_bytes, 16);
-  std::memcpy(&vm, vm_bytes, 16);
+  __uint128_t vn =
+      Simd128{.s8_x16 = {10, -20, 30, -40, 50, -60, 70, -80, 5, -5, 15, -15, 25, -25, 35, -35}}
+          .u128;
+  __uint128_t vm = Simd128{.s8_x16 = {5, 5, 5, 5, 5, 5, 5, 5, 10, 10, 10, 10, 10, 10, 10, 10}}.u128;
 
   // saddl
   {
-    int16_t expected_lanes[8] = {15, -15, 35, -35, 55, -55, 75, -75};
-    __uint128_t expected;
-    std::memcpy(&expected, expected_lanes, 16);
+    __uint128_t expected = Simd128{.s16_x8 = {15, -15, 35, -35, 55, -55, 75, -75}}.u128;
     EXPECT_EQ(Saddl_8h(vn, vm), expected);
   }
 
   // saddl2
   {
-    int16_t expected_lanes[8] = {15, 5, 25, -5, 35, -15, 45, -25};
-    __uint128_t expected;
-    std::memcpy(&expected, expected_lanes, 16);
+    __uint128_t expected = Simd128{.s16_x8 = {15, 5, 25, -5, 35, -15, 45, -25}}.u128;
     EXPECT_EQ(Saddl2_8h(vn, vm), expected);
   }
 }
 
 TEST(Arm64InsnTest, Saddl_Vector4S) {
-  int16_t vn_lanes[8] = {1000, -2000, 3000, -4000, 5000, -6000, 7000, -8000};
-  int16_t vm_lanes[8] = {100, 100, 100, 100, 200, 200, 200, 200};
-
-  __uint128_t vn, vm;
-  std::memcpy(&vn, vn_lanes, 16);
-  std::memcpy(&vm, vm_lanes, 16);
+  __uint128_t vn = Simd128{.s16_x8 = {1000, -2000, 3000, -4000, 5000, -6000, 7000, -8000}}.u128;
+  __uint128_t vm = Simd128{.s16_x8 = {100, 100, 100, 100, 200, 200, 200, 200}}.u128;
 
   // saddl
   {

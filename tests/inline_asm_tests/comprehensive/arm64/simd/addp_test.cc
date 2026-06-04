@@ -39,26 +39,21 @@ constexpr auto Addp_2d = ASM_INSN_WRAP_FUNC_W_RES_WW_ARG("addp %0.2d, %1.2d, %2.
 constexpr auto Addp_scalar = ASM_INSN_WRAP_FUNC_W_RES_W_ARG("addp %d0, %1.2d");
 
 TEST(Arm64InsnTest, Addp_Vector8B_16B) {
-  uint8_t vn_bytes[16] = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16};
-  uint8_t vm_bytes[16] = {10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25};
-
-  __uint128_t vn, vm;
-  std::memcpy(&vn, vn_bytes, 16);
-  std::memcpy(&vm, vm_bytes, 16);
+  __uint128_t vn = Simd128{.u8_x16 = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16}}.u128;
+  __uint128_t vm =
+      Simd128{.u8_x16 = {10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25}}.u128;
 
   // 8B
   {
-    uint8_t expected_bytes[16] = {3, 7, 11, 15, 21, 25, 29, 33, 0, 0, 0, 0, 0, 0, 0, 0};
-    __uint128_t expected;
-    std::memcpy(&expected, expected_bytes, 16);
+    __uint128_t expected =
+        Simd128{.u8_x16 = {3, 7, 11, 15, 21, 25, 29, 33, 0, 0, 0, 0, 0, 0, 0, 0}}.u128;
     EXPECT_EQ(Addp_8b(vn, vm), expected);
   }
 
   // 16B
   {
-    uint8_t expected_bytes[16] = {3, 7, 11, 15, 19, 23, 27, 31, 21, 25, 29, 33, 37, 41, 45, 49};
-    __uint128_t expected;
-    std::memcpy(&expected, expected_bytes, 16);
+    __uint128_t expected =
+        Simd128{.u8_x16 = {3, 7, 11, 15, 19, 23, 27, 31, 21, 25, 29, 33, 37, 41, 45, 49}}.u128;
     EXPECT_EQ(Addp_16b(vn, vm), expected);
   }
 }

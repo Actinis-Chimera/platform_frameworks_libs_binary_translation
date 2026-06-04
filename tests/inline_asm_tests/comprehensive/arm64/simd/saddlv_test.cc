@@ -30,9 +30,8 @@ constexpr auto Saddlv_8h = ASM_INSN_WRAP_FUNC_W_RES_W_ARG("saddlv %s0, %1.8h");
 constexpr auto Saddlv_4s = ASM_INSN_WRAP_FUNC_W_RES_W_ARG("saddlv %d0, %1.4s");
 
 TEST(Arm64InsnTest, Saddlv_Bytes) {
-  int8_t vn_bytes[16] = {1, -2, 3, -4, 5, -6, 7, -8, 10, -20, 30, -40, 50, -60, 70, -80};
-  __uint128_t vn;
-  std::memcpy(&vn, vn_bytes, 16);
+  __uint128_t vn =
+      Simd128{.s8_x16 = {1, -2, 3, -4, 5, -6, 7, -8, 10, -20, 30, -40, 50, -60, 70, -80}}.u128;
 
   // 16B -> 16-bit sum
   // Sum: -44
@@ -43,9 +42,7 @@ TEST(Arm64InsnTest, Saddlv_Bytes) {
 }
 
 TEST(Arm64InsnTest, Saddlv_Halfwords) {
-  int16_t vn_lanes[8] = {1000, -2000, 3000, -4000, 5000, -6000, 7000, -8000};
-  __uint128_t vn;
-  std::memcpy(&vn, vn_lanes, 16);
+  __uint128_t vn = Simd128{.s16_x8 = {1000, -2000, 3000, -4000, 5000, -6000, 7000, -8000}}.u128;
 
   // 8H -> 32-bit sum
   // Sum: -4000

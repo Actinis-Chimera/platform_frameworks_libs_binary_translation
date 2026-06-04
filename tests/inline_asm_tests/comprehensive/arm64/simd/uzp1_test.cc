@@ -37,72 +37,68 @@ constexpr auto Uzp1_4s = ASM_INSN_WRAP_FUNC_W_RES_WW_ARG("uzp1 %0.4s, %1.4s, %2.
 constexpr auto Uzp1_2d = ASM_INSN_WRAP_FUNC_W_RES_WW_ARG("uzp1 %0.2d, %1.2d, %2.2d");
 
 TEST(Arm64InsnTest, Uzp1_Vector8B_16B) {
-  uint8_t vn_bytes[16] = {0x00,
-                          0x01,
-                          0x02,
-                          0x03,
-                          0x04,
-                          0x05,
-                          0x06,
-                          0x07,
-                          0x08,
-                          0x09,
-                          0x0a,
-                          0x0b,
-                          0x0c,
-                          0x0d,
-                          0x0e,
-                          0x0f};
-  uint8_t vm_bytes[16] = {0x10,
-                          0x11,
-                          0x12,
-                          0x13,
-                          0x14,
-                          0x15,
-                          0x16,
-                          0x17,
-                          0x18,
-                          0x19,
-                          0x1a,
-                          0x1b,
-                          0x1c,
-                          0x1d,
-                          0x1e,
-                          0x1f};
-
-  __uint128_t vn, vm;
-  std::memcpy(&vn, vn_bytes, 16);
-  std::memcpy(&vm, vm_bytes, 16);
+  __uint128_t vn = Simd128{.u8_x16 = {0x00,
+                                      0x01,
+                                      0x02,
+                                      0x03,
+                                      0x04,
+                                      0x05,
+                                      0x06,
+                                      0x07,
+                                      0x08,
+                                      0x09,
+                                      0x0a,
+                                      0x0b,
+                                      0x0c,
+                                      0x0d,
+                                      0x0e,
+                                      0x0f}}
+                       .u128;
+  __uint128_t vm = Simd128{.u8_x16 = {0x10,
+                                      0x11,
+                                      0x12,
+                                      0x13,
+                                      0x14,
+                                      0x15,
+                                      0x16,
+                                      0x17,
+                                      0x18,
+                                      0x19,
+                                      0x1a,
+                                      0x1b,
+                                      0x1c,
+                                      0x1d,
+                                      0x1e,
+                                      0x1f}}
+                       .u128;
 
   // 8B
   {
-    uint8_t expected_bytes[16] = {
-        0x00, 0x02, 0x04, 0x06, 0x10, 0x12, 0x14, 0x16, 0, 0, 0, 0, 0, 0, 0, 0};
-    __uint128_t expected;
-    std::memcpy(&expected, expected_bytes, 16);
+    __uint128_t expected =
+        Simd128{.u8_x16 = {0x00, 0x02, 0x04, 0x06, 0x10, 0x12, 0x14, 0x16, 0, 0, 0, 0, 0, 0, 0, 0}}
+            .u128;
     EXPECT_EQ(Uzp1_8b(vn, vm), expected);
   }
 
   // 16B
   {
-    uint8_t expected_bytes[16] = {0x00,
-                                  0x02,
-                                  0x04,
-                                  0x06,
-                                  0x08,
-                                  0x0a,
-                                  0x0c,
-                                  0x0e,
-                                  0x10,
-                                  0x12,
-                                  0x14,
-                                  0x16,
-                                  0x18,
-                                  0x1a,
-                                  0x1c,
-                                  0x1e};
-    __uint128_t expected;
-    std::memcpy(&expected, expected_bytes, 16);
+    __uint128_t expected = Simd128{.u8_x16 = {0x00,
+                                              0x02,
+                                              0x04,
+                                              0x06,
+                                              0x08,
+                                              0x0a,
+                                              0x0c,
+                                              0x0e,
+                                              0x10,
+                                              0x12,
+                                              0x14,
+                                              0x16,
+                                              0x18,
+                                              0x1a,
+                                              0x1c,
+                                              0x1e}}
+                               .u128;
     EXPECT_EQ(Uzp1_16b(vn, vm), expected);
   }
 }
@@ -110,11 +106,8 @@ TEST(Arm64InsnTest, Uzp1_Vector8B_16B) {
 TEST(Arm64InsnTest, Uzp1_Vector4H_8H) {
   // Vn: [0, 1, 2, 3, 4, 5, 6, 7]
   // Vm: [16, 17, 18, 19, 20, 21, 22, 23]
-  int16_t vn_lanes[8] = {0, 1, 2, 3, 4, 5, 6, 7};
-  int16_t vm_lanes[8] = {16, 17, 18, 19, 20, 21, 22, 23};
-  __uint128_t vn, vm;
-  std::memcpy(&vn, vn_lanes, 16);
-  std::memcpy(&vm, vm_lanes, 16);
+  __uint128_t vn = Simd128{.s16_x8 = {0, 1, 2, 3, 4, 5, 6, 7}}.u128;
+  __uint128_t vm = Simd128{.s16_x8 = {16, 17, 18, 19, 20, 21, 22, 23}}.u128;
 
   // 4H
   {

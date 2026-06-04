@@ -93,12 +93,8 @@ TEST(Arm64InsnTest, Sqdmlal_Vector4S) {
 
   __uint128_t qd = MakeU32x4(10, 200000, -10, -200000);
   // Construct Vn and Vm (4H, so 4 elements of 16-bit: [5, 32767, 0, -32768])
-  uint16_t vn_lanes[8] = {5, 32767, 0, static_cast<uint16_t>(-32768), 0, 0, 0, 0};
-  uint16_t vm_lanes[8] = {6, 32767, 0, 32767, 0, 0, 0, 0};
-
-  __uint128_t vn, vm;
-  std::memcpy(&vn, vn_lanes, 16);
-  std::memcpy(&vm, vm_lanes, 16);
+  __uint128_t vn = Simd128{.u16_x8 = {5, 32767, 0, static_cast<uint16_t>(-32768), 0, 0, 0, 0}}.u128;
+  __uint128_t vm = Simd128{.u16_x8 = {6, 32767, 0, 32767, 0, 0, 0, 0}}.u128;
 
   __uint128_t expected = MakeU32x4(70, i_max, -10, i_min);
 
@@ -136,12 +132,8 @@ TEST(Arm64InsnTest, Sqdmlal2_Vector4S) {
   // Vm upper: [50, 60, 70, 80]
   // Qd: [0, 0, 0, 0]
   // Expected: [500, 720, 980, 1280]
-  uint16_t vn_lanes[8] = {1, 2, 3, 4, 5, 6, 7, 8};
-  uint16_t vm_lanes[8] = {10, 20, 30, 40, 50, 60, 70, 80};
-
-  __uint128_t vn, vm;
-  std::memcpy(&vn, vn_lanes, 16);
-  std::memcpy(&vm, vm_lanes, 16);
+  __uint128_t vn = Simd128{.u16_x8 = {1, 2, 3, 4, 5, 6, 7, 8}}.u128;
+  __uint128_t vm = Simd128{.u16_x8 = {10, 20, 30, 40, 50, 60, 70, 80}}.u128;
 
   __uint128_t qd = MakeU32x4(0, 0, 0, 0);
   __uint128_t expected = MakeU32x4(500, 720, 980, 1280);
@@ -156,9 +148,7 @@ TEST(Arm64InsnTest, Sqdmlal_Vector4SElem) {
   // Vm element 7 is 10 (16-bit)
   // Qd: [0, 0, 0, 0]
   // Expected: [20, 40, 60, 80]
-  uint16_t vn_lanes[8] = {1, 2, 3, 4, 0, 0, 0, 0};
-  __uint128_t vn;
-  std::memcpy(&vn, vn_lanes, 16);
+  __uint128_t vn = Simd128{.u16_x8 = {1, 2, 3, 4, 0, 0, 0, 0}}.u128;
 
   // Vm: element 7 is 10.
   __uint128_t vm = MakeUInt128(0ULL, 10ULL << 48);

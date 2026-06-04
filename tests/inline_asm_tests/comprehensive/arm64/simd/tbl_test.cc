@@ -58,40 +58,36 @@ TEST(Arm64InsnTest, Tbl_1TableRegister) {
 
   // Indices: [0, 5, 15, 16, 255, 7, 8, 12, 0, 0, 0, 0, 0, 0, 0, 0]
   // 16 and 255 are out of range, should return 0.
-  uint8_t idx_bytes[16] = {0, 5, 15, 16, 255, 7, 8, 12, 0, 0, 0, 0, 0, 0, 0, 0};
-  __uint128_t idx;
-  std::memcpy(&idx, idx_bytes, 16);
+  __uint128_t idx = Simd128{.u8_x16 = {0, 5, 15, 16, 255, 7, 8, 12, 0, 0, 0, 0, 0, 0, 0, 0}}.u128;
 
   // 8B dest (only lower 8 bytes of result are valid, upper 8 bytes zeroed)
   {
-    uint8_t expected_bytes[16] = {
-        0x00, 0x05, 0x0f, 0x00, 0x00, 0x07, 0x08, 0x0c, 0, 0, 0, 0, 0, 0, 0, 0};
-    __uint128_t expected;
-    std::memcpy(&expected, expected_bytes, 16);
+    __uint128_t expected =
+        Simd128{.u8_x16 = {0x00, 0x05, 0x0f, 0x00, 0x00, 0x07, 0x08, 0x0c, 0, 0, 0, 0, 0, 0, 0, 0}}
+            .u128;
     EXPECT_EQ(Tbl_1reg_8b(table, idx), expected);
   }
 
   // 16B dest (all 16 bytes of result are valid, wait, the index vector has trailing zeros so they
   // will lookup index 0 which is 0x00)
   {
-    uint8_t expected_bytes[16] = {0x00,
-                                  0x05,
-                                  0x0f,
-                                  0x00,
-                                  0x00,
-                                  0x07,
-                                  0x08,
-                                  0x0c,
-                                  0x00,
-                                  0x00,
-                                  0x00,
-                                  0x00,
-                                  0x00,
-                                  0x00,
-                                  0x00,
-                                  0x00};
-    __uint128_t expected;
-    std::memcpy(&expected, expected_bytes, 16);
+    __uint128_t expected = Simd128{.u8_x16 = {0x00,
+                                              0x05,
+                                              0x0f,
+                                              0x00,
+                                              0x00,
+                                              0x07,
+                                              0x08,
+                                              0x0c,
+                                              0x00,
+                                              0x00,
+                                              0x00,
+                                              0x00,
+                                              0x00,
+                                              0x00,
+                                              0x00,
+                                              0x00}}
+                               .u128;
     EXPECT_EQ(Tbl_1reg_16b(table, idx), expected);
   }
 }
@@ -103,28 +99,25 @@ TEST(Arm64InsnTest, Tbl_2TableRegisters) {
   __uint128_t t1 = MakeUInt128(0x1716'1514'1312'1110ULL, 0x1f1e'1d1c'1b1a'1918ULL);
 
   // Indices: [0, 15, 16, 31, 32, 255, 5, 20, 0, 0, 0, 0, 0, 0, 0, 0] (32 and 255 are out of range)
-  uint8_t idx_bytes[16] = {0, 15, 16, 31, 32, 255, 5, 20, 0, 0, 0, 0, 0, 0, 0, 0};
-  __uint128_t idx;
-  std::memcpy(&idx, idx_bytes, 16);
+  __uint128_t idx = Simd128{.u8_x16 = {0, 15, 16, 31, 32, 255, 5, 20, 0, 0, 0, 0, 0, 0, 0, 0}}.u128;
 
-  uint8_t expected_bytes[16] = {0x00,
-                                0x0f,
-                                0x10,
-                                0x1f,
-                                0x00,
-                                0x00,
-                                0x05,
-                                0x14,
-                                0x00,
-                                0x00,
-                                0x00,
-                                0x00,
-                                0x00,
-                                0x00,
-                                0x00,
-                                0x00};
-  __uint128_t expected;
-  std::memcpy(&expected, expected_bytes, 16);
+  __uint128_t expected = Simd128{.u8_x16 = {0x00,
+                                            0x0f,
+                                            0x10,
+                                            0x1f,
+                                            0x00,
+                                            0x00,
+                                            0x05,
+                                            0x14,
+                                            0x00,
+                                            0x00,
+                                            0x00,
+                                            0x00,
+                                            0x00,
+                                            0x00,
+                                            0x00,
+                                            0x00}}
+                             .u128;
 
   EXPECT_EQ(Tbl_2reg_16b(t0, t1, idx), expected);
 }
@@ -135,28 +128,25 @@ TEST(Arm64InsnTest, Tbl_3TableRegisters) {
   __uint128_t t2 = MakeUInt128(0x2726'2524'2322'2120ULL, 0x2f2e'2d2c'2b2a'2928ULL);
 
   // Indices: [0, 31, 32, 47, 48, 255, 5, 40, 0, 0, 0, 0, 0, 0, 0, 0] (48 and 255 are out of range)
-  uint8_t idx_bytes[16] = {0, 31, 32, 47, 48, 255, 5, 40, 0, 0, 0, 0, 0, 0, 0, 0};
-  __uint128_t idx;
-  std::memcpy(&idx, idx_bytes, 16);
+  __uint128_t idx = Simd128{.u8_x16 = {0, 31, 32, 47, 48, 255, 5, 40, 0, 0, 0, 0, 0, 0, 0, 0}}.u128;
 
-  uint8_t expected_bytes[16] = {0x00,
-                                0x1f,
-                                0x20,
-                                0x2f,
-                                0x00,
-                                0x00,
-                                0x05,
-                                0x28,
-                                0x00,
-                                0x00,
-                                0x00,
-                                0x00,
-                                0x00,
-                                0x00,
-                                0x00,
-                                0x00};
-  __uint128_t expected;
-  std::memcpy(&expected, expected_bytes, 16);
+  __uint128_t expected = Simd128{.u8_x16 = {0x00,
+                                            0x1f,
+                                            0x20,
+                                            0x2f,
+                                            0x00,
+                                            0x00,
+                                            0x05,
+                                            0x28,
+                                            0x00,
+                                            0x00,
+                                            0x00,
+                                            0x00,
+                                            0x00,
+                                            0x00,
+                                            0x00,
+                                            0x00}}
+                             .u128;
 
   EXPECT_EQ(Tbl_3reg_16b(t0, t1, t2, idx), expected);
 }
@@ -168,28 +158,25 @@ TEST(Arm64InsnTest, Tbl_4TableRegisters) {
   __uint128_t t3 = MakeUInt128(0x3736'3534'3332'3130ULL, 0x3f3e'3d3c'3b3a'3938ULL);
 
   // Indices: [0, 47, 48, 63, 64, 255, 5, 60, 0, 0, 0, 0, 0, 0, 0, 0] (64 and 255 are out of range)
-  uint8_t idx_bytes[16] = {0, 47, 48, 63, 64, 255, 5, 60, 0, 0, 0, 0, 0, 0, 0, 0};
-  __uint128_t idx;
-  std::memcpy(&idx, idx_bytes, 16);
+  __uint128_t idx = Simd128{.u8_x16 = {0, 47, 48, 63, 64, 255, 5, 60, 0, 0, 0, 0, 0, 0, 0, 0}}.u128;
 
-  uint8_t expected_bytes[16] = {0x00,
-                                0x2f,
-                                0x30,
-                                0x3f,
-                                0x00,
-                                0x00,
-                                0x05,
-                                0x3c,
-                                0x00,
-                                0x00,
-                                0x00,
-                                0x00,
-                                0x00,
-                                0x00,
-                                0x00,
-                                0x00};
-  __uint128_t expected;
-  std::memcpy(&expected, expected_bytes, 16);
+  __uint128_t expected = Simd128{.u8_x16 = {0x00,
+                                            0x2f,
+                                            0x30,
+                                            0x3f,
+                                            0x00,
+                                            0x00,
+                                            0x05,
+                                            0x3c,
+                                            0x00,
+                                            0x00,
+                                            0x00,
+                                            0x00,
+                                            0x00,
+                                            0x00,
+                                            0x00,
+                                            0x00}}
+                             .u128;
 
   EXPECT_EQ(Tbl_4reg_16b(t0, t1, t2, t3, idx), expected);
 }

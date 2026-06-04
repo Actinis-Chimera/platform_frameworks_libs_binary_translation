@@ -42,32 +42,29 @@ constexpr auto Sshr_scalar_shift64 = ASM_INSN_WRAP_FUNC_W_RES_W_ARG("sshr %d0, %
 TEST(Arm64InsnTest, Sshr_Vector8B_16B) {
   // 8B Shift 1
   {
-    int8_t arg_bytes[16] = {10, -10, 127, -128, 0, 1, -1, 100, 0, 0, 0, 0, 0, 0, 0, 0};
-    int8_t expected_bytes[16] = {5, -5, 63, -64, 0, 0, -1, 50, 0, 0, 0, 0, 0, 0, 0, 0};
-    __uint128_t arg, expected;
-    std::memcpy(&arg, arg_bytes, 16);
-    std::memcpy(&expected, expected_bytes, 16);
+    __uint128_t arg =
+        Simd128{.s8_x16 = {10, -10, 127, -128, 0, 1, -1, 100, 0, 0, 0, 0, 0, 0, 0, 0}}.u128;
+    __uint128_t expected =
+        Simd128{.s8_x16 = {5, -5, 63, -64, 0, 0, -1, 50, 0, 0, 0, 0, 0, 0, 0, 0}}.u128;
     EXPECT_EQ(Sshr_8b_shift1(arg), expected);
   }
 
   // 8B Shift 8 (all sign bits)
   {
-    int8_t arg_bytes[16] = {10, -10, 127, -128, 0, 1, -1, 100, 0, 0, 0, 0, 0, 0, 0, 0};
-    int8_t expected_bytes[16] = {0, -1, 0, -1, 0, 0, -1, 0, 0, 0, 0, 0, 0, 0, 0, 0};
-    __uint128_t arg, expected;
-    std::memcpy(&arg, arg_bytes, 16);
-    std::memcpy(&expected, expected_bytes, 16);
+    __uint128_t arg =
+        Simd128{.s8_x16 = {10, -10, 127, -128, 0, 1, -1, 100, 0, 0, 0, 0, 0, 0, 0, 0}}.u128;
+    __uint128_t expected =
+        Simd128{.s8_x16 = {0, -1, 0, -1, 0, 0, -1, 0, 0, 0, 0, 0, 0, 0, 0, 0}}.u128;
     EXPECT_EQ(Sshr_8b_shift8(arg), expected);
   }
 
   // 16B Shift 4
   {
-    int8_t arg_bytes[16] = {
-        16, -16, 32, -32, 64, -64, 127, -128, 0, 16, -16, 32, -32, 64, -64, 127};
-    int8_t expected_bytes[16] = {1, -1, 2, -2, 4, -4, 7, -8, 0, 1, -1, 2, -2, 4, -4, 7};
-    __uint128_t arg, expected;
-    std::memcpy(&arg, arg_bytes, 16);
-    std::memcpy(&expected, expected_bytes, 16);
+    __uint128_t arg =
+        Simd128{.s8_x16 = {16, -16, 32, -32, 64, -64, 127, -128, 0, 16, -16, 32, -32, 64, -64, 127}}
+            .u128;
+    __uint128_t expected =
+        Simd128{.s8_x16 = {1, -1, 2, -2, 4, -4, 7, -8, 0, 1, -1, 2, -2, 4, -4, 7}}.u128;
     EXPECT_EQ(Sshr_16b_shift4(arg), expected);
   }
 }
@@ -75,21 +72,15 @@ TEST(Arm64InsnTest, Sshr_Vector8B_16B) {
 TEST(Arm64InsnTest, Sshr_Vector4H_8H) {
   // 4H Shift 1
   {
-    int16_t arg_lanes[8] = {1000, -1000, 32767, -32768, 0, 0, 0, 0};
-    int16_t expected_lanes[8] = {500, -500, 16383, -16384, 0, 0, 0, 0};
-    __uint128_t arg, expected;
-    std::memcpy(&arg, arg_lanes, 16);
-    std::memcpy(&expected, expected_lanes, 16);
+    __uint128_t arg = Simd128{.s16_x8 = {1000, -1000, 32767, -32768, 0, 0, 0, 0}}.u128;
+    __uint128_t expected = Simd128{.s16_x8 = {500, -500, 16383, -16384, 0, 0, 0, 0}}.u128;
     EXPECT_EQ(Sshr_4h_shift1(arg), expected);
   }
 
   // 8H Shift 16 (all sign bits)
   {
-    int16_t arg_lanes[8] = {1000, -1000, 32767, -32768, 0, 1, -1, 10000};
-    int16_t expected_lanes[8] = {0, -1, 0, -1, 0, 0, -1, 0};
-    __uint128_t arg, expected;
-    std::memcpy(&arg, arg_lanes, 16);
-    std::memcpy(&expected, expected_lanes, 16);
+    __uint128_t arg = Simd128{.s16_x8 = {1000, -1000, 32767, -32768, 0, 1, -1, 10000}}.u128;
+    __uint128_t expected = Simd128{.s16_x8 = {0, -1, 0, -1, 0, 0, -1, 0}}.u128;
     EXPECT_EQ(Sshr_8h_shift16(arg), expected);
   }
 }

@@ -35,51 +35,37 @@ constexpr auto Shadd_2s = ASM_INSN_WRAP_FUNC_W_RES_WW_ARG("shadd %0.2s, %1.2s, %
 constexpr auto Shadd_4s = ASM_INSN_WRAP_FUNC_W_RES_WW_ARG("shadd %0.4s, %1.4s, %2.4s");
 
 TEST(Arm64InsnTest, Shadd_Vector8B_16B) {
-  int8_t vn_bytes[16] = {3, -3, 3, -3, 3, -3, 10, -10, 0, 0, 0, 0, 0, 0, 0, 0};
-  int8_t vm_bytes[16] = {4, -4, -4, 4, 5, -5, 20, -20, 0, 0, 0, 0, 0, 0, 0, 0};
-
-  __uint128_t vn, vm;
-  std::memcpy(&vn, vn_bytes, 16);
-  std::memcpy(&vm, vm_bytes, 16);
+  __uint128_t vn = Simd128{.s8_x16 = {3, -3, 3, -3, 3, -3, 10, -10, 0, 0, 0, 0, 0, 0, 0, 0}}.u128;
+  __uint128_t vm = Simd128{.s8_x16 = {4, -4, -4, 4, 5, -5, 20, -20, 0, 0, 0, 0, 0, 0, 0, 0}}.u128;
 
   // 8B
   {
-    int8_t expected_bytes[16] = {3, -4, -1, 0, 4, -4, 15, -15, 0, 0, 0, 0, 0, 0, 0, 0};
-    __uint128_t expected;
-    std::memcpy(&expected, expected_bytes, 16);
+    __uint128_t expected =
+        Simd128{.s8_x16 = {3, -4, -1, 0, 4, -4, 15, -15, 0, 0, 0, 0, 0, 0, 0, 0}}.u128;
     EXPECT_EQ(Shadd_8b(vn, vm), expected);
   }
 
   // 16B
   {
-    int8_t expected_bytes[16] = {3, -4, -1, 0, 4, -4, 15, -15, 0, 0, 0, 0, 0, 0, 0, 0};
-    __uint128_t expected;
-    std::memcpy(&expected, expected_bytes, 16);
+    __uint128_t expected =
+        Simd128{.s8_x16 = {3, -4, -1, 0, 4, -4, 15, -15, 0, 0, 0, 0, 0, 0, 0, 0}}.u128;
     EXPECT_EQ(Shadd_16b(vn, vm), expected);
   }
 }
 
 TEST(Arm64InsnTest, Shadd_Vector4H_8H) {
-  int16_t vn_lanes[8] = {300, -300, 300, -300, 300, -300, 1000, -1000};
-  int16_t vm_lanes[8] = {400, -400, -400, 400, 500, -500, 2000, -2000};
-
-  __uint128_t vn, vm;
-  std::memcpy(&vn, vn_lanes, 16);
-  std::memcpy(&vm, vm_lanes, 16);
+  __uint128_t vn = Simd128{.s16_x8 = {300, -300, 300, -300, 300, -300, 1000, -1000}}.u128;
+  __uint128_t vm = Simd128{.s16_x8 = {400, -400, -400, 400, 500, -500, 2000, -2000}}.u128;
 
   // 4H
   {
-    int16_t expected_lanes[8] = {350, -350, -50, 50, 0, 0, 0, 0};
-    __uint128_t expected;
-    std::memcpy(&expected, expected_lanes, 16);
+    __uint128_t expected = Simd128{.s16_x8 = {350, -350, -50, 50, 0, 0, 0, 0}}.u128;
     EXPECT_EQ(Shadd_4h(vn, vm), expected);
   }
 
   // 8H
   {
-    int16_t expected_lanes[8] = {350, -350, -50, 50, 400, -400, 1500, -1500};
-    __uint128_t expected;
-    std::memcpy(&expected, expected_lanes, 16);
+    __uint128_t expected = Simd128{.s16_x8 = {350, -350, -50, 50, 400, -400, 1500, -1500}}.u128;
     EXPECT_EQ(Shadd_8h(vn, vm), expected);
   }
 }
