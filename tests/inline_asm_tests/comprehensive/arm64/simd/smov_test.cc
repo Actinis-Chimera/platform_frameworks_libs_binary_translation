@@ -47,9 +47,8 @@ constexpr auto Smov_x_s_idx1 = ASM_INSN_WRAP_FUNC_R_RES_W_ARG("smov %x0, %1.s[1]
 constexpr auto Smov_x_s_idx3 = ASM_INSN_WRAP_FUNC_R_RES_W_ARG("smov %x0, %1.s[3]");
 
 TEST(Arm64InsnTest, Smov_Bytes) {
-  int8_t bytes[16] = {10, -10, 127, -128, 0, 1, -1, 100, 20, -20, 50, -50, 0, 0, 0, 0};
-  __uint128_t arg;
-  std::memcpy(&arg, bytes, 16);
+  __uint128_t arg =
+      Simd128{.s8_x16 = {10, -10, 127, -128, 0, 1, -1, 100, 20, -20, 50, -50, 0, 0, 0, 0}}.u128;
 
   // 32-bit GPR (returns zero-extended uint64_t, cast to int32_t to verify sign extension)
   EXPECT_EQ(static_cast<int32_t>(Smov_w_b_idx0(arg)), 10);
@@ -64,9 +63,7 @@ TEST(Arm64InsnTest, Smov_Bytes) {
 }
 
 TEST(Arm64InsnTest, Smov_Halfwords) {
-  int16_t lanes[8] = {1000, -1000, 32767, -32768, 0, 1, -1, 10000};
-  __uint128_t arg;
-  std::memcpy(&arg, lanes, 16);
+  __uint128_t arg = Simd128{.s16_x8 = {1000, -1000, 32767, -32768, 0, 1, -1, 10000}}.u128;
 
   // 32-bit GPR
   EXPECT_EQ(static_cast<int32_t>(Smov_w_h_idx0(arg)), 1000);
@@ -79,9 +76,7 @@ TEST(Arm64InsnTest, Smov_Halfwords) {
 }
 
 TEST(Arm64InsnTest, Smov_Words) {
-  int32_t lanes[4] = {100000, -100000, 2147483647, -2147483648};
-  __uint128_t arg;
-  std::memcpy(&arg, lanes, 16);
+  __uint128_t arg = Simd128{.s32_x4 = {100000, -100000, 2147483647, -2147483648}}.u128;
 
   // 64-bit GPR
   EXPECT_EQ(static_cast<int64_t>(Smov_x_s_idx0(arg)), 100000LL);

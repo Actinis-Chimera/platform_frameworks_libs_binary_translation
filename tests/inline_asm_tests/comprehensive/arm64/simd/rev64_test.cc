@@ -35,76 +35,67 @@ constexpr auto Rev64_2s = ASM_INSN_WRAP_FUNC_W_RES_W_ARG("rev64 %0.2s, %1.2s");
 constexpr auto Rev64_4s = ASM_INSN_WRAP_FUNC_W_RES_W_ARG("rev64 %0.4s, %1.4s");
 
 TEST(Arm64InsnTest, Rev64_Bytes) {
-  uint8_t vn_bytes[16] = {0x00,
-                          0x01,
-                          0x02,
-                          0x03,
-                          0x04,
-                          0x05,
-                          0x06,
-                          0x07,
-                          0x08,
-                          0x09,
-                          0x0a,
-                          0x0b,
-                          0x0c,
-                          0x0d,
-                          0x0e,
-                          0x0f};
-  __uint128_t vn;
-  std::memcpy(&vn, vn_bytes, 16);
+  __uint128_t vn = Simd128{.u8_x16 = {0x00,
+                                      0x01,
+                                      0x02,
+                                      0x03,
+                                      0x04,
+                                      0x05,
+                                      0x06,
+                                      0x07,
+                                      0x08,
+                                      0x09,
+                                      0x0a,
+                                      0x0b,
+                                      0x0c,
+                                      0x0d,
+                                      0x0e,
+                                      0x0f}}
+                       .u128;
 
   // 8B
   {
-    uint8_t expected_bytes[16] = {
-        0x07, 0x06, 0x05, 0x04, 0x03, 0x02, 0x01, 0x00, 0, 0, 0, 0, 0, 0, 0, 0};
-    __uint128_t expected;
-    std::memcpy(&expected, expected_bytes, 16);
+    __uint128_t expected =
+        Simd128{.u8_x16 = {0x07, 0x06, 0x05, 0x04, 0x03, 0x02, 0x01, 0x00, 0, 0, 0, 0, 0, 0, 0, 0}}
+            .u128;
     EXPECT_EQ(Rev64_8b(vn), expected);
   }
 
   // 16B
   {
-    uint8_t expected_bytes[16] = {0x07,
-                                  0x06,
-                                  0x05,
-                                  0x04,
-                                  0x03,
-                                  0x02,
-                                  0x01,
-                                  0x00,
-                                  0x0f,
-                                  0x0e,
-                                  0x0d,
-                                  0x0c,
-                                  0x0b,
-                                  0x0a,
-                                  0x09,
-                                  0x08};
-    __uint128_t expected;
-    std::memcpy(&expected, expected_bytes, 16);
+    __uint128_t expected = Simd128{.u8_x16 = {0x07,
+                                              0x06,
+                                              0x05,
+                                              0x04,
+                                              0x03,
+                                              0x02,
+                                              0x01,
+                                              0x00,
+                                              0x0f,
+                                              0x0e,
+                                              0x0d,
+                                              0x0c,
+                                              0x0b,
+                                              0x0a,
+                                              0x09,
+                                              0x08}}
+                               .u128;
     EXPECT_EQ(Rev64_16b(vn), expected);
   }
 }
 
 TEST(Arm64InsnTest, Rev64_Halfwords) {
-  int16_t vn_lanes[8] = {0, 1, 2, 3, 4, 5, 6, 7};
-  __uint128_t vn;
-  std::memcpy(&vn, vn_lanes, 16);
+  __uint128_t vn = Simd128{.s16_x8 = {0, 1, 2, 3, 4, 5, 6, 7}}.u128;
 
   // 4H
   {
-    int16_t expected_lanes[8] = {3, 2, 1, 0, 0, 0, 0, 0};
-    __uint128_t expected;
-    std::memcpy(&expected, expected_lanes, 16);
+    __uint128_t expected = Simd128{.s16_x8 = {3, 2, 1, 0, 0, 0, 0, 0}}.u128;
     EXPECT_EQ(Rev64_4h(vn), expected);
   }
 
   // 8H
   {
-    int16_t expected_lanes[8] = {3, 2, 1, 0, 7, 6, 5, 4};
-    __uint128_t expected;
-    std::memcpy(&expected, expected_lanes, 16);
+    __uint128_t expected = Simd128{.s16_x8 = {3, 2, 1, 0, 7, 6, 5, 4}}.u128;
     EXPECT_EQ(Rev64_8h(vn), expected);
   }
 }

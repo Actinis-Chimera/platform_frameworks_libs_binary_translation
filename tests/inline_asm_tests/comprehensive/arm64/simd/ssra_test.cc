@@ -41,30 +41,29 @@ constexpr auto Ssra_scalar_max = ASM_INSN_WRAP_FUNC_W_RES_W0_ARG("ssra %d0, %d1,
 TEST(Arm64InsnTest, Ssra_Vector8B_16B) {
   // 8B Shift 1
   {
-    int8_t vn_bytes[16] = {10, -10, 127, -128, 0, 1, -1, 100, 0, 0, 0, 0, 0, 0, 0, 0};
-    int8_t qd_bytes[16] = {100, 100, 100, 100, 100, 100, 100, 100, 0, 0, 0, 0, 0, 0, 0, 0};
-    int8_t expected_bytes[16] = {105, 95, -93, 36, 100, 100, 99, -106, 0, 0, 0, 0, 0, 0, 0, 0};
-
-    __uint128_t vn, qd, expected;
-    std::memcpy(&vn, vn_bytes, 16);
-    std::memcpy(&qd, qd_bytes, 16);
-    std::memcpy(&expected, expected_bytes, 16);
+    __uint128_t vn =
+        Simd128{.s8_x16 = {10, -10, 127, -128, 0, 1, -1, 100, 0, 0, 0, 0, 0, 0, 0, 0}}.u128;
+    __uint128_t qd =
+        Simd128{.s8_x16 = {100, 100, 100, 100, 100, 100, 100, 100, 0, 0, 0, 0, 0, 0, 0, 0}}.u128;
+    __uint128_t expected =
+        Simd128{.s8_x16 = {105, 95, -93, 36, 100, 100, 99, -106, 0, 0, 0, 0, 0, 0, 0, 0}}.u128;
 
     EXPECT_EQ(Ssra_8b(vn, qd), expected);
   }
 
   // 16B Shift 8 (max)
   {
-    int8_t vn_bytes[16] = {10, -10, 127, -128, 0, 1, -1, 100, 16, -16, 32, -32, 64, -64, 127, -128};
-    int8_t qd_bytes[16] = {
-        100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100};
-    int8_t expected_bytes[16] = {
-        100, 99, 100, 99, 100, 100, 99, 100, 100, 99, 100, 99, 100, 99, 100, 99};
-
-    __uint128_t vn, qd, expected;
-    std::memcpy(&vn, vn_bytes, 16);
-    std::memcpy(&qd, qd_bytes, 16);
-    std::memcpy(&expected, expected_bytes, 16);
+    __uint128_t vn =
+        Simd128{.s8_x16 = {10, -10, 127, -128, 0, 1, -1, 100, 16, -16, 32, -32, 64, -64, 127, -128}}
+            .u128;
+    __uint128_t qd =
+        Simd128{
+            .s8_x16 =
+                {100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100}}
+            .u128;
+    __uint128_t expected =
+        Simd128{.s8_x16 = {100, 99, 100, 99, 100, 100, 99, 100, 100, 99, 100, 99, 100, 99, 100, 99}}
+            .u128;
 
     EXPECT_EQ(Ssra_16b_max(vn, qd), expected);
   }
@@ -73,28 +72,18 @@ TEST(Arm64InsnTest, Ssra_Vector8B_16B) {
 TEST(Arm64InsnTest, Ssra_Vector4H_8H) {
   // 4H Shift 4
   {
-    int16_t vn_lanes[8] = {160, -160, 320, -320, 0, 0, 0, 0};
-    int16_t qd_lanes[8] = {1000, 1000, 1000, 1000, 0, 0, 0, 0};
-    int16_t expected_lanes[8] = {1010, 990, 1020, 980, 0, 0, 0, 0};
-
-    __uint128_t vn, qd, expected;
-    std::memcpy(&vn, vn_lanes, 16);
-    std::memcpy(&qd, qd_lanes, 16);
-    std::memcpy(&expected, expected_lanes, 16);
+    __uint128_t vn = Simd128{.s16_x8 = {160, -160, 320, -320, 0, 0, 0, 0}}.u128;
+    __uint128_t qd = Simd128{.s16_x8 = {1000, 1000, 1000, 1000, 0, 0, 0, 0}}.u128;
+    __uint128_t expected = Simd128{.s16_x8 = {1010, 990, 1020, 980, 0, 0, 0, 0}}.u128;
 
     EXPECT_EQ(Ssra_4h(vn, qd), expected);
   }
 
   // 8H Shift 16 (max)
   {
-    int16_t vn_lanes[8] = {1000, -1000, 32767, -32768, 0, 1, -1, 10000};
-    int16_t qd_lanes[8] = {1000, 1000, 1000, 1000, 1000, 1000, 1000, 1000};
-    int16_t expected_lanes[8] = {1000, 999, 1000, 999, 1000, 1000, 999, 1000};
-
-    __uint128_t vn, qd, expected;
-    std::memcpy(&vn, vn_lanes, 16);
-    std::memcpy(&qd, qd_lanes, 16);
-    std::memcpy(&expected, expected_lanes, 16);
+    __uint128_t vn = Simd128{.s16_x8 = {1000, -1000, 32767, -32768, 0, 1, -1, 10000}}.u128;
+    __uint128_t qd = Simd128{.s16_x8 = {1000, 1000, 1000, 1000, 1000, 1000, 1000, 1000}}.u128;
+    __uint128_t expected = Simd128{.s16_x8 = {1000, 999, 1000, 999, 1000, 1000, 999, 1000}}.u128;
 
     EXPECT_EQ(Ssra_8h_max(vn, qd), expected);
   }

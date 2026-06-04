@@ -94,45 +94,43 @@ TEST(Arm64InsnTest, Sqadd_Vector8B) {
   // Lane 1: 120 + 10 = 127 (pos sat)
   // Lane 2: -120 - 10 = -128 (neg sat)
   // Lane 3: -10 + 5 = -5 (no sat)
-  uint8_t arg1_bytes[16] = {10,
-                            120,
-                            static_cast<uint8_t>(-120),
-                            static_cast<uint8_t>(-10),
-                            0,
-                            0,
-                            0,
-                            0,
-                            0,
-                            0,
-                            0,
-                            0,
-                            0,
-                            0,
-                            0,
-                            0};
-  uint8_t arg2_bytes[16] = {
-      20, 10, static_cast<uint8_t>(-10), 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
-  uint8_t expected_bytes[16] = {30,
-                                127,
-                                static_cast<uint8_t>(-128),
-                                static_cast<uint8_t>(-5),
-                                0,
-                                0,
-                                0,
-                                0,
-                                0,
-                                0,
-                                0,
-                                0,
-                                0,
-                                0,
-                                0,
-                                0};
-
-  __uint128_t arg1, arg2, expected;
-  std::memcpy(&arg1, arg1_bytes, 16);
-  std::memcpy(&arg2, arg2_bytes, 16);
-  std::memcpy(&expected, expected_bytes, 16);
+  __uint128_t arg1 = Simd128{.u8_x16 = {10,
+                                        120,
+                                        static_cast<uint8_t>(-120),
+                                        static_cast<uint8_t>(-10),
+                                        0,
+                                        0,
+                                        0,
+                                        0,
+                                        0,
+                                        0,
+                                        0,
+                                        0,
+                                        0,
+                                        0,
+                                        0,
+                                        0}}
+                         .u128;
+  __uint128_t arg2 =
+      Simd128{.u8_x16 = {20, 10, static_cast<uint8_t>(-10), 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}}
+          .u128;
+  __uint128_t expected = Simd128{.u8_x16 = {30,
+                                            127,
+                                            static_cast<uint8_t>(-128),
+                                            static_cast<uint8_t>(-5),
+                                            0,
+                                            0,
+                                            0,
+                                            0,
+                                            0,
+                                            0,
+                                            0,
+                                            0,
+                                            0,
+                                            0,
+                                            0,
+                                            0}}
+                             .u128;
 
   auto [res, fpsr] = Sqadd_8b(arg1, arg2);
   EXPECT_EQ(res, expected);

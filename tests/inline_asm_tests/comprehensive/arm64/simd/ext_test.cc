@@ -36,87 +36,81 @@ constexpr auto Ext_16b_idx8 = ASM_INSN_WRAP_FUNC_W_RES_WW_ARG("ext %0.16b, %1.16
 constexpr auto Ext_16b_idx15 = ASM_INSN_WRAP_FUNC_W_RES_WW_ARG("ext %0.16b, %1.16b, %2.16b, #15");
 
 TEST(Arm64InsnTest, Ext_Vector8B) {
-  uint8_t vn_bytes[16] = {0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0, 0, 0, 0, 0, 0, 0, 0};
-  uint8_t vm_bytes[16] = {0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17, 0, 0, 0, 0, 0, 0, 0, 0};
-
-  __uint128_t vn, vm;
-  std::memcpy(&vn, vn_bytes, 16);
-  std::memcpy(&vm, vm_bytes, 16);
+  __uint128_t vn =
+      Simd128{.u8_x16 = {0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0, 0, 0, 0, 0, 0, 0, 0}}
+          .u128;
+  __uint128_t vm =
+      Simd128{.u8_x16 = {0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17, 0, 0, 0, 0, 0, 0, 0, 0}}
+          .u128;
 
   // idx 0
   {
-    uint8_t expected_bytes[16] = {
-        0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0, 0, 0, 0, 0, 0, 0, 0};
-    __uint128_t expected;
-    std::memcpy(&expected, expected_bytes, 16);
+    __uint128_t expected =
+        Simd128{.u8_x16 = {0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0, 0, 0, 0, 0, 0, 0, 0}}
+            .u128;
     EXPECT_EQ(Ext_8b_idx0(vn, vm), expected);
   }
 
   // idx 1
   {
-    uint8_t expected_bytes[16] = {
-        0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x10, 0, 0, 0, 0, 0, 0, 0, 0};
-    __uint128_t expected;
-    std::memcpy(&expected, expected_bytes, 16);
+    __uint128_t expected =
+        Simd128{.u8_x16 = {0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x10, 0, 0, 0, 0, 0, 0, 0, 0}}
+            .u128;
     EXPECT_EQ(Ext_8b_idx1(vn, vm), expected);
   }
 
   // idx 4
   {
-    uint8_t expected_bytes[16] = {
-        0x04, 0x05, 0x06, 0x07, 0x10, 0x11, 0x12, 0x13, 0, 0, 0, 0, 0, 0, 0, 0};
-    __uint128_t expected;
-    std::memcpy(&expected, expected_bytes, 16);
+    __uint128_t expected =
+        Simd128{.u8_x16 = {0x04, 0x05, 0x06, 0x07, 0x10, 0x11, 0x12, 0x13, 0, 0, 0, 0, 0, 0, 0, 0}}
+            .u128;
     EXPECT_EQ(Ext_8b_idx4(vn, vm), expected);
   }
 
   // idx 7
   {
-    uint8_t expected_bytes[16] = {
-        0x07, 0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0, 0, 0, 0, 0, 0, 0, 0};
-    __uint128_t expected;
-    std::memcpy(&expected, expected_bytes, 16);
+    __uint128_t expected =
+        Simd128{.u8_x16 = {0x07, 0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0, 0, 0, 0, 0, 0, 0, 0}}
+            .u128;
     EXPECT_EQ(Ext_8b_idx7(vn, vm), expected);
   }
 }
 
 TEST(Arm64InsnTest, Ext_Vector16B) {
-  uint8_t vn_bytes[16] = {0x00,
-                          0x01,
-                          0x02,
-                          0x03,
-                          0x04,
-                          0x05,
-                          0x06,
-                          0x07,
-                          0x08,
-                          0x09,
-                          0x0a,
-                          0x0b,
-                          0x0c,
-                          0x0d,
-                          0x0e,
-                          0x0f};
-  uint8_t vm_bytes[16] = {0x10,
-                          0x11,
-                          0x12,
-                          0x13,
-                          0x14,
-                          0x15,
-                          0x16,
-                          0x17,
-                          0x18,
-                          0x19,
-                          0x1a,
-                          0x1b,
-                          0x1c,
-                          0x1d,
-                          0x1e,
-                          0x1f};
-
-  __uint128_t vn, vm;
-  std::memcpy(&vn, vn_bytes, 16);
-  std::memcpy(&vm, vm_bytes, 16);
+  __uint128_t vn = Simd128{.u8_x16 = {0x00,
+                                      0x01,
+                                      0x02,
+                                      0x03,
+                                      0x04,
+                                      0x05,
+                                      0x06,
+                                      0x07,
+                                      0x08,
+                                      0x09,
+                                      0x0a,
+                                      0x0b,
+                                      0x0c,
+                                      0x0d,
+                                      0x0e,
+                                      0x0f}}
+                       .u128;
+  __uint128_t vm = Simd128{.u8_x16 = {0x10,
+                                      0x11,
+                                      0x12,
+                                      0x13,
+                                      0x14,
+                                      0x15,
+                                      0x16,
+                                      0x17,
+                                      0x18,
+                                      0x19,
+                                      0x1a,
+                                      0x1b,
+                                      0x1c,
+                                      0x1d,
+                                      0x1e,
+                                      0x1f}}
+                       .u128;
 
   // idx 0
   {
@@ -125,70 +119,67 @@ TEST(Arm64InsnTest, Ext_Vector16B) {
 
   // idx 1
   {
-    uint8_t expected_bytes[16] = {0x01,
-                                  0x02,
-                                  0x03,
-                                  0x04,
-                                  0x05,
-                                  0x06,
-                                  0x07,
-                                  0x08,
-                                  0x09,
-                                  0x0a,
-                                  0x0b,
-                                  0x0c,
-                                  0x0d,
-                                  0x0e,
-                                  0x0f,
-                                  0x10};
-    __uint128_t expected;
-    std::memcpy(&expected, expected_bytes, 16);
+    __uint128_t expected = Simd128{.u8_x16 = {0x01,
+                                              0x02,
+                                              0x03,
+                                              0x04,
+                                              0x05,
+                                              0x06,
+                                              0x07,
+                                              0x08,
+                                              0x09,
+                                              0x0a,
+                                              0x0b,
+                                              0x0c,
+                                              0x0d,
+                                              0x0e,
+                                              0x0f,
+                                              0x10}}
+                               .u128;
     EXPECT_EQ(Ext_16b_idx1(vn, vm), expected);
   }
 
   // idx 8
   {
-    uint8_t expected_bytes[16] = {0x08,
-                                  0x09,
-                                  0x0a,
-                                  0x0b,
-                                  0x0c,
-                                  0x0d,
-                                  0x0e,
-                                  0x0f,
-                                  0x10,
-                                  0x11,
-                                  0x12,
-                                  0x13,
-                                  0x14,
-                                  0x15,
-                                  0x16,
-                                  0x17};
-    __uint128_t expected;
-    std::memcpy(&expected, expected_bytes, 16);
+    __uint128_t expected = Simd128{.u8_x16 = {0x08,
+                                              0x09,
+                                              0x0a,
+                                              0x0b,
+                                              0x0c,
+                                              0x0d,
+                                              0x0e,
+                                              0x0f,
+                                              0x10,
+                                              0x11,
+                                              0x12,
+                                              0x13,
+                                              0x14,
+                                              0x15,
+                                              0x16,
+                                              0x17}}
+                               .u128;
     EXPECT_EQ(Ext_16b_idx8(vn, vm), expected);
   }
 
   // idx 15
   {
-    uint8_t expected_bytes[16] = {0x0f,
-                                  0x10,
-                                  0x11,
-                                  0x12,
-                                  0x13,
-                                  0x14,
-                                  0x15,
-                                  0x16,
-                                  0x17,
-                                  0x18,
-                                  0x19,
-                                  0x1a,
-                                  0x1b,
-                                  0x1c,
-                                  0x1d,
-                                  0x1e};
-    __uint128_t expected;
-    std::memcpy(&expected, expected_bytes, 16);
+    __uint128_t expected = Simd128{.u8_x16 = {0x0f,
+                                              0x10,
+                                              0x11,
+                                              0x12,
+                                              0x13,
+                                              0x14,
+                                              0x15,
+                                              0x16,
+                                              0x17,
+                                              0x18,
+                                              0x19,
+                                              0x1a,
+                                              0x1b,
+                                              0x1c,
+                                              0x1d,
+                                              0x1e}}
+                               .u128;
     EXPECT_EQ(Ext_16b_idx15(vn, vm), expected);
   }
 }

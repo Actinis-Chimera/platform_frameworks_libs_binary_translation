@@ -35,41 +35,28 @@ constexpr auto Smlal_2d = ASM_INSN_WRAP_FUNC_W_RES_WW0_ARG("smlal %0.2d, %1.2s, 
 constexpr auto Smlal2_2d_elem3 = ASM_INSN_WRAP_FUNC_W_RES_WW0_ARG("smlal2 %0.2d, %1.4s, %2.s[3]");
 
 TEST(Arm64InsnTest, Smlal_Vector8H) {
-  int8_t vn_bytes[16] = {1, -2, 3, -4, 5, -6, 7, -8, 10, -10, 20, -20, 30, -30, 40, -40};
-  int8_t vm_bytes[16] = {10, 20, 30, 40, 50, 60, 70, 80, 2, 2, 2, 2, 2, 2, 2, 2};
+  __uint128_t vn =
+      Simd128{.s8_x16 = {1, -2, 3, -4, 5, -6, 7, -8, 10, -10, 20, -20, 30, -30, 40, -40}}.u128;
+  __uint128_t vm = Simd128{.s8_x16 = {10, 20, 30, 40, 50, 60, 70, 80, 2, 2, 2, 2, 2, 2, 2, 2}}.u128;
 
-  __uint128_t vn, vm;
-  std::memcpy(&vn, vn_bytes, 16);
-  std::memcpy(&vm, vm_bytes, 16);
-
-  int16_t qd_lanes[8] = {100, 100, 100, 100, 100, 100, 100, 100};
-  __uint128_t qd;
-  std::memcpy(&qd, qd_lanes, 16);
+  __uint128_t qd = Simd128{.s16_x8 = {100, 100, 100, 100, 100, 100, 100, 100}}.u128;
 
   // smlal
   {
-    int16_t expected_lanes[8] = {110, 60, 190, -60, 350, -260, 590, -540};
-    __uint128_t expected;
-    std::memcpy(&expected, expected_lanes, 16);
+    __uint128_t expected = Simd128{.s16_x8 = {110, 60, 190, -60, 350, -260, 590, -540}}.u128;
     EXPECT_EQ(Smlal_8h(vn, vm, qd), expected);
   }
 
   // smlal2
   {
-    int16_t expected_lanes[8] = {120, 80, 140, 60, 160, 40, 180, 20};
-    __uint128_t expected;
-    std::memcpy(&expected, expected_lanes, 16);
+    __uint128_t expected = Simd128{.s16_x8 = {120, 80, 140, 60, 160, 40, 180, 20}}.u128;
     EXPECT_EQ(Smlal2_8h(vn, vm, qd), expected);
   }
 }
 
 TEST(Arm64InsnTest, Smlal_Vector4S) {
-  int16_t vn_lanes[8] = {100, -200, 300, -400, 500, -600, 700, -800};
-  int16_t vm_lanes[8] = {10, 20, 30, 40, 5, 5, 5, 5};
-
-  __uint128_t vn, vm;
-  std::memcpy(&vn, vn_lanes, 16);
-  std::memcpy(&vm, vm_lanes, 16);
+  __uint128_t vn = Simd128{.s16_x8 = {100, -200, 300, -400, 500, -600, 700, -800}}.u128;
+  __uint128_t vm = Simd128{.s16_x8 = {10, 20, 30, 40, 5, 5, 5, 5}}.u128;
 
   __uint128_t qd = MakeU32x4(1000, 1000, 1000, 1000);
 

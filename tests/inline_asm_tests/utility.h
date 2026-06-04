@@ -22,6 +22,20 @@
 #include <cstring>
 #include <tuple>
 
+union Simd128 {
+  uint8_t u8_x16[16];
+  int8_t s8_x16[16];
+  uint16_t u16_x8[8];
+  int16_t s16_x8[8];
+  uint32_t u32_x4[4];
+  int32_t s32_x4[4];
+  uint64_t u64_x2[2];
+  int64_t s64_x2[2];
+  __uint128_t u128;
+};
+static_assert(sizeof(Simd128) == 16, "Simd128 size must be 16 bytes");
+static_assert(alignof(Simd128) == 16, "Simd128 alignment must be 16 bytes");
+
 extern "C" uint64_t get_fp64_literal();
 
 inline __uint128_t MakeF32x4(float f1, float f2, float f3, float f4) {

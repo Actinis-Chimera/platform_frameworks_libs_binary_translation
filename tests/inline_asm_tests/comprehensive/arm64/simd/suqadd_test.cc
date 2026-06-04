@@ -81,30 +81,28 @@ TEST(Arm64InsnTest, Suqadd_Vector8B) {
   // Lane 2: -10 + 255 = 127 (saturated)
   // Lane 3: -10 + 5 = -5
   // Other lanes: 0 + 0 = 0
-  uint8_t dest_bytes[16] = {10,
-                            120,
-                            static_cast<uint8_t>(-10),
-                            static_cast<uint8_t>(-10),
-                            0,
-                            0,
-                            0,
-                            0,
-                            0,
-                            0,
-                            0,
-                            0,
-                            0,
-                            0,
-                            0,
-                            0};
-  uint8_t src_bytes[16] = {20, 10, 255, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
-  uint8_t expected_bytes[16] = {
-      30, 127, 127, static_cast<uint8_t>(-5), 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
-
-  __uint128_t dest, src, expected;
-  std::memcpy(&dest, dest_bytes, 16);
-  std::memcpy(&src, src_bytes, 16);
-  std::memcpy(&expected, expected_bytes, 16);
+  __uint128_t dest = Simd128{.u8_x16 = {10,
+                                        120,
+                                        static_cast<uint8_t>(-10),
+                                        static_cast<uint8_t>(-10),
+                                        0,
+                                        0,
+                                        0,
+                                        0,
+                                        0,
+                                        0,
+                                        0,
+                                        0,
+                                        0,
+                                        0,
+                                        0,
+                                        0}}
+                         .u128;
+  __uint128_t src = Simd128{.u8_x16 = {20, 10, 255, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}}.u128;
+  __uint128_t expected =
+      Simd128{
+          .u8_x16 = {30, 127, 127, static_cast<uint8_t>(-5), 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}}
+          .u128;
 
   // We only care about lower 64 bits (8 bytes) for 8B variant.
   // But wait, the memcpy copies 16 bytes. The upper 64 bits of dest/src will be 0.
