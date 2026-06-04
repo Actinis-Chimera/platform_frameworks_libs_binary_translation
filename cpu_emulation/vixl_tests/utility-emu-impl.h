@@ -64,15 +64,25 @@ constexpr bool kVixlInstructionSupported<
     }                                                                         \
   }
 
+SUPPORT_INSTRUCTION(asr, Asr);
+SUPPORT_INSTRUCTION(asrs, Asr);
+SUPPORT_INSTRUCTION(asrv, Asr);
 SUPPORT_INSTRUCTION(b, B);
 SUPPORT_INSTRUCTION(bl, Bl);
 SUPPORT_INSTRUCTION(blr, Blr);
 SUPPORT_INSTRUCTION(br, Br);
 SUPPORT_INSTRUCTION(cbnz, Cbnz);
 SUPPORT_INSTRUCTION(cbz, Cbz);
+SUPPORT_INSTRUCTION(cneg, Cneg);
+SUPPORT_INSTRUCTION(csel, Csel);
+SUPPORT_INSTRUCTION(cset, Cset);
+SUPPORT_INSTRUCTION(csetm, Csetm);
+SUPPORT_INSTRUCTION(csinc, Csinc);
+SUPPORT_INSTRUCTION(csinv, Csinv);
+SUPPORT_INSTRUCTION(csneg, Csneg);
+SUPPORT_INSTRUCTION(mov, Mov);
 SUPPORT_INSTRUCTION(mrs, Mrs);
 SUPPORT_INSTRUCTION(msr, Msr);
-SUPPORT_INSTRUCTION(mov, Mov);
 SUPPORT_INSTRUCTION(mvn, Mvn);
 SUPPORT_INSTRUCTION(nop, Nop);
 SUPPORT_INSTRUCTION(ret, Ret);
@@ -170,8 +180,81 @@ class VixlInstruction<"adr"> {
   }
 };
 
+template <>
+class VixlInstruction<"adrp"> {
+ public:
+  static decltype(auto) operator()(auto&& assembler, const auto& rd, vixl::aarch64::Label* label) {
+    return assembler.Adrp(rd, label);
+  }
+  static decltype(auto) operator()(auto&& assembler,
+                                   const auto& rd,
+                                   vixl::aarch64::Label* label,
+                                   int64_t offset) {
+    if (offset == 0) {
+      return assembler.Adrp(rd, label);
+    }
+    VIXL_ASSERT(label->IsBound());
+    uintptr_t label_addr = assembler.template GetLabelAddress<uintptr_t>(label);
+    uintptr_t pc_addr = assembler.template GetCursorAddress<uintptr_t>();
+    uintptr_t target_addr = label_addr + offset;
+    int64_t imm21 = (static_cast<int64_t>(target_addr & ~0xfffULL) -
+                     static_cast<int64_t>(pc_addr & ~0xfffULL)) >>
+                    12;
+
+    vixl::aarch64::SingleEmissionCheckScope guard(&assembler);
+    assembler.adrp(rd, imm21);
+  }
+};
+
+template <>
+class VixlInstruction<"ccmn"> {
+ public:
+  static decltype(auto) operator()(auto&& assembler,
+                                   const auto& rn,
+                                   const auto& operand,
+                                   unsigned nzcv,
+                                   vixl::aarch64::Condition cond) {
+    return assembler.Ccmn(rn, operand, static_cast<vixl::aarch64::StatusFlags>(nzcv << 28), cond);
+  }
+};
+
+template <>
+class VixlInstruction<"ccmp"> {
+ public:
+  static decltype(auto) operator()(auto&& assembler,
+                                   const auto& rn,
+                                   const auto& operand,
+                                   unsigned nzcv,
+                                   vixl::aarch64::Condition cond) {
+    return assembler.Ccmp(rn, operand, static_cast<vixl::aarch64::StatusFlags>(nzcv << 28), cond);
+  }
+};
+
+template <>
+class VixlInstruction<"cinc"> {
+ public:
+  static decltype(auto) operator()(auto&& assembler,
+                                   const auto& rd,
+                                   const auto& rn,
+                                   vixl::aarch64::Condition cond) {
+    return assembler.Csinc(rd, rn, rn, vixl::aarch64::InvertCondition(cond));
+  }
+};
+
+template <>
+class VixlInstruction<"cinv"> {
+ public:
+  static decltype(auto) operator()(auto&& assembler,
+                                   const auto& rd,
+                                   const auto& rn,
+                                   vixl::aarch64::Condition cond) {
+    return assembler.Csinv(rd, rn, rn, vixl::aarch64::InvertCondition(cond));
+  }
+};
+
 class Aarch64Assembler : public vixl::aarch64::MacroAssembler {
  public:
+  Aarch64Assembler() : MacroAssembler(vixl::aarch64::PositionDependentCode) {}
   void EnableAssembler() { SetAllowAssembler(true); }
 };
 
@@ -304,6 +387,9 @@ class InterpretArmGenCode {
                           } else if constexpr (auto result = TryGetImmediate<kOperand>();
                                                !std::is_same_v<std::monostate, decltype(result)>) {
                             return result;
+                          } else if constexpr (auto result = TryGetShift<kOperand>();
+                                               !std::is_same_v<std::monostate, decltype(result)>) {
+                            return result;
                           } else if constexpr (auto result = TryGetLabel<kOperand>();
                                                !std::is_same_v<std::monostate, decltype(result)>) {
                             return result;
@@ -323,6 +409,38 @@ class InterpretArmGenCode {
   static constexpr auto TryGetFixedArgument() {
     if constexpr (std::string_view(kOperand) == "nzcv") {
       return std::tuple{vixl::aarch64::NZCV};
+    } else if constexpr (std::string_view(kOperand) == "al") {
+      return std::tuple{vixl::aarch64::al};
+    } else if constexpr (std::string_view(kOperand) == "eq") {
+      return std::tuple{vixl::aarch64::eq};
+    } else if constexpr (std::string_view(kOperand) == "ge") {
+      return std::tuple{vixl::aarch64::ge};
+    } else if constexpr (std::string_view(kOperand) == "gt") {
+      return std::tuple{vixl::aarch64::gt};
+    } else if constexpr (std::string_view(kOperand) == "hi") {
+      return std::tuple{vixl::aarch64::hi};
+    } else if constexpr (std::string_view(kOperand) == "hs") {
+      return std::tuple{vixl::aarch64::hs};
+    } else if constexpr (std::string_view(kOperand) == "le") {
+      return std::tuple{vixl::aarch64::le};
+    } else if constexpr (std::string_view(kOperand) == "lo") {
+      return std::tuple{vixl::aarch64::lo};
+    } else if constexpr (std::string_view(kOperand) == "ls") {
+      return std::tuple{vixl::aarch64::ls};
+    } else if constexpr (std::string_view(kOperand) == "lt") {
+      return std::tuple{vixl::aarch64::lt};
+    } else if constexpr (std::string_view(kOperand) == "mi") {
+      return std::tuple{vixl::aarch64::mi};
+    } else if constexpr (std::string_view(kOperand) == "ne") {
+      return std::tuple{vixl::aarch64::ne};
+    } else if constexpr (std::string_view(kOperand) == "nv") {
+      return std::tuple{vixl::aarch64::nv};
+    } else if constexpr (std::string_view(kOperand) == "pl") {
+      return std::tuple{vixl::aarch64::pl};
+    } else if constexpr (std::string_view(kOperand) == "vc") {
+      return std::tuple{vixl::aarch64::vc};
+    } else if constexpr (std::string_view(kOperand) == "vs") {
+      return std::tuple{vixl::aarch64::vs};
     } else if constexpr (std::string_view(kOperand) == ".") {  // 0 immediate - used to signify PC
       return std::tuple{0};
     } else {
@@ -359,15 +477,66 @@ class InterpretArmGenCode {
   }
 
   template <StringLiteral kOperand>
+  static constexpr auto TryGetShift() {
+    if constexpr (constexpr auto kShiftAmount = NumberAfterPrefix<kOperand,
+                                                                  unsigned,
+                                                                  "ASR#",
+                                                                  "LSL#",
+                                                                  "LSR#",
+                                                                  "ROR#",
+                                                                  "MSL#",
+                                                                  "asr#",
+                                                                  "lsl#",
+                                                                  "lsr#",
+                                                                  "ror#",
+                                                                  "msl#">();
+                  kShiftAmount.has_value()) {
+      static_assert(std::string_view{kShiftAmount->suffix} == "");
+      static constexpr std::array<vixl::aarch64::Shift, 5> kShifts = {vixl::aarch64::ASR,
+                                                                      vixl::aarch64::LSL,
+                                                                      vixl::aarch64::LSR,
+                                                                      vixl::aarch64::ROR,
+                                                                      vixl::aarch64::MSL};
+      return std::tuple{kShifts[kShiftAmount->prefix_counter % 5], kShiftAmount->value};
+    } else {
+      return std::monostate{};
+    }
+  }
+
+  template <StringLiteral kOperand>
   auto TryGetLabel() {
     if constexpr (constexpr auto kLabel = NumberAfterPrefix<kOperand, unsigned>();
                   kLabel.has_value()) {
       static_assert(kLabel->value < 10U);
-      static_assert(std::string_view{kLabel->suffix} == "b" ||
-                    std::string_view{kLabel->suffix} == "f");
-      return std::tuple{&labels_[kLabel->value]};
+      constexpr int64_t offset = ParseLabelSuffix<kLabel->suffix>();
+      if constexpr (offset == 0) {
+        return std::tuple{&labels_[kLabel->value]};
+      } else {
+        return std::tuple{&labels_[kLabel->value], offset};
+      }
     } else {
       return std::monostate{};
+    }
+  }
+
+  template <StringLiteral kSuffix>
+  static constexpr int64_t ParseLabelSuffix() {
+    static_assert(kSuffix.value[0] == 'b' || kSuffix.value[0] == 'f',
+                  "Label direction must be 'b' or 'f'");
+    constexpr char direction = kSuffix.value[0];
+    if constexpr (std::size(kSuffix.value) <= 2) {  // just "b" or "f" (length 2 including '\0')
+      return 0;
+    } else if constexpr (constexpr auto kOffset =
+                             NumberAfterPrefix<kSuffix, uint64_t, "b+", "b-", "f+", "f-">();
+                         kOffset.has_value()) {
+      CHECK(kOffset->value <= 0x1'0000'0000);
+      if (kOffset->prefix_counter & 1) {
+        return -kOffset->value;
+      } else {
+        return kOffset->value;
+      }
+    } else {
+      static_assert(kDependentValueFalse<kSuffix>);
     }
   }
 };
