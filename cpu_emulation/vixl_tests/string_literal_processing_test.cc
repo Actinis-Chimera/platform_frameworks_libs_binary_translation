@@ -1,0 +1,96 @@
+/*
+ * Copyright (C) 2026 The Android Open Source Project
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+#include "string_literal_processing.h"
+
+#include <string_view>
+#include <tuple>
+
+namespace berberis {
+
+namespace {
+
+// Compile-time tests for ConcatLiterals, JoinLiterals, SubLiteral
+static_assert(std::string_view{ConcatLiterals<>()} == "");
+static_assert(std::string_view{ConcatLiterals<"mov", "x", "y">()} == "movxy");
+static_assert(std::string_view{ConcatLiterals<"a", "b", "c">()} == "abc");
+
+static_assert(std::string_view{JoinLiterals<>(' ')} == "");
+static_assert(std::string_view{JoinLiterals<"mov", "x", "y">(' ')} == "mov x y");
+static_assert(std::string_view{JoinLiterals<"a", "b", "c">(',')} == "a,b,c");
+
+static_assert(std::string_view{SubLiteral<"mov x y", 4>()} == "x y");
+static_assert(std::string_view{SubLiteral<"mov x y", 4, 1>()} == "x");
+
+constexpr auto kStr = StringLiteral{"0123456789"};
+static_assert(std::string_view{SubLiteral<kStr, 2, 3>()} == "234");
+static_assert(std::string_view{SubLiteral<kStr, 5>()} == "56789");
+
+constexpr auto kComma = [](char ch) { return ch == ','; };
+constexpr auto kWhiteSpace = [](char ch) { return ch == ' ' || ch == '\t'; };
+
+// SplitLiteral_Basic
+constexpr auto kBasicResult = SplitLiteral<"a,b,c">(kComma);
+static_assert(std::tuple_size_v<decltype(kBasicResult)> == 3);
+static_assert(std::string_view{std::get<0>(kBasicResult)} == "a");
+static_assert(std::string_view{std::get<1>(kBasicResult)} == "b");
+static_assert(std::string_view{std::get<2>(kBasicResult)} == "c");
+
+// SplitLiteral_WhiteSpace
+constexpr auto kTestStrWS = StringLiteral{"\tadds %w0, %w2, %w3"};
+constexpr auto kParts = SplitLiteral<kTestStrWS, 2>(kWhiteSpace);
+static_assert(std::tuple_size_v<decltype(kParts)> == 2);
+static_assert(std::string_view{std::get<0>(kParts)} == "adds");
+static_assert(std::string_view{std::get<1>(kParts)} == "%w0, %w2, %w3");
+
+constexpr auto kOps = SplitLiteral<std::get<1>(kParts)>(kComma);
+static_assert(std::tuple_size_v<decltype(kOps)> == 3);
+static_assert(std::string_view{std::get<0>(kOps)} == "%w0");
+static_assert(std::string_view{std::get<1>(kOps)} == " %w2");
+static_assert(std::string_view{std::get<2>(kOps)} == " %w3");
+
+// SplitLiteral_BracketsProtection
+constexpr auto kResultBP = SplitLiteral<"{v31.s,v0.s}[1],[%x[out]]">(kComma);
+static_assert(std::tuple_size_v<decltype(kResultBP)> == 2);
+static_assert(std::string_view{std::get<0>(kResultBP)} == "{v31.s,v0.s}[1]");
+static_assert(std::string_view{std::get<1>(kResultBP)} == "[%x[out]]");
+
+// SplitLiteral_NestedBrackets
+constexpr auto kResultNB = SplitLiteral<"(a,b,(c,d)),[e,[f,g]]">(kComma);
+static_assert(std::tuple_size_v<decltype(kResultNB)> == 2);
+static_assert(std::string_view{std::get<0>(kResultNB)} == "(a,b,(c,d))");
+static_assert(std::string_view{std::get<1>(kResultNB)} == "[e,[f,g]]");
+
+// SplitLiteral_MultipleWhiteSpace
+constexpr auto kResultMWS = SplitLiteral<"  adds   %w0,  %w2 \t %w3  ">(kWhiteSpace);
+static_assert(std::tuple_size_v<decltype(kResultMWS)> == 4);
+static_assert(std::string_view{std::get<0>(kResultMWS)} == "adds");
+static_assert(std::string_view{std::get<1>(kResultMWS)} == "%w0,");
+static_assert(std::string_view{std::get<2>(kResultMWS)} == "%w2");
+static_assert(std::string_view{std::get<3>(kResultMWS)} == "%w3");
+
+// SplitLiteral_NoSplit
+constexpr auto kResultNoSplit = SplitLiteral<"no_split_char">(kComma);
+static_assert(std::tuple_size_v<decltype(kResultNoSplit)> == 1);
+static_assert(std::string_view{std::get<0>(kResultNoSplit)} == "no_split_char");
+
+// SplitLiteral_EmptyString
+constexpr auto kResultEmpty = SplitLiteral<"">(kComma);
+static_assert(std::tuple_size_v<decltype(kResultEmpty)> == 0);
+
+}  // namespace
+
+}  // namespace berberis
