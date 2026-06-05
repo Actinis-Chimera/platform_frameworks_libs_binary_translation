@@ -261,6 +261,7 @@ class Aarch64Assembler : public vixl::aarch64::MacroAssembler {
   void EnableAssembler() { SetAllowAssembler(true); }
 };
 
+enum RegState { kFree, kClobbered, kUse, kDef, kUseDef };
 enum RegisterType { kUnknown, kScalar };
 struct RegisterAllocation {
   RegisterType type;
@@ -277,42 +278,41 @@ struct InterpretArmAllocations {
 
  public:
   InterpretArmAllocations() {
-    std::array<RegState, 31> x_registers = {};
-    HandleClobbers(x_registers);
-    AllocateOperands(x_registers);
+    HandleClobbers();
+    AllocateOperands();
   }
 
   std::array<RegisterAllocation, kNumOperands>& allocations() { return allocations_; }
+  std::array<RegState, 31>& x_registers() { return x_registers_; }
 
  private:
-  enum RegState { kFree, kClobbered, kUse, kDef, kUseDef };
   std::array<RegisterAllocation, kNumOperands> allocations_ = {};
+  std::array<RegState, 31> x_registers_ = {};
 
-  void HandleClobbers(std::array<RegState, 31>& x_registers) {
+  void HandleClobbers() {
     // Parse kClobbers. Currently we only support “x<N>” and “v<N>” clobbers and also permit “cc”
     // and “memory” clobbers (that are, correctly, ignored).
     static constexpr auto kSplitClobbers = SplitLiteral<kClobbers>(kColon);
-    TypesToValues::ForEach<ValuesToTypes::MetaValues<&kSplitClobbers>>(
-        [&x_registers]<typename Clobber>() {
-          constexpr StringLiteral kClobber = Clobber::kValue;
-          if constexpr (std::string_view(kClobber) != "") {
-            if constexpr (constexpr auto kRegIdx = NumberAfterPrefix<kClobber, unsigned, "x">();
-                          kRegIdx.has_value()) {
-              static_assert(kRegIdx->value <= 30, "InterpretArm supports only x0 to x30 clobbers");
-              static_assert(std::string_view{kRegIdx->suffix} == "");
-              x_registers[kRegIdx->value] = kClobbered;
-            } else {
-              static_assert(
-                  std::string_view(kClobber) == "cc" || std::string_view(kClobber) == "memory",
-                  "InterpretArm supports only 'cc', 'memory', and 'x0'-'x30' clobbers");
-            }
-          }
-        });
+    TypesToValues::ForEach<ValuesToTypes::MetaValues<&kSplitClobbers>>([this]<typename Clobber>() {
+      constexpr StringLiteral kClobber = Clobber::kValue;
+      if constexpr (std::string_view(kClobber) != "") {
+        if constexpr (constexpr auto kRegIdx = NumberAfterPrefix<kClobber, unsigned, "x">();
+                      kRegIdx.has_value()) {
+          static_assert(kRegIdx->value <= 30, "InterpretArm supports only x0 to x30 clobbers");
+          static_assert(std::string_view{kRegIdx->suffix} == "");
+          x_registers_[kRegIdx->value] = kClobbered;
+        } else {
+          static_assert(
+              std::string_view(kClobber) == "cc" || std::string_view(kClobber) == "memory",
+              "InterpretArm supports only 'cc', 'memory', and 'x0'-'x30' clobbers");
+        }
+      }
+    });
   }
 
-  void AllocateOperands(std::array<RegState, 31>& x_registers) {
+  void AllocateOperands() {
     std::random_device random;
-    std::uniform_int_distribution<size_t> x_registers_rand(0, std::size(x_registers) - 1);
+    std::uniform_int_distribution<size_t> x_registers_rand(0, std::size(x_registers_) - 1);
 
     auto AllocateRegister =
         [&random](
@@ -333,9 +333,9 @@ struct InterpretArmAllocations {
           }
         };
 
-    auto AllocateScalarRegister = [&AllocateRegister, &x_registers, &x_registers_rand](
+    auto AllocateScalarRegister = [this, &AllocateRegister, &x_registers_rand](
                                       auto permitted_states, auto requested_states) {
-      return AllocateRegister(x_registers, x_registers_rand, permitted_states, requested_states);
+      return AllocateRegister(x_registers_, x_registers_rand, permitted_states, requested_states);
     };
 
     // 1. Allocate input registers (marked as kUse)
@@ -407,8 +407,13 @@ class InterpretArmGenCode {
  public:
   InterpretArmGenCode(Aarch64Assembler& as,
                       std::array<RegisterAllocation, kNumOperands>& allocations,
+                      std::array<RegState, 31>& x_registers,
                       std::array<vixl::aarch64::Label, 10>& labels)
-      : as_(as), allocations_(allocations), labels_(labels), supported_(Generate()) {}
+      : as_(as),
+        allocations_(allocations),
+        x_registers_(x_registers),
+        labels_(labels),
+        supported_(Generate()) {}
   InterpretArmGenCode(InterpretArmGenCode&&) = delete;
   operator bool() { return std::move(supported_); }
 
@@ -467,6 +472,7 @@ class InterpretArmGenCode {
 
   Aarch64Assembler& as_;
   std::array<RegisterAllocation, kNumOperands>& allocations_;
+  std::array<RegState, 31>& x_registers_;
   std::array<vixl::aarch64::Label, 10>& labels_;
   bool supported_;
 
@@ -603,6 +609,7 @@ class InterpretArmGenCode {
                          kRegIdx.has_value()) {
       static_assert(kRegIdx->value <= 30);
       static_assert(std::string_view{kRegIdx->suffix} == "");
+      CHECK_EQ(x_registers_[kRegIdx->value], kClobbered);
       return std::tuple{vixl::aarch64::Register(kRegIdx->value, 32 << kRegIdx->prefix_counter)};
     } else {
       return std::monostate{};
@@ -778,7 +785,8 @@ ResTuple InterpretArm(ArgTuple&& args) {
   vixl::aarch64::Decoder decoder;
   vixl::aarch64::Simulator simulator(&decoder);
 
-  if (InterpretArmGenCode<kAsm, kOperands>(as, allocator.allocations(), labels)) {
+  if (InterpretArmGenCode<kAsm, kOperands>(
+          as, allocator.allocations(), allocator.x_registers(), labels)) {
     return InterpretArmExecute<kOperands, ResTuple, ArgTuple>(
         as, allocator.allocations(), simulator, std::move(args));
   } else {
