@@ -23,7 +23,7 @@
 //
 //   asm("msr fpsr, xzr\n\t" ASM
 //       "\n\t"
-//       "mrs %1, fpsr"
+//       "mrs %x1, fpsr"
 //       : "=w"(res), "=r"(fpsr)
 //       : "w"(arg));
 
@@ -154,6 +154,20 @@
   [](__uint128_t arg) -> uint64_t {         \
     uint64_t res;                           \
     asm(ASM : "=r"(res) : "w"(arg));        \
+    return res;                             \
+  }
+
+#define ASM_INSN_WRAP_FUNC_R_RES_X_ARG(ASM) \
+  [](__uint128_t arg) -> uint64_t {         \
+    uint64_t res;                           \
+    asm(ASM : "=r"(res) : "x"(arg));        \
+    return res;                             \
+  }
+
+#define ASM_INSN_WRAP_FUNC_R_RES_Y_ARG(ASM) \
+  [](__uint128_t arg) -> uint64_t {         \
+    uint64_t res;                           \
+    asm(ASM : "=r"(res) : "y"(arg));        \
     return res;                             \
   }
 
@@ -315,10 +329,38 @@
     return res;                             \
   }
 
+#define ASM_INSN_WRAP_FUNC_W_RES_X_ARG(ASM) \
+  [](__uint128_t arg) -> __uint128_t {      \
+    __uint128_t res;                        \
+    asm(ASM : "=w"(res) : "x"(arg));        \
+    return res;                             \
+  }
+
+#define ASM_INSN_WRAP_FUNC_W_RES_Y_ARG(ASM) \
+  [](__uint128_t arg) -> __uint128_t {      \
+    __uint128_t res;                        \
+    asm(ASM : "=w"(res) : "y"(arg));        \
+    return res;                             \
+  }
+
 #define ASM_INSN_WRAP_FUNC_W_RES_W0_ARG(ASM)              \
   [](__uint128_t arg1, __uint128_t arg2) -> __uint128_t { \
     __uint128_t res;                                      \
     asm(ASM : "=w"(res) : "w"(arg1), "0"(arg2));          \
+    return res;                                           \
+  }
+
+#define ASM_INSN_WRAP_FUNC_W_RES_X0_ARG(ASM)              \
+  [](__uint128_t arg1, __uint128_t arg2) -> __uint128_t { \
+    __uint128_t res;                                      \
+    asm(ASM : "=w"(res) : "x"(arg1), "0"(arg2));          \
+    return res;                                           \
+  }
+
+#define ASM_INSN_WRAP_FUNC_W_RES_Y0_ARG(ASM)              \
+  [](__uint128_t arg1, __uint128_t arg2) -> __uint128_t { \
+    __uint128_t res;                                      \
+    asm(ASM : "=w"(res) : "y"(arg1), "0"(arg2));          \
     return res;                                           \
   }
 
@@ -342,10 +384,24 @@
     return res;                                           \
   }
 
+#define ASM_INSN_WRAP_FUNC_W_RES_WX_ARG(ASM)              \
+  [](__uint128_t arg1, __uint128_t arg2) -> __uint128_t { \
+    __uint128_t res;                                      \
+    asm(ASM : "=w"(res) : "w"(arg1), "x"(arg2));          \
+    return res;                                           \
+  }
+
 #define ASM_INSN_WRAP_FUNC_W_RES_WW0_ARG(ASM)                               \
   [](__uint128_t arg1, __uint128_t arg2, __uint128_t arg3) -> __uint128_t { \
     __uint128_t res;                                                        \
     asm(ASM : "=w"(res) : "w"(arg1), "w"(arg2), "0"(arg3));                 \
+    return res;                                                             \
+  }
+
+#define ASM_INSN_WRAP_FUNC_W_RES_WX0_ARG(ASM)                               \
+  [](__uint128_t arg1, __uint128_t arg2, __uint128_t arg3) -> __uint128_t { \
+    __uint128_t res;                                                        \
+    asm(ASM : "=w"(res) : "w"(arg1), "x"(arg2), "0"(arg3));                 \
     return res;                                                             \
   }
 
@@ -434,7 +490,7 @@
     uint64_t fpsr;                                                                             \
     asm("msr fpsr, xzr\n\t"                                                                    \
         ASM "\n\t"                                                                             \
-        "mrs %1, fpsr"                                                                         \
+        "mrs %x1, fpsr"                                                                        \
         : "=w"(res), "=r"(fpsr)                                                                \
         : "r"(arg1), "w"(arg2), "w"(arg3));                                                    \
     return {res, fpsr};                                                                        \
@@ -446,7 +502,7 @@
     uint64_t fpsr;                                           \
     asm("msr fpsr, xzr\n\t"                                  \
         ASM "\n\t"                                           \
-        "mrs %1, fpsr"                                       \
+        "mrs %x1, fpsr"                                      \
         : "=w"(res), "=r"(fpsr)                              \
         : "w"(arg));                                         \
     return {res, fpsr};                                      \
@@ -458,7 +514,7 @@
     uint64_t fpsr;                                                              \
     asm("msr fpsr, xzr\n\t"                                                     \
         ASM "\n\t"                                                              \
-        "mrs %1, fpsr"                                                          \
+        "mrs %x1, fpsr"                                                         \
         : "=w"(res), "=r"(fpsr)                                                 \
         : "w"(arg1), "0"(arg2));                                                \
     return {res, fpsr};                                                         \
@@ -470,9 +526,21 @@
     uint64_t fpsr;                                                              \
     asm("msr fpsr, xzr\n\t"                                                     \
         ASM "\n\t"                                                              \
-        "mrs %1, fpsr"                                                          \
+        "mrs %x1, fpsr"                                                         \
         : "=w"(res), "=r"(fpsr)                                                 \
         : "w"(arg1), "w"(arg2));                                                \
+    return {res, fpsr};                                                         \
+  }
+
+#define ASM_INSN_WRAP_FUNC_WQ_RES_WX_ARG(ASM)                                   \
+  [](__uint128_t arg1, __uint128_t arg2) -> std::tuple<__uint128_t, uint32_t> { \
+    __uint128_t res;                                                            \
+    uint64_t fpsr;                                                              \
+    asm("msr fpsr, xzr\n\t"                                                     \
+        ASM "\n\t"                                                              \
+        "mrs %x1, fpsr"                                                         \
+        : "=w"(res), "=r"(fpsr)                                                 \
+        : "w"(arg1), "x"(arg2));                                                \
     return {res, fpsr};                                                         \
   }
 
@@ -482,9 +550,21 @@
     uint64_t fpsr;                                                                                \
     asm("msr fpsr, xzr\n\t"                                                                       \
         ASM "\n\t"                                                                                \
-        "mrs %1, fpsr"                                                                            \
+        "mrs %x1, fpsr"                                                                           \
         : "=w"(res), "=r"(fpsr)                                                                   \
         : "w"(arg1), "w"(arg2), "0"(arg3));                                                       \
+    return {res, fpsr};                                                                           \
+  }
+
+#define ASM_INSN_WRAP_FUNC_WQ_RES_WX0_ARG(ASM)                                                    \
+  [](__uint128_t arg1, __uint128_t arg2, __uint128_t arg3) -> std::tuple<__uint128_t, uint32_t> { \
+    __uint128_t res;                                                                              \
+    uint64_t fpsr;                                                                                \
+    asm("msr fpsr, xzr\n\t"                                                                       \
+        ASM "\n\t"                                                                                \
+        "mrs %x1, fpsr"                                                                           \
+        : "=w"(res), "=r"(fpsr)                                                                   \
+        : "w"(arg1), "x"(arg2), "0"(arg3));                                                       \
     return {res, fpsr};                                                                           \
   }
 // clang-format on

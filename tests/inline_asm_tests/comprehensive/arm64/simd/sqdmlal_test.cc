@@ -31,7 +31,7 @@ constexpr auto Sqdmlal_4s = ASM_INSN_WRAP_FUNC_WQ_RES_WW0_ARG("sqdmlal %0.4s, %2
 constexpr auto Sqdmlal_2d = ASM_INSN_WRAP_FUNC_WQ_RES_WW0_ARG("sqdmlal %0.2d, %2.2s, %3.2s");
 
 constexpr auto Sqdmlal2_4s = ASM_INSN_WRAP_FUNC_WQ_RES_WW0_ARG("sqdmlal2 %0.4s, %2.8h, %3.8h");
-constexpr auto Sqdmlal_4s_elem = ASM_INSN_WRAP_FUNC_WQ_RES_WW0_ARG("sqdmlal %0.4s, %2.4h, %3.h[7]");
+constexpr auto Sqdmlal_4s_elem = ASM_INSN_WRAP_FUNC_WQ_RES_WX0_ARG("sqdmlal %0.4s, %2.4h, %3.h[7]");
 
 TEST(Arm64InsnTest, Sqdmlal_Scalar16to32) {
   // Standard: 10 + 2 * (5 * 6) = 70
