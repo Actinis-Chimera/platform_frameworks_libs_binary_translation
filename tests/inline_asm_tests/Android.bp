@@ -55,7 +55,6 @@ cc_test {
                 "comprehensive/arm64/simd/ssra_test.cc",
                 "comprehensive/arm64/simd/structure_store_test.cc",
                 "comprehensive/arm64/simd/suqadd_test.cc",
-                "comprehensive/arm64/simd/tbl_test.cc",
                 "comprehensive/arm64/simd/uzp1_test.cc",
                 "get_fp64_literal.S",
                 "main_arm64.cc",
@@ -113,6 +112,7 @@ filegroup {
         "comprehensive/arm64/base/branch_test.cc",
         "comprehensive/arm64/base/conditional_test.cc",
         "comprehensive/arm64/simd/dup_test.cc",
+        "comprehensive/arm64/simd/tbl_test.cc",
     ],
 }
 

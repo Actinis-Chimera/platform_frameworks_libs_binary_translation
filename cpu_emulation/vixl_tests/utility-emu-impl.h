@@ -90,6 +90,7 @@ SUPPORT_INSTRUCTION(msr, Msr);
 SUPPORT_INSTRUCTION(mvn, Mvn);
 SUPPORT_INSTRUCTION(nop, Nop);
 SUPPORT_INSTRUCTION(ret, Ret);
+SUPPORT_INSTRUCTION(tbl, Tbl);
 SUPPORT_INSTRUCTION(tbnz, Tbnz);
 SUPPORT_INSTRUCTION(tbz, Tbz);
 
@@ -254,6 +255,26 @@ class VixlInstruction<"cinv"> {
                                    vixl::aarch64::Condition cond) {
     return assembler.Csinv(rd, rn, rn, vixl::aarch64::InvertCondition(cond));
   }
+};
+
+struct OpaqueVRegister {
+  size_t index;
+  size_t size;
+  constexpr operator vixl::aarch64::VRegister() const {
+    return vixl::aarch64::VRegister(index, size);
+  }
+  constexpr friend bool IsSameFormat(OpaqueVRegister x, OpaqueVRegister y) {
+    return x.size == y.size;
+  }
+};
+
+struct VRegister {
+  size_t index;
+  vixl::aarch64::VectorFormat format;
+  operator vixl::aarch64::VRegister() const { return vixl::aarch64::VRegister(index, format); }
+  constexpr friend bool IsSameFormat(VRegister x, VRegister y) { return x.format == y.format; }
+  constexpr friend bool IsSameFormat(OpaqueVRegister, VRegister) { return false; }
+  constexpr friend bool IsSameFormat(VRegister, OpaqueVRegister) { return false; }
 };
 
 class Aarch64Assembler : public vixl::aarch64::MacroAssembler {
@@ -495,6 +516,7 @@ class InterpretArmGenCode {
 
  private:
   static constexpr auto IsComma = [](char ch) { return ch == ','; };
+  static constexpr auto IsDash = [](char ch) { return ch == '-'; };
   static constexpr auto IsEndOfLine = [](char ch) { return ch == '\n'; };
   static constexpr auto IsWhiteSpace = [](char ch) { return ch == ' ' || ch == '\t'; };
 
@@ -613,6 +635,9 @@ class InterpretArmGenCode {
                           } else if constexpr (auto result = TryGetVectorRegister<kOperand>();
                                                !std::is_same_v<std::monostate, decltype(result)>) {
                             return result;
+                          } else if constexpr (auto result = TryGetVectorRegisterList<kOperand>();
+                                               !std::is_same_v<std::monostate, decltype(result)>) {
+                            return result;
                           } else if constexpr (auto result = TryGetImmediate<kOperand>();
                                                !std::is_same_v<std::monostate, decltype(result)>) {
                             return result;
@@ -696,8 +721,40 @@ class InterpretArmGenCode {
     }
   }
 
-  template <StringLiteral kOperand>
+  template <StringLiteral kOperand, bool kReturnBerberisRegisters = false>
   auto TryGetVectorRegister() {
+    if constexpr (auto result = TryGetVectorRegisterCore<kOperand>(
+                      [this](auto template_register, auto parsed_index) {
+                        constexpr bool kTemplateRegister = template_register;
+                        constexpr size_t kParsedIndex = parsed_index;
+
+                        if constexpr (kTemplateRegister) {
+                          static_assert(kParsedIndex < std::tuple_size_v<decltype(kSplitOperands)>);
+                          CHECK_EQ(allocations_[kParsedIndex].type, kVector);
+                          return allocations_[kParsedIndex].index;
+                        } else {
+                          static_assert(kParsedIndex <= 31);
+                          CHECK_EQ(v_registers_[kParsedIndex], kClobbered);
+                          return kParsedIndex;
+                        }
+                      });
+                  !std::is_same_v<std::monostate, decltype(result)>) {
+      if constexpr (kReturnBerberisRegisters) {
+        return result;
+      } else if constexpr (std::is_same_v<std::tuple<VRegister, size_t>, decltype(result)>) {
+        return std::tuple<vixl::aarch64::VRegister, size_t>{result};
+      } else {
+        static_assert(std::is_same_v<std::tuple<OpaqueVRegister>, decltype(result)> ||
+                      std::is_same_v<std::tuple<VRegister>, decltype(result)>);
+        return std::tuple<vixl::aarch64::VRegister>{result};
+      }
+    } else {
+      return std::monostate{};
+    }
+  }
+
+  template <StringLiteral kOperand>
+  static constexpr auto TryGetVectorRegisterCore(auto GetIndex) {
     if constexpr (constexpr auto kRegIdxInfo = NumberAfterPrefix<kOperand,
                                                                  unsigned,
                                                                  "%q",
@@ -716,44 +773,35 @@ class InterpretArmGenCode {
       constexpr size_t kPrefix = kRegIdxInfo->prefix_counter;
       constexpr bool kIsTemplate = kPrefix < 5 || kPrefix == 10;
 
-      size_t index;
-      if constexpr (kIsTemplate) {
-        static_assert(kRegIdxInfo->value < std::tuple_size_v<decltype(kSplitOperands)>);
-        index = allocations_[kRegIdxInfo->value].index;
-        CHECK_EQ(allocations_[kRegIdxInfo->value].type, kVector);
-      } else {
-        static_assert(kRegIdxInfo->value <= 31);
-        index = kRegIdxInfo->value;
-        CHECK_EQ(v_registers_[index], kClobbered);
-      }
+      size_t index = GetIndex(kMeta<kIsTemplate>, kMeta<kRegIdxInfo->value>);
 
       constexpr bool kHasSizePrefix = kPrefix < 10;
       if constexpr (kHasSizePrefix) {
         static_assert(std::string_view{kRegIdxInfo->suffix} == "");
-        constexpr std::array<int, 5> kSizes = {128, 64, 32, 16, 8};
-        return std::tuple{vixl::aarch64::VRegister(index, kSizes[kPrefix % 5])};
+        constexpr std::array<size_t, 5> kSizes = {128, 64, 32, 16, 8};
+        return std::tuple{OpaqueVRegister(index, kSizes[kPrefix % 5])};
       } else {
         if constexpr (std::string_view{kRegIdxInfo->suffix} == ".8b") {
-          return std::tuple{vixl::aarch64::VRegister(index, vixl::aarch64::kFormat8B)};
+          return std::tuple{VRegister(index, vixl::aarch64::kFormat8B)};
         } else if constexpr (std::string_view{kRegIdxInfo->suffix} == ".16b") {
-          return std::tuple{vixl::aarch64::VRegister(index, vixl::aarch64::kFormat16B)};
+          return std::tuple{VRegister(index, vixl::aarch64::kFormat16B)};
         } else if constexpr (std::string_view{kRegIdxInfo->suffix} == ".4h") {
-          return std::tuple{vixl::aarch64::VRegister(index, vixl::aarch64::kFormat4H)};
+          return std::tuple{VRegister(index, vixl::aarch64::kFormat4H)};
         } else if constexpr (std::string_view{kRegIdxInfo->suffix} == ".8h") {
-          return std::tuple{vixl::aarch64::VRegister(index, vixl::aarch64::kFormat8H)};
+          return std::tuple{VRegister(index, vixl::aarch64::kFormat8H)};
         } else if constexpr (std::string_view{kRegIdxInfo->suffix} == ".2s") {
-          return std::tuple{vixl::aarch64::VRegister(index, vixl::aarch64::kFormat2S)};
+          return std::tuple{VRegister(index, vixl::aarch64::kFormat2S)};
         } else if constexpr (std::string_view{kRegIdxInfo->suffix} == ".4s") {
-          return std::tuple{vixl::aarch64::VRegister(index, vixl::aarch64::kFormat4S)};
+          return std::tuple{VRegister(index, vixl::aarch64::kFormat4S)};
         } else if constexpr (std::string_view{kRegIdxInfo->suffix} == ".1d") {
-          return std::tuple{vixl::aarch64::VRegister(index, vixl::aarch64::kFormat1D)};
+          return std::tuple{VRegister(index, vixl::aarch64::kFormat1D)};
         } else if constexpr (std::string_view{kRegIdxInfo->suffix} == ".2d") {
-          return std::tuple{vixl::aarch64::VRegister(index, vixl::aarch64::kFormat2D)};
+          return std::tuple{VRegister(index, vixl::aarch64::kFormat2D)};
         } else if constexpr (std::string_view{kRegIdxInfo->suffix} == ".1q") {
-          return std::tuple{vixl::aarch64::VRegister(index, vixl::aarch64::kFormat1Q)};
+          return std::tuple{VRegister(index, vixl::aarch64::kFormat1Q)};
         } else if constexpr (
             constexpr auto kLaneInfo =
-                NumberAfterPrefix<kRegIdxInfo->suffix, unsigned, ".d[", ".s[", ".h[", ".b[">();
+                NumberAfterPrefix<kRegIdxInfo->suffix, size_t, ".d[", ".s[", ".h[", ".b[">();
             kLaneInfo.has_value()) {
           static_assert(kLaneInfo->value < (2 << kLaneInfo->prefix_counter));
           static_assert(std::string_view{kLaneInfo->suffix} == "]");
@@ -762,7 +810,7 @@ class InterpretArmGenCode {
               vixl::aarch64::kFormatS,
               vixl::aarch64::kFormatH,
               vixl::aarch64::kFormatB};
-          return std::tuple{vixl::aarch64::VRegister(index, kFormats[kLaneInfo->prefix_counter]),
+          return std::tuple{VRegister(index, kFormats[kLaneInfo->prefix_counter]),
                             kLaneInfo->value};
         } else {
           static_assert(kDependentValueFalse<kRegIdxInfo->suffix>,
@@ -773,6 +821,125 @@ class InterpretArmGenCode {
       return std::monostate{};
     }
   }
+
+  template <StringLiteral kOperand>
+  auto TryGetVectorRegisterList() {
+    constexpr bool RegisterGroupWithComma =
+        std::char_traits<char>::find(std::begin(kOperand.value), std::size(kOperand.value), ',') !=
+        nullptr;
+    constexpr bool RegisterGroupWithDash =
+        std::char_traits<char>::find(std::begin(kOperand.value), std::size(kOperand.value), '-') !=
+        nullptr;
+    if constexpr (kOperand.value[0] != '{') {
+      return std::monostate{};
+    } else if constexpr ((RegisterGroupWithComma || RegisterGroupWithDash) &&
+                         std::char_traits<char>::find(
+                             std::begin(kOperand.value), std::size(kOperand.value), '%')) {
+      static_assert(kDependentValueFalse<kOperand>,
+                    "Use of %N format with multiple registers is forbidden");
+    } else if constexpr (RegisterGroupWithDash) {
+      static constexpr auto kBrcketPos =
+          std::char_traits<char>::find(std::begin(kOperand.value), std::size(kOperand.value), '}') -
+          std::begin(kOperand.value);
+      static constexpr auto kRegList = SubLiteral<kOperand, 1, kBrcketPos - 1>();
+      static constexpr auto kLaneSuffix = SubLiteral<kOperand, kBrcketPos + 1>();
+      static constexpr auto kRegs = SplitLiteral<kRegList>(IsDash);
+      static_assert(std::tuple_size_v<decltype(kRegs)> == 2);
+
+      constexpr auto GetRegisterIndex = [](auto template_register, auto parsed_index) {
+        constexpr bool kTemplateRegister = template_register;
+        constexpr size_t kParsedIndex = parsed_index;
+
+        static_assert(!kTemplateRegister);
+        static_assert(kParsedIndex <= 31);
+        return kParsedIndex;
+      };
+
+      static_assert(std::string_view{kLaneSuffix} == "");
+      constexpr auto result = TypesToValues::FlatMap<ValuesToTypes::MetaValues<&kRegs>>(
+          [GetRegisterIndex]<typename RegStr>() {
+            constexpr StringLiteral kReg = RegStr::kValue;
+            auto res = TryGetVectorRegisterCore<kReg>(GetRegisterIndex);
+            static_assert(!std::is_same_v<std::monostate, decltype(res)>);
+            return res;
+          });
+      static_assert(ValuesToValues::All(result, [&result](auto&& element) {
+        return IsSameFormat(std::get<0>(result), element);
+      }));
+      CHECK_EQ(v_registers_[std::get<0>(result).index], kClobbered);
+      CHECK_EQ(v_registers_[std::get<1>(result).index], kClobbered);
+      constexpr size_t kREgisterGroupSize =
+          (std::get<1>(result).index - std::get<0>(result).index) & 0b1'1111;
+      if constexpr (kREgisterGroupSize == 1) {
+        return std::tuple<vixl::aarch64::VRegister, vixl::aarch64::VRegister>{result};
+      } else if constexpr (kREgisterGroupSize == 2) {
+        auto second_register = std::get<0>(result);
+        second_register.index = (second_register.index + 1) & 0b1'1111;
+        CHECK_EQ(v_registers_[second_register.index], kClobbered);
+        return std::
+            tuple<vixl::aarch64::VRegister, vixl::aarch64::VRegister, vixl::aarch64::VRegister>{
+                std::get<0>(result), second_register, std::get<1>(result)};
+      } else {
+        static_assert(kREgisterGroupSize == 3);
+        auto second_register = std::get<0>(result);
+        second_register.index = (second_register.index + 1) & 0b1'1111;
+        CHECK_EQ(v_registers_[second_register.index], kClobbered);
+        auto third_register = second_register;
+        third_register.index = (third_register.index + 1) & 0b1'1111;
+        CHECK_EQ(v_registers_[third_register.index], kClobbered);
+        return std::tuple<vixl::aarch64::VRegister,
+                          vixl::aarch64::VRegister,
+                          vixl::aarch64::VRegister,
+                          vixl::aarch64::VRegister>{
+            std::get<0>(result), second_register, third_register, std::get<1>(result)};
+      }
+    } else {
+      static constexpr auto kBrcketPos =
+          std::char_traits<char>::find(std::begin(kOperand.value), std::size(kOperand.value), '}') -
+          std::begin(kOperand.value);
+      static constexpr auto kRegList = SubLiteral<kOperand, 1, kBrcketPos - 1>();
+      static constexpr auto kLaneSuffix = SubLiteral<kOperand, kBrcketPos + 1>();
+      static constexpr auto kRegs = SplitLiteral<kRegList>(IsComma);
+
+      if constexpr (std::string_view{kLaneSuffix} == "") {
+        auto result =
+            TypesToValues::FlatMap<ValuesToTypes::MetaValues<&kRegs>>([this]<typename RegStr>() {
+              constexpr StringLiteral kReg = RegStr::kValue;
+              auto res = this->TryGetVectorRegister<kReg, /* kReturnBerberisRegisters = */ true>();
+              static_assert(!std::is_same_v<std::monostate, decltype(res)>);
+              return res;
+            });
+        CHECK(ValuesToValues::All(result, [&result](auto&& element) {
+          return IsSameFormat(std::get<0>(result), element);
+        }));
+        return ValuesToValues::Map(
+            result, [](auto&& reg) -> vixl::aarch64::VRegister { return std::move(reg); });
+      } else {
+        unsigned lane = ~unsigned(0);
+        auto regs_tuple = TypesToValues::FlatMap<ValuesToTypes::MetaValues<&kRegs>>(
+            [this, &lane]<typename RegStr>() {
+              constexpr StringLiteral kReg = RegStr::kValue;
+              auto res = this->TryGetVectorRegister<ConcatLiterals<kReg, kLaneSuffix>(),
+                                                    /* kReturnBerberisRegisters = */ true>();
+              static_assert(!std::is_same_v<std::monostate, decltype(res)>);
+              if (lane == ~unsigned(0)) {
+                lane = std::get<1>(res);
+              } else {
+                CHECK_EQ(lane, std::get<1>(res));
+              }
+              return std::tuple{std::get<0>(res)};
+            });
+        CHECK(ValuesToValues::All(regs_tuple, [&regs_tuple](auto&& element) {
+          return IsSameFormat(std::get<0>(regs_tuple), element);
+        }));
+        return std::tuple_cat(
+            ValuesToValues::Map(
+                regs_tuple, [](auto&& reg) -> vixl::aarch64::VRegister { return std::move(reg); }),
+            std::tuple{static_cast<int>(lane)});
+      }
+    }
+  }
+
   template <StringLiteral kOperand>
   static constexpr auto TryGetImmediate() {
     if constexpr (constexpr auto kValue = NumberAfterPrefix<kOperand, uint64_t, "#">();
