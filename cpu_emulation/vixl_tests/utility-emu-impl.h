@@ -83,6 +83,7 @@ SUPPORT_INSTRUCTION(csetm, Csetm);
 SUPPORT_INSTRUCTION(csinc, Csinc);
 SUPPORT_INSTRUCTION(csinv, Csinv);
 SUPPORT_INSTRUCTION(csneg, Csneg);
+SUPPORT_INSTRUCTION(dup, Dup);
 SUPPORT_INSTRUCTION(mov, Mov);
 SUPPORT_INSTRUCTION(mrs, Mrs);
 SUPPORT_INSTRUCTION(msr, Msr);
@@ -262,7 +263,7 @@ class Aarch64Assembler : public vixl::aarch64::MacroAssembler {
 };
 
 enum RegState { kFree, kClobbered, kUse, kDef, kUseDef };
-enum RegisterType { kUnknown, kScalar };
+enum RegisterType { kUnknown, kScalar, kVector };
 struct RegisterAllocation {
   RegisterType type;
   size_t index;
@@ -284,10 +285,12 @@ struct InterpretArmAllocations {
 
   std::array<RegisterAllocation, kNumOperands>& allocations() { return allocations_; }
   std::array<RegState, 31>& x_registers() { return x_registers_; }
+  std::array<RegState, 32>& v_registers() { return v_registers_; }
 
  private:
   std::array<RegisterAllocation, kNumOperands> allocations_ = {};
   std::array<RegState, 31> x_registers_ = {};
+  std::array<RegState, 32> v_registers_ = {};
 
   void HandleClobbers() {
     // Parse kClobbers. Currently we only support “x<N>” and “v<N>” clobbers and also permit “cc”
@@ -301,10 +304,15 @@ struct InterpretArmAllocations {
           static_assert(kRegIdx->value <= 30, "InterpretArm supports only x0 to x30 clobbers");
           static_assert(std::string_view{kRegIdx->suffix} == "");
           x_registers_[kRegIdx->value] = kClobbered;
+        } else if constexpr (constexpr auto kVRegIdx = NumberAfterPrefix<kClobber, unsigned, "v">();
+                             kVRegIdx.has_value()) {
+          static_assert(kVRegIdx->value <= 31, "InterpretArm supports only v0 to v31 clobbers");
+          static_assert(std::string_view{kVRegIdx->suffix} == "");
+          v_registers_[kVRegIdx->value] = kClobbered;
         } else {
           static_assert(
               std::string_view(kClobber) == "cc" || std::string_view(kClobber) == "memory",
-              "InterpretArm supports only 'cc', 'memory', and 'x0'-'x30' clobbers");
+              "InterpretArm supports only 'cc', 'memory', 'x0'-'x30', and 'v0'-'v31' clobbers");
         }
       }
     });
@@ -313,6 +321,9 @@ struct InterpretArmAllocations {
   void AllocateOperands() {
     std::random_device random;
     std::uniform_int_distribution<size_t> x_registers_rand(0, std::size(x_registers_) - 1);
+    std::uniform_int_distribution<size_t> v_registers_rand(0, std::size(v_registers_) - 1);
+    std::uniform_int_distribution<size_t> v_registers_x_rand(0, 15);  // "x" constraint: v0-v15
+    std::uniform_int_distribution<size_t> v_registers_y_rand(0, 7);   // "y constraint: v0-v7
 
     auto AllocateRegister =
         [&random](
@@ -338,20 +349,44 @@ struct InterpretArmAllocations {
       return AllocateRegister(x_registers_, x_registers_rand, permitted_states, requested_states);
     };
 
+    auto AllocateVectorRegister =
+        [this, &AllocateRegister](auto& rand_gen, auto permitted_states, auto requested_states) {
+          return AllocateRegister(v_registers_, rand_gen, permitted_states, requested_states);
+        };
+
+    auto v_rand = [&](char constraint) -> std::uniform_int_distribution<size_t>& {
+      if (constraint == 'x') return v_registers_x_rand;
+      if (constraint == 'y') return v_registers_y_rand;
+      return v_registers_rand;
+    };
+
     // 1. Allocate input registers (marked as kUse)
     TypesToValues::ForEach<TypesToTypes::Enumerate<ValuesToTypes::MetaValues<&kSplitOperands>>>(
-        [this, &AllocateScalarRegister]<typename EnumeratedOperand> {
+        [this,
+         &AllocateScalarRegister,
+         &AllocateVectorRegister,
+         &v_rand]<typename EnumeratedOperand> {
           constexpr size_t kOperandIdx = std::tuple_element_t<0, EnumeratedOperand>{};
           constexpr StringLiteral kOperand = std::tuple_element_t<1, EnumeratedOperand>::kValue;
           if constexpr (std::string_view{kOperand} == "r") {
             allocations_[kOperandIdx] = {
                 kScalar, AllocateScalarRegister(std::array{kFree}, std::array{kUse})};
+          } else if constexpr (std::string_view{kOperand} == "w" ||
+                               std::string_view{kOperand} == "x" ||
+                               std::string_view{kOperand} == "y") {
+            constexpr char constraint = kOperand.value[0];
+            allocations_[kOperandIdx] = {
+                kVector,
+                AllocateVectorRegister(v_rand(constraint), std::array{kFree}, std::array{kUse})};
           }
         });
 
     // 2. Allocate numbered and operands.
     TypesToValues::ForEach<TypesToTypes::Enumerate<ValuesToTypes::MetaValues<&kSplitOperands>>>(
-        [this, &AllocateScalarRegister]<typename EnumeratedOperand> {
+        [this,
+         &AllocateScalarRegister,
+         &AllocateVectorRegister,
+         &v_rand]<typename EnumeratedOperand> {
           constexpr size_t kOperandIdx = std::tuple_element_t<0, EnumeratedOperand>{};
           constexpr StringLiteral kOperand = std::tuple_element_t<1, EnumeratedOperand>::kValue;
           if constexpr (constexpr auto kOpIdx = NumberAfterPrefix<kOperand, unsigned>();
@@ -364,20 +399,40 @@ struct InterpretArmAllocations {
                           std::string_view{kTargetOperand} == "=&r") {
               allocations_[kOperandIdx] = allocations_[kOpIdx->value] = {
                   kScalar, AllocateScalarRegister(std::array{kFree}, std::array{kUseDef})};
+            } else if constexpr (std::string_view{kTargetOperand} == "=w" ||
+                                 std::string_view{kTargetOperand} == "=&w" ||
+                                 std::string_view{kTargetOperand} == "=x" ||
+                                 std::string_view{kTargetOperand} == "=&x" ||
+                                 std::string_view{kTargetOperand} == "=y" ||
+                                 std::string_view{kTargetOperand} == "=&y") {
+              constexpr char constraint = kOperand.value[std::size(kOperand.value) - 2];
+              allocations_[kOperandIdx] = allocations_[kOpIdx->value] = {
+                  kVector,
+                  AllocateVectorRegister(
+                      v_rand(constraint), std::array{kFree}, std::array{kUseDef})};
             } else {
               static_assert(kDependentValueFalse<kTargetOperand>);
             }
           } else {
             // Ensure that we don't miss any operand types.
-            static_assert(std::string_view{kOperand} == "r" || std::string_view{kOperand} == "=r" ||
-                          std::string_view{kOperand} == "=&r" ||
-                          std::string_view{kOperand} == "+r");
+            static_assert(
+                std::string_view{kOperand} == "r" || std::string_view{kOperand} == "=r" ||
+                std::string_view{kOperand} == "=&r" || std::string_view{kOperand} == "+r" ||
+                std::string_view{kOperand} == "w" || std::string_view{kOperand} == "=w" ||
+                std::string_view{kOperand} == "=&w" || std::string_view{kOperand} == "+w" ||
+                std::string_view{kOperand} == "x" || std::string_view{kOperand} == "=x" ||
+                std::string_view{kOperand} == "=&x" || std::string_view{kOperand} == "+x" ||
+                std::string_view{kOperand} == "y" || std::string_view{kOperand} == "=y" ||
+                std::string_view{kOperand} == "=&y" || std::string_view{kOperand} == "+y");
           }
         });
 
     // 3. Allocate remaining output operands. The ones allocated at step #2 are skipped.
     TypesToValues::ForEach<TypesToTypes::Enumerate<ValuesToTypes::MetaValues<&kSplitOperands>>>(
-        [this, &AllocateScalarRegister]<typename EnumeratedOperand> {
+        [this,
+         &AllocateScalarRegister,
+         &AllocateVectorRegister,
+         &v_rand]<typename EnumeratedOperand> {
           constexpr size_t kOperandIdx = std::tuple_element_t<0, EnumeratedOperand>{};
           constexpr StringLiteral kOperand = std::tuple_element_t<1, EnumeratedOperand>::kValue;
 
@@ -387,10 +442,29 @@ struct InterpretArmAllocations {
               allocations_[kOperandIdx] = {
                   kScalar,
                   AllocateScalarRegister(std::array{kFree, kUse}, std::array{kDef, kUseDef})};
+            } else if constexpr (std::string_view{kOperand} == "=w" ||
+                                 std::string_view{kOperand} == "=x" ||
+                                 std::string_view{kOperand} == "=y") {
+              constexpr char constraint = kOperand.value[1];
+              allocations_[kOperandIdx] = {
+                  kVector,
+                  AllocateVectorRegister(
+                      v_rand(constraint), std::array{kFree, kUse}, std::array{kDef, kUseDef})};
             } else if constexpr (std::string_view{kOperand} == "+r" ||
                                  std::string_view{kOperand} == "=&r") {
               allocations_[kOperandIdx] = {
                   kScalar, AllocateScalarRegister(std::array{kFree}, std::array{kUseDef})};
+            } else if constexpr (std::string_view{kOperand} == "+w" ||
+                                 std::string_view{kOperand} == "=&w" ||
+                                 std::string_view{kOperand} == "+x" ||
+                                 std::string_view{kOperand} == "=&x" ||
+                                 std::string_view{kOperand} == "+y" ||
+                                 std::string_view{kOperand} == "=&y") {
+              constexpr char constraint = kOperand.value[std::size(kOperand.value) - 2];
+              allocations_[kOperandIdx] = {
+                  kVector,
+                  AllocateVectorRegister(
+                      v_rand(constraint), std::array{kFree}, std::array{kUseDef})};
             }
           }
         });
@@ -408,10 +482,12 @@ class InterpretArmGenCode {
   InterpretArmGenCode(Aarch64Assembler& as,
                       std::array<RegisterAllocation, kNumOperands>& allocations,
                       std::array<RegState, 31>& x_registers,
+                      std::array<RegState, 32>& v_registers,
                       std::array<vixl::aarch64::Label, 10>& labels)
       : as_(as),
         allocations_(allocations),
         x_registers_(x_registers),
+        v_registers_(v_registers),
         labels_(labels),
         supported_(Generate()) {}
   InterpretArmGenCode(InterpretArmGenCode&&) = delete;
@@ -473,6 +549,7 @@ class InterpretArmGenCode {
   Aarch64Assembler& as_;
   std::array<RegisterAllocation, kNumOperands>& allocations_;
   std::array<RegState, 31>& x_registers_;
+  std::array<RegState, 32>& v_registers_;
   std::array<vixl::aarch64::Label, 10>& labels_;
   bool supported_;
 
@@ -531,6 +608,9 @@ class InterpretArmGenCode {
                                         !std::is_same_v<std::monostate, decltype(result)>) {
                             return result;
                           } else if constexpr (auto result = TryGetRegister<kOperand>();
+                                               !std::is_same_v<std::monostate, decltype(result)>) {
+                            return result;
+                          } else if constexpr (auto result = TryGetVectorRegister<kOperand>();
                                                !std::is_same_v<std::monostate, decltype(result)>) {
                             return result;
                           } else if constexpr (auto result = TryGetImmediate<kOperand>();
@@ -616,6 +696,83 @@ class InterpretArmGenCode {
     }
   }
 
+  template <StringLiteral kOperand>
+  auto TryGetVectorRegister() {
+    if constexpr (constexpr auto kRegIdxInfo = NumberAfterPrefix<kOperand,
+                                                                 unsigned,
+                                                                 "%q",
+                                                                 "%d",
+                                                                 "%s",
+                                                                 "%h",
+                                                                 "%b",
+                                                                 "q",
+                                                                 "d",
+                                                                 "s",
+                                                                 "h",
+                                                                 "b",
+                                                                 "%",
+                                                                 "v">();
+                  kRegIdxInfo.has_value()) {
+      constexpr size_t kPrefix = kRegIdxInfo->prefix_counter;
+      constexpr bool kIsTemplate = kPrefix < 5 || kPrefix == 10;
+
+      size_t index;
+      if constexpr (kIsTemplate) {
+        static_assert(kRegIdxInfo->value < std::tuple_size_v<decltype(kSplitOperands)>);
+        index = allocations_[kRegIdxInfo->value].index;
+        CHECK_EQ(allocations_[kRegIdxInfo->value].type, kVector);
+      } else {
+        static_assert(kRegIdxInfo->value <= 31);
+        index = kRegIdxInfo->value;
+        CHECK_EQ(v_registers_[index], kClobbered);
+      }
+
+      constexpr bool kHasSizePrefix = kPrefix < 10;
+      if constexpr (kHasSizePrefix) {
+        static_assert(std::string_view{kRegIdxInfo->suffix} == "");
+        constexpr std::array<int, 5> kSizes = {128, 64, 32, 16, 8};
+        return std::tuple{vixl::aarch64::VRegister(index, kSizes[kPrefix % 5])};
+      } else {
+        if constexpr (std::string_view{kRegIdxInfo->suffix} == ".8b") {
+          return std::tuple{vixl::aarch64::VRegister(index, vixl::aarch64::kFormat8B)};
+        } else if constexpr (std::string_view{kRegIdxInfo->suffix} == ".16b") {
+          return std::tuple{vixl::aarch64::VRegister(index, vixl::aarch64::kFormat16B)};
+        } else if constexpr (std::string_view{kRegIdxInfo->suffix} == ".4h") {
+          return std::tuple{vixl::aarch64::VRegister(index, vixl::aarch64::kFormat4H)};
+        } else if constexpr (std::string_view{kRegIdxInfo->suffix} == ".8h") {
+          return std::tuple{vixl::aarch64::VRegister(index, vixl::aarch64::kFormat8H)};
+        } else if constexpr (std::string_view{kRegIdxInfo->suffix} == ".2s") {
+          return std::tuple{vixl::aarch64::VRegister(index, vixl::aarch64::kFormat2S)};
+        } else if constexpr (std::string_view{kRegIdxInfo->suffix} == ".4s") {
+          return std::tuple{vixl::aarch64::VRegister(index, vixl::aarch64::kFormat4S)};
+        } else if constexpr (std::string_view{kRegIdxInfo->suffix} == ".1d") {
+          return std::tuple{vixl::aarch64::VRegister(index, vixl::aarch64::kFormat1D)};
+        } else if constexpr (std::string_view{kRegIdxInfo->suffix} == ".2d") {
+          return std::tuple{vixl::aarch64::VRegister(index, vixl::aarch64::kFormat2D)};
+        } else if constexpr (std::string_view{kRegIdxInfo->suffix} == ".1q") {
+          return std::tuple{vixl::aarch64::VRegister(index, vixl::aarch64::kFormat1Q)};
+        } else if constexpr (
+            constexpr auto kLaneInfo =
+                NumberAfterPrefix<kRegIdxInfo->suffix, unsigned, ".d[", ".s[", ".h[", ".b[">();
+            kLaneInfo.has_value()) {
+          static_assert(kLaneInfo->value < (2 << kLaneInfo->prefix_counter));
+          static_assert(std::string_view{kLaneInfo->suffix} == "]");
+          static constexpr std::array<vixl::aarch64::VectorFormat, 4> kFormats = {
+              vixl::aarch64::kFormatD,
+              vixl::aarch64::kFormatS,
+              vixl::aarch64::kFormatH,
+              vixl::aarch64::kFormatB};
+          return std::tuple{vixl::aarch64::VRegister(index, kFormats[kLaneInfo->prefix_counter]),
+                            kLaneInfo->value};
+        } else {
+          static_assert(kDependentValueFalse<kRegIdxInfo->suffix>,
+                        "Unsupported vector register suffix");
+        }
+      }
+    } else {
+      return std::monostate{};
+    }
+  }
   template <StringLiteral kOperand>
   static constexpr auto TryGetImmediate() {
     if constexpr (constexpr auto kValue = NumberAfterPrefix<kOperand, uint64_t, "#">();
@@ -744,7 +901,12 @@ class InterpretArmExecute {
     ValuesToValues::ForEach(ValuesToValues::Zip(kArgRegisterInfo, args),
                             [this](auto&& argument_info) {
                               auto& [allocation, arg] = argument_info;
-                              simulator_.WriteXRegister(allocation.index, arg);
+                              using ArgType = std::decay_t<decltype(arg)>;
+                              if (allocation.type == kScalar) {
+                                simulator_.WriteXRegister(allocation.index, arg);
+                              } else {
+                                simulator_.WriteVRegister<ArgType>(allocation.index, arg);
+                              }
                             });
   }
 
@@ -763,7 +925,11 @@ class InterpretArmExecute {
       constexpr size_t kRegIdx = std::tuple_element_t<0, ResInfo>{};
       using ResType = std::tuple_element_t<1, ResInfo>;
       auto [type, index] = allocations_[kRegIdx];
-      return static_cast<ResType>(simulator_.ReadXRegister(index));
+      if (type == kScalar) {
+        return static_cast<ResType>(simulator_.ReadXRegister(index));
+      } else {
+        return simulator_.ReadVRegister<ResType>(index);
+      }
     });
   }
 };
@@ -786,7 +952,7 @@ ResTuple InterpretArm(ArgTuple&& args) {
   vixl::aarch64::Simulator simulator(&decoder);
 
   if (InterpretArmGenCode<kAsm, kOperands>(
-          as, allocator.allocations(), allocator.x_registers(), labels)) {
+          as, allocator.allocations(), allocator.x_registers(), allocator.v_registers(), labels)) {
     return InterpretArmExecute<kOperands, ResTuple, ArgTuple>(
         as, allocator.allocations(), simulator, std::move(args));
   } else {
