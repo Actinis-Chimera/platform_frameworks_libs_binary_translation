@@ -84,12 +84,18 @@ SUPPORT_INSTRUCTION(csinc, Csinc);
 SUPPORT_INSTRUCTION(csinv, Csinv);
 SUPPORT_INSTRUCTION(csneg, Csneg);
 SUPPORT_INSTRUCTION(dup, Dup);
+SUPPORT_INSTRUCTION(ldp, Ldp);
+SUPPORT_INSTRUCTION(ldur, ldur);
 SUPPORT_INSTRUCTION(mov, Mov);
 SUPPORT_INSTRUCTION(mrs, Mrs);
 SUPPORT_INSTRUCTION(msr, Msr);
 SUPPORT_INSTRUCTION(mvn, Mvn);
 SUPPORT_INSTRUCTION(nop, Nop);
 SUPPORT_INSTRUCTION(ret, Ret);
+SUPPORT_INSTRUCTION(st2, St2);
+SUPPORT_INSTRUCTION(stnp, Stnp);
+SUPPORT_INSTRUCTION(stp, Stp);
+SUPPORT_INSTRUCTION(stur, stur);
 SUPPORT_INSTRUCTION(tbl, Tbl);
 SUPPORT_INSTRUCTION(tbnz, Tbnz);
 SUPPORT_INSTRUCTION(tbz, Tbz);
@@ -541,8 +547,31 @@ class InterpretArmGenCode {
                             return std::tuple<char>{MetaCh{}};
                           }
                         }));
-                constexpr auto KArguments = SplitLiteral<kCleanedArgumentsLine>(IsComma);
-                return std::array{std::tuple{kInstructionName, KArguments}};
+                static constexpr auto KArguments = SplitLiteral<kCleanedArgumentsLine>(IsComma);
+                // To hndle complex cases like “ld1 {%0.h}[7], [%x1], %x2” (which should be
+                // interpered as two operands: “{%0.h}[7]” and “[%x1], %x2” to match VIXL operands
+                // pairing we employ a hack: if second-to-last operand looks like  “[…]” (that is:
+                // starts with `[` and ends with `]`) then next operand is merged wuth it.
+                // It's nor perfect but works for most memory addressing instructions and the rest
+                // may be fixed in the final `VixlInstruction` fixup.
+                constexpr size_t KArgumentsCount = std::tuple_size_v<decltype(KArguments)>;
+                if constexpr (std::tuple_size_v<decltype(KArguments)> <= 1) {
+                  return std::array{std::tuple{kInstructionName, KArguments}};
+                } else {
+                  constexpr StringLiteral kMaybeAddress = std::get<KArgumentsCount - 2>(KArguments);
+                  if constexpr (kMaybeAddress.value[0] == '[' &&
+                                kMaybeAddress.value[std::size(kMaybeAddress.value) - 2] == ']') {
+                    return std::array{std::tuple{
+                        kInstructionName,
+                        std::tuple_cat(
+                            ValuesToValues::Take<KArgumentsCount - 2>(KArguments),
+                            std::tuple{
+                                JoinLiterals<kMaybeAddress,
+                                             std::get<KArgumentsCount - 1>(KArguments)>(',')})}};
+                  } else {
+                    return std::array{std::tuple{kInstructionName, KArguments}};
+                  }
+                }
               } else {
                 return std::array{std::tuple{kInstructionName, std::tuple{}}};
               }
@@ -638,6 +667,9 @@ class InterpretArmGenCode {
                           } else if constexpr (auto result = TryGetVectorRegisterList<kOperand>();
                                                !std::is_same_v<std::monostate, decltype(result)>) {
                             return result;
+                          } else if constexpr (auto result = TryGetMemOperand<kOperand>();
+                                               !std::is_same_v<std::monostate, decltype(result)>) {
+                            return result;
                           } else if constexpr (auto result = TryGetImmediate<kOperand>();
                                                !std::is_same_v<std::monostate, decltype(result)>) {
                             return result;
@@ -716,6 +748,8 @@ class InterpretArmGenCode {
       static_assert(std::string_view{kRegIdx->suffix} == "");
       CHECK_EQ(x_registers_[kRegIdx->value], kClobbered);
       return std::tuple{vixl::aarch64::Register(kRegIdx->value, 32 << kRegIdx->prefix_counter)};
+    } else if constexpr (std::string_view(kOperand) == "sp") {
+      return std::tuple{vixl::aarch64::sp};
     } else {
       return std::monostate{};
     }
@@ -937,6 +971,111 @@ class InterpretArmGenCode {
                 regs_tuple, [](auto&& reg) -> vixl::aarch64::VRegister { return std::move(reg); }),
             std::tuple{static_cast<int>(lane)});
       }
+    }
+  }
+
+  template <StringLiteral kOperand>
+  auto TryGetMemOperand() {
+    constexpr size_t kLen = std::size(kOperand.value) - 1;
+    if constexpr (kLen >= 2 && kOperand.value[0] == '[') {
+      // Pre-index: [reg, #imm]! or [reg, reg2]!
+      if constexpr (kOperand.value[kLen - 1] == '!' && kOperand.value[kLen - 2] == ']') {
+        constexpr auto kInner = SubLiteral<kOperand, 1, kLen - 3>();
+        constexpr auto kParts = SplitLiteral<kInner>(IsComma);
+        static_assert(std::tuple_size_v<decltype(kParts)> == 2, "Invalid pre-indexed MemOperand");
+        constexpr auto kRegStr = std::get<0>(kParts);
+        constexpr auto kImmStr = std::get<1>(kParts);
+
+        if constexpr (auto reg_res = TryGetRegister<kRegStr>();
+                      !std::is_same_v<std::monostate, decltype(reg_res)>) {
+          if constexpr (auto reg2_res = TryGetRegister<kImmStr>();
+                        !std::is_same_v<std::monostate, decltype(reg2_res)>) {
+            return std::tuple{vixl::aarch64::MemOperand(
+                std::get<0>(reg_res), std::get<0>(reg2_res), vixl::aarch64::PreIndex)};
+          } else if constexpr (constexpr auto imm_res = NumberAfterPrefix<kImmStr, int, "#">();
+                               imm_res.has_value()) {
+            static_assert(std::string_view{imm_res->suffix} == "");
+
+            return std::tuple{vixl::aarch64::MemOperand(
+                std::get<0>(reg_res), imm_res->value, vixl::aarch64::PreIndex)};
+          }
+        } else {
+          return std::monostate{};
+        }
+      } else {
+        // Handle post-indexing: split-out post-index (if any).
+        constexpr auto kSuboperands = SplitLiteral<kOperand>(IsComma);
+        constexpr auto kMainOperand = std::get<0>(kSuboperands);
+        constexpr size_t kLen = std::size(kMainOperand.value) - 1;
+        // Plain, Pre-Index, or Offset:
+        //   “[reg]”, “[reg], reg2”, “[reg], #imm”, “[reg]”, “[reg, #imm]”, or “[reg, reg2]”
+        if constexpr (kLen >= 2 && kMainOperand.value[0] == '[' &&
+                      kMainOperand.value[kLen - 1] == ']') {
+          constexpr auto kInner = SubLiteral<kMainOperand, 1, kLen - 2>();
+          constexpr auto kParts = SplitLiteral<kInner>(IsComma);
+          if constexpr (std::tuple_size_v<decltype(kParts)> == 1) {
+            // Pre-index or Plain: “[reg], reg2”, “[reg], #imm”, “[reg]”
+            if constexpr (auto reg_res = TryGetRegister<kInner>();
+                          !std::is_same_v<std::monostate, decltype(reg_res)>) {
+              // Plain: “[reg]
+              if constexpr (std::tuple_size_v<decltype(kSuboperands)> == 1) {
+                return std::tuple{vixl::aarch64::MemOperand(std::get<0>(reg_res))};
+              } else if constexpr (std::tuple_size_v<decltype(kSuboperands)> == 2) {
+                constexpr auto kImmStr = std::get<1>(kSuboperands);
+                if constexpr (auto reg_idx = TryGetRegister<kImmStr>();
+                              !std::is_same_v<std::monostate, decltype(reg_idx)>) {
+                  return std::tuple{vixl::aarch64::MemOperand(
+                      std::get<0>(reg_res), std::get<0>(reg_idx), vixl::aarch64::PostIndex)};
+                } else if constexpr (constexpr auto imm_res =
+                                         NumberAfterPrefix<kImmStr, int, "#">();
+                                     imm_res.has_value()) {
+                  static_assert(std::string_view{imm_res->suffix} == "");
+
+                  return std::tuple{vixl::aarch64::MemOperand(
+                      std::get<0>(reg_res), imm_res->value, vixl::aarch64::PostIndex)};
+                } else {
+                  return std::monostate{};
+                }
+              } else {
+                return std::monostate{};
+              }
+            } else {
+              return std::monostate{};
+            }
+          } else if constexpr (std::tuple_size_v<decltype(kParts)> == 2 &&
+                               // We shouldn't have both pre- and postoperands simultaneously.
+                               std::tuple_size_v<decltype(kSuboperands)> == 1) {
+            // Offset: “[reg, reg2]” or “[reg, #imm]”
+            constexpr auto kRegStr = std::get<0>(kParts);
+            constexpr auto kImmStr = std::get<1>(kParts);
+
+            if constexpr (auto reg_res = TryGetRegister<kRegStr>();
+                          !std::is_same_v<std::monostate, decltype(reg_res)>) {
+              if constexpr (auto reg2_res = TryGetRegister<kImmStr>();
+                            !std::is_same_v<std::monostate, decltype(reg2_res)>) {
+                return std::tuple{vixl::aarch64::MemOperand(
+                    std::get<0>(reg_res), std::get<0>(reg2_res), vixl::aarch64::Offset)};
+              } else if constexpr (constexpr auto imm_res = NumberAfterPrefix<kImmStr, int, "#">();
+                                   imm_res.has_value()) {
+                static_assert(std::string_view{imm_res->suffix} == "");
+
+                return std::tuple{vixl::aarch64::MemOperand(
+                    std::get<0>(reg_res), imm_res->value, vixl::aarch64::Offset)};
+              } else {
+                return std::monostate{};
+              }
+            } else {
+              return std::monostate{};
+            }
+          } else {
+            return std::monostate{};
+          }
+        } else {
+          return std::monostate{};
+        }
+      }
+    } else {
+      return std::monostate{};
     }
   }
 
