@@ -64,6 +64,8 @@ constexpr bool kVixlInstructionSupported<
     }                                                                         \
   }
 
+SUPPORT_INSTRUCTION(addp, Addp);
+SUPPORT_INSTRUCTION(aese, Aese);
 SUPPORT_INSTRUCTION(asr, Asr);
 SUPPORT_INSTRUCTION(asrs, Asr);
 SUPPORT_INSTRUCTION(asrv, Asr);
@@ -84,21 +86,44 @@ SUPPORT_INSTRUCTION(csinc, Csinc);
 SUPPORT_INSTRUCTION(csinv, Csinv);
 SUPPORT_INSTRUCTION(csneg, Csneg);
 SUPPORT_INSTRUCTION(dup, Dup);
+SUPPORT_INSTRUCTION(ext, Ext);
+SUPPORT_INSTRUCTION(fcvtns, Fcvtns);
+SUPPORT_INSTRUCTION(fmaxnm, Fmaxnm);
+SUPPORT_INSTRUCTION(frintn, Frintn);
+SUPPORT_INSTRUCTION(ins, Mov);
 SUPPORT_INSTRUCTION(ldp, Ldp);
 SUPPORT_INSTRUCTION(ldur, ldur);
 SUPPORT_INSTRUCTION(mov, Mov);
-SUPPORT_INSTRUCTION(mrs, Mrs);
-SUPPORT_INSTRUCTION(msr, Msr);
 SUPPORT_INSTRUCTION(mvn, Mvn);
 SUPPORT_INSTRUCTION(nop, Nop);
+SUPPORT_INSTRUCTION(raddhn2, Raddhn2);
 SUPPORT_INSTRUCTION(ret, Ret);
+SUPPORT_INSTRUCTION(rev64, Rev64);
+SUPPORT_INSTRUCTION(rsubhn2, Rsubhn2);
+SUPPORT_INSTRUCTION(saddl, Saddl);
+SUPPORT_INSTRUCTION(saddl2, Saddl2);
+SUPPORT_INSTRUCTION(saddlv, Saddlv);
+SUPPORT_INSTRUCTION(scvtf, Scvtf);
+SUPPORT_INSTRUCTION(shadd, Shadd);
+SUPPORT_INSTRUCTION(smlal, Smlal);
+SUPPORT_INSTRUCTION(smlal2, Smlal2);
+SUPPORT_INSTRUCTION(smov, Smov);
+SUPPORT_INSTRUCTION(sqadd, Sqadd);
+SUPPORT_INSTRUCTION(sqdmlal, Sqdmlal);
+SUPPORT_INSTRUCTION(sqdmlal2, Sqdmlal2);
+SUPPORT_INSTRUCTION(sshr, Sshr);
+SUPPORT_INSTRUCTION(ssra, Ssra);
 SUPPORT_INSTRUCTION(st2, St2);
 SUPPORT_INSTRUCTION(stnp, Stnp);
 SUPPORT_INSTRUCTION(stp, Stp);
 SUPPORT_INSTRUCTION(stur, stur);
+SUPPORT_INSTRUCTION(suqadd, Suqadd);
+SUPPORT_INSTRUCTION(sxtl2, Sxtl2);
 SUPPORT_INSTRUCTION(tbl, Tbl);
 SUPPORT_INSTRUCTION(tbnz, Tbnz);
 SUPPORT_INSTRUCTION(tbz, Tbz);
+SUPPORT_INSTRUCTION(uxtl2, Uxtl2);
+SUPPORT_INSTRUCTION(uzp1, Uzp1);
 
 #define SUPPORT_ARITH_INSTRUCTION(AsmName, VixlName)                                \
   template <>                                                                       \
@@ -263,6 +288,70 @@ class VixlInstruction<"cinv"> {
   }
 };
 
+enum UnsupportedSystemRegister { kUnsupportedFPSR };
+
+template <>
+class VixlInstruction<"mrs"> {
+ public:
+  static decltype(auto) operator()(auto&& assembler,
+                                   const vixl::aarch64::Register&,
+                                   UnsupportedSystemRegister sysreg) {
+    VIXL_ASSERT(sysreg == kUnsupportedFPSR);
+    return assembler.Nop();
+  }
+  static decltype(auto) operator()(auto&& assembler,
+                                   const vixl::aarch64::Register& rt,
+                                   vixl::aarch64::SystemRegister sysreg) {
+    return assembler.Mrs(rt, sysreg);
+  }
+};
+
+template <>
+class VixlInstruction<"msr"> {
+ public:
+  static decltype(auto) operator()(auto&& assembler,
+                                   UnsupportedSystemRegister sysreg,
+                                   const vixl::aarch64::Register&) {
+    VIXL_ASSERT(sysreg == kUnsupportedFPSR);
+    return assembler.Nop();
+  }
+  static decltype(auto) operator()(auto&& assembler,
+                                   vixl::aarch64::SystemRegister sysreg,
+                                   const vixl::aarch64::Register& rt) {
+    return assembler.Msr(sysreg, rt);
+  }
+};
+
+template <>
+class VixlInstruction<"orr"> {
+ public:
+  static decltype(auto) operator()(auto&& assembler,
+                                   const auto& rd,
+                                   const auto& rn,
+                                   const auto& rm) {
+    return assembler.Orr(rd, rn, rm);
+  }
+  static decltype(auto) operator()(auto&& assembler,
+                                   const auto& rd,
+                                   const auto& rn,
+                                   const auto& rm,
+                                   vixl::aarch64::Shift shift,
+                                   unsigned amount) {
+    return assembler.Orr(rd, rn, vixl::aarch64::Operand(rm, shift, amount));
+  }
+  static decltype(auto) operator()(auto&& assembler,
+                                   const auto& rd,
+                                   uint64_t imm,
+                                   vixl::aarch64::Shift shift,
+                                   unsigned amount) {
+    VIXL_ASSERT(shift == vixl::aarch64::LSL);
+    return assembler.Orr(rd, static_cast<int>(imm), amount);
+  }
+  static decltype(auto) operator()(auto&& assembler, const auto& rd, uint64_t imm) {
+    return assembler.Orr(rd, static_cast<int>(imm));
+  }
+};
+
 struct OpaqueVRegister {
   size_t index;
   size_t size;
@@ -285,7 +374,9 @@ struct VRegister {
 
 class Aarch64Assembler : public vixl::aarch64::MacroAssembler {
  public:
-  Aarch64Assembler() : MacroAssembler(vixl::aarch64::PositionDependentCode) {}
+  Aarch64Assembler() : MacroAssembler(vixl::aarch64::PositionDependentCode) {
+    SetCPUFeatures(vixl::CPUFeatures::All());
+  }
   void EnableAssembler() { SetAllowAssembler(true); }
 };
 
@@ -727,6 +818,14 @@ class InterpretArmGenCode {
       return std::tuple{vixl::aarch64::vc};
     } else if constexpr (std::string_view(kOperand) == "vs") {
       return std::tuple{vixl::aarch64::vs};
+    } else if constexpr (std::string_view(kOperand) == "fpsr") {
+      return std::tuple{kUnsupportedFPSR};
+    } else if constexpr (std::string_view(kOperand) == "fpcr") {
+      return std::tuple{vixl::aarch64::FPCR};
+    } else if constexpr (std::string_view(kOperand) == "xzr") {
+      return std::tuple{vixl::aarch64::xzr};
+    } else if constexpr (std::string_view(kOperand) == "wzr") {
+      return std::tuple{vixl::aarch64::wzr};
     } else if constexpr (std::string_view(kOperand) == ".") {  // 0 immediate - used to signify PC
       return std::tuple{0};
     } else {
@@ -813,26 +912,26 @@ class InterpretArmGenCode {
       if constexpr (kHasSizePrefix) {
         static_assert(std::string_view{kRegIdxInfo->suffix} == "");
         constexpr std::array<size_t, 5> kSizes = {128, 64, 32, 16, 8};
-        return std::tuple{OpaqueVRegister(index, kSizes[kPrefix % 5])};
+        return std::tuple{OpaqueVRegister{index, kSizes[kPrefix % 5]}};
       } else {
         if constexpr (std::string_view{kRegIdxInfo->suffix} == ".8b") {
-          return std::tuple{VRegister(index, vixl::aarch64::kFormat8B)};
+          return std::tuple{VRegister{index, vixl::aarch64::kFormat8B}};
         } else if constexpr (std::string_view{kRegIdxInfo->suffix} == ".16b") {
-          return std::tuple{VRegister(index, vixl::aarch64::kFormat16B)};
+          return std::tuple{VRegister{index, vixl::aarch64::kFormat16B}};
         } else if constexpr (std::string_view{kRegIdxInfo->suffix} == ".4h") {
-          return std::tuple{VRegister(index, vixl::aarch64::kFormat4H)};
+          return std::tuple{VRegister{index, vixl::aarch64::kFormat4H}};
         } else if constexpr (std::string_view{kRegIdxInfo->suffix} == ".8h") {
-          return std::tuple{VRegister(index, vixl::aarch64::kFormat8H)};
+          return std::tuple{VRegister{index, vixl::aarch64::kFormat8H}};
         } else if constexpr (std::string_view{kRegIdxInfo->suffix} == ".2s") {
-          return std::tuple{VRegister(index, vixl::aarch64::kFormat2S)};
+          return std::tuple{VRegister{index, vixl::aarch64::kFormat2S}};
         } else if constexpr (std::string_view{kRegIdxInfo->suffix} == ".4s") {
-          return std::tuple{VRegister(index, vixl::aarch64::kFormat4S)};
+          return std::tuple{VRegister{index, vixl::aarch64::kFormat4S}};
         } else if constexpr (std::string_view{kRegIdxInfo->suffix} == ".1d") {
-          return std::tuple{VRegister(index, vixl::aarch64::kFormat1D)};
+          return std::tuple{VRegister{index, vixl::aarch64::kFormat1D}};
         } else if constexpr (std::string_view{kRegIdxInfo->suffix} == ".2d") {
-          return std::tuple{VRegister(index, vixl::aarch64::kFormat2D)};
+          return std::tuple{VRegister{index, vixl::aarch64::kFormat2D}};
         } else if constexpr (std::string_view{kRegIdxInfo->suffix} == ".1q") {
-          return std::tuple{VRegister(index, vixl::aarch64::kFormat1Q)};
+          return std::tuple{VRegister{index, vixl::aarch64::kFormat1Q}};
         } else if constexpr (
             constexpr auto kLaneInfo =
                 NumberAfterPrefix<kRegIdxInfo->suffix, size_t, ".d[", ".s[", ".h[", ".b[">();
@@ -844,7 +943,7 @@ class InterpretArmGenCode {
               vixl::aarch64::kFormatS,
               vixl::aarch64::kFormatH,
               vixl::aarch64::kFormatB};
-          return std::tuple{VRegister(index, kFormats[kLaneInfo->prefix_counter]),
+          return std::tuple{VRegister{index, kFormats[kLaneInfo->prefix_counter]},
                             kLaneInfo->value};
         } else {
           static_assert(kDependentValueFalse<kRegIdxInfo->suffix>,
@@ -1267,5 +1366,8 @@ ResTuple InterpretArm(ArgTuple&& args) {
 }
 
 }  // namespace berberis
+
+#define ASSERT_NO_Q_BIT(fpsr)
+#define ASSERT_Q_BIT(fpsr)
 
 #endif  // BERBERIS_CPU_EMULATION_VIXL_TESTS_UTILITY_EMU_IMPL_H_
