@@ -25,11 +25,6 @@ cc_test {
         arm64: {
             enabled: true,
             srcs: [
-                "comprehensive/arm64/fp/fcmp_test.cc",
-                "comprehensive/arm64/fp/fcsel_test.cc",
-                "comprehensive/arm64/fp/fcvtns_scalar_test.cc",
-                "comprehensive/arm64/fp/fmadd_test.cc",
-                "comprehensive/arm64/fp/fmov_test.cc",
                 "get_fp64_literal.S",
                 "main_arm64.cc",
                 ":berberis_inline_asm_vixl_tests_srcs",
@@ -85,6 +80,11 @@ filegroup {
         "comprehensive/arm64/base/bitfield_test.cc",
         "comprehensive/arm64/base/branch_test.cc",
         "comprehensive/arm64/base/conditional_test.cc",
+        "comprehensive/arm64/fp/fcmp_test.cc",
+        "comprehensive/arm64/fp/fcsel_test.cc",
+        "comprehensive/arm64/fp/fcvtns_scalar_test.cc",
+        "comprehensive/arm64/fp/fmadd_test.cc",
+        "comprehensive/arm64/fp/fmov_test.cc",
         "comprehensive/arm64/simd/addp_test.cc",
         "comprehensive/arm64/simd/aese_test.cc",
         "comprehensive/arm64/simd/dup_test.cc",

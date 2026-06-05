@@ -160,6 +160,13 @@
     return res;                             \
   }
 
+#define ASM_INSN_WRAP_FUNC_R_RES_W_ARG_CLOBBER(ASM, CLOBBERS)   \
+  [](__uint128_t arg) -> uint64_t {                             \
+    uint64_t res;                                               \
+    asm(ASM : "=r"(res) : "w"(arg) : ASM_INSN_EXPAND CLOBBERS); \
+    return res;                                                 \
+  }
+
 #define ASM_INSN_WRAP_FUNC_R_RES_X_ARG(ASM) \
   [](__uint128_t arg) -> uint64_t {         \
     uint64_t res;                           \
@@ -179,6 +186,20 @@
     uint64_t res;                                      \
     asm(ASM : "=r"(res) : "w"(arg1), "w"(arg2));       \
     return res;                                        \
+  }
+
+#define ASM_INSN_WRAP_FUNC_R_RES_WW_ARG_CLOBBER(ASM, CLOBBERS)              \
+  [](__uint128_t arg1, __uint128_t arg2) -> uint64_t {                      \
+    uint64_t res;                                                           \
+    asm(ASM : "=r"(res) : "w"(arg1), "w"(arg2) : ASM_INSN_EXPAND CLOBBERS); \
+    return res;                                                             \
+  }
+
+#define ASM_INSN_WRAP_FUNC_W_RES_FWW_ARG(ASM)                                           \
+  [](uint64_t nzcv, __uint128_t arg1, __uint128_t arg2) -> __uint128_t {                \
+    __uint128_t res;                                                                    \
+    asm("msr nzcv, %x1\n\t" ASM : "=w"(res), "+r"(nzcv) : "w"(arg1), "w"(arg2) : "cc"); \
+    return res;                                                                         \
   }
 
 // clang-format off

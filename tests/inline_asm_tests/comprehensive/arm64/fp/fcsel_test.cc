@@ -25,23 +25,8 @@ namespace {
 
 // --- FCSEL (Floating-point Conditional Select) Tests ---
 
-auto Fcsel_s_eq = [](uint64_t nzcv, __uint128_t arg1, __uint128_t arg2) -> __uint128_t {
-  __uint128_t res;
-  asm("msr nzcv, %x1\n\t"
-      "fcsel %s0, %s2, %s3, eq"
-      : "=w"(res), "+r"(nzcv)
-      : "w"(arg1), "w"(arg2));
-  return res;
-};
-
-auto Fcsel_d_ne = [](uint64_t nzcv, __uint128_t arg1, __uint128_t arg2) -> __uint128_t {
-  __uint128_t res;
-  asm("msr nzcv, %x1\n\t"
-      "fcsel %d0, %d2, %d3, ne"
-      : "=w"(res), "+r"(nzcv)
-      : "w"(arg1), "w"(arg2));
-  return res;
-};
+constexpr auto Fcsel_s_eq = ASM_INSN_WRAP_FUNC_W_RES_FWW_ARG("fcsel %s0, %s2, %s3, eq");
+constexpr auto Fcsel_d_ne = ASM_INSN_WRAP_FUNC_W_RES_FWW_ARG("fcsel %d0, %d2, %d3, ne");
 
 constexpr uint64_t kFlagZ = 0x0000'0000'4000'0000ULL;
 

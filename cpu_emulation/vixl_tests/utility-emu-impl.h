@@ -87,8 +87,12 @@ SUPPORT_INSTRUCTION(csinv, Csinv);
 SUPPORT_INSTRUCTION(csneg, Csneg);
 SUPPORT_INSTRUCTION(dup, Dup);
 SUPPORT_INSTRUCTION(ext, Ext);
+SUPPORT_INSTRUCTION(fcmp, Fcmp);
+SUPPORT_INSTRUCTION(fcsel, Fcsel);
 SUPPORT_INSTRUCTION(fcvtns, Fcvtns);
+SUPPORT_INSTRUCTION(fmadd, Fmadd);
 SUPPORT_INSTRUCTION(fmaxnm, Fmaxnm);
+SUPPORT_INSTRUCTION(fmov, Fmov);
 SUPPORT_INSTRUCTION(frintn, Frintn);
 SUPPORT_INSTRUCTION(ins, Mov);
 SUPPORT_INSTRUCTION(ldp, Ldp);
@@ -263,6 +267,18 @@ class VixlInstruction<"ccmp"> {
                                    unsigned nzcv,
                                    vixl::aarch64::Condition cond) {
     return assembler.Ccmp(rn, operand, static_cast<vixl::aarch64::StatusFlags>(nzcv << 28), cond);
+  }
+};
+
+template <>
+class VixlInstruction<"fccmp"> {
+ public:
+  static decltype(auto) operator()(auto&& assembler,
+                                   const auto& vn,
+                                   const auto& vm,
+                                   unsigned nzcv,
+                                   vixl::aarch64::Condition cond) {
+    return assembler.Fccmp(vn, vm, static_cast<vixl::aarch64::StatusFlags>(nzcv << 28), cond);
   }
 };
 
@@ -1181,9 +1197,13 @@ class InterpretArmGenCode {
   template <StringLiteral kOperand>
   static constexpr auto TryGetImmediate() {
     if constexpr (constexpr auto kValue = NumberAfterPrefix<kOperand, uint64_t, "#">();
-                  kValue.has_value()) {
-      static_assert(std::string_view{kValue->suffix} == "");
+                  kValue.has_value() && std::string_view{kValue->suffix} == "") {
       return std::tuple{kValue->value};
+    } else if constexpr (kOperand.value[0] == '#') {
+      // Note that we couldn't parse floats at compile-time, but NumberAfterPrefix guarantees that
+      // there are no suffix at runtime.
+      auto kFloatValue = NumberAfterPrefix<kOperand, double, "#">();
+      return std::tuple{kFloatValue->value};
     } else {
       return std::monostate{};
     }

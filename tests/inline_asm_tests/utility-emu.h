@@ -154,6 +154,12 @@
         berberis::InterpretArm<ASM, "=r:w", "", std::tuple<uint64_t>>(std::tuple{arg})); \
   }
 
+#define ASM_INSN_WRAP_FUNC_R_RES_W_ARG_CLOBBER(ASM, CLOBBERS)                                  \
+  [](__uint128_t arg) -> uint64_t {                                                            \
+    return std::get<0>(                                                                        \
+        berberis::InterpretArm<ASM, "=r:w", CLOBBERS, std::tuple<uint64_t>>(std::tuple{arg})); \
+  }
+
 #define ASM_INSN_WRAP_FUNC_R_RES_X_ARG(ASM)                                              \
   [](__uint128_t arg) -> uint64_t {                                                      \
     return std::get<0>(                                                                  \
@@ -170,6 +176,21 @@
   [](__uint128_t arg1, __uint128_t arg2) -> uint64_t {                                            \
     return std::get<0>(                                                                           \
         berberis::InterpretArm<ASM, "=r:w:w", "", std::tuple<uint64_t>>(std::tuple{arg1, arg2})); \
+  }
+
+#define ASM_INSN_WRAP_FUNC_R_RES_WW_ARG_CLOBBER(ASM, CLOBBERS)                                \
+  [](__uint128_t arg1, __uint128_t arg2) -> uint64_t {                                        \
+    return std::get<0>(berberis::InterpretArm<ASM, "=r:w:w", CLOBBERS, std::tuple<uint64_t>>( \
+        std::tuple{arg1, arg2}));                                                             \
+  }
+
+#define ASM_INSN_WRAP_FUNC_W_RES_FWW_ARG(ASM)                                                     \
+  [](uint64_t nzcv, __uint128_t arg1, __uint128_t arg2) -> __uint128_t {                          \
+    return std::get<0>(                                                                           \
+        berberis::InterpretArm<"msr nzcv, %x1\n\t" ASM,                                           \
+                               "=w:+r:w:w",                                                       \
+                               "cc",                                                              \
+                               std::tuple<__uint128_t, uint64_t>>(std::tuple{nzcv, arg1, arg2})); \
   }
 
 // clang-format off
