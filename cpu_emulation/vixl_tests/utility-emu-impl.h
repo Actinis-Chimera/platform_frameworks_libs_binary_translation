@@ -27,6 +27,7 @@
 
 #include "code-generation-scopes-vixl.h"
 
+#include "berberis/base/checks.h"
 #include "berberis/base/dependent_false.h"
 #include "berberis/base/string_literal.h"
 #include "berberis/base/tuple_processing.h"
@@ -230,9 +231,7 @@ class VixlInstruction<"adrp"> {
                                    const auto& rd,
                                    vixl::aarch64::Label* label,
                                    int64_t offset) {
-    if (offset == 0) {
-      return assembler.Adrp(rd, label);
-    }
+    CHECK_NE(offset, 0);
     VIXL_ASSERT(label->IsBound());
     uintptr_t label_addr = assembler.template GetLabelAddress<uintptr_t>(label);
     uintptr_t pc_addr = assembler.template GetCursorAddress<uintptr_t>();
@@ -396,6 +395,8 @@ class Aarch64Assembler : public vixl::aarch64::MacroAssembler {
   void EnableAssembler() { SetAllowAssembler(true); }
 };
 
+inline constexpr size_t kMaxLabels = 10;
+
 enum RegState { kFree, kClobbered, kUse, kDef, kUseDef };
 enum RegisterType { kUnknown, kScalar, kVector };
 struct RegisterAllocation {
@@ -454,16 +455,14 @@ struct InterpretArmAllocations {
 
   void AllocateOperands() {
     std::random_device random;
-    std::uniform_int_distribution<size_t> x_registers_rand(0, std::size(x_registers_) - 1);
-    std::uniform_int_distribution<size_t> v_registers_rand(0, std::size(v_registers_) - 1);
-    std::uniform_int_distribution<size_t> v_registers_x_rand(0, 15);  // "x" constraint: v0-v15
-    std::uniform_int_distribution<size_t> v_registers_y_rand(0, 7);   // "y constraint: v0-v7
 
     auto AllocateRegister =
         [&random](
-            auto& registers, auto& registers_rand, auto permitted_states, auto requested_states) {
-          for (;;) {
-            size_t index = registers_rand(random);
+            auto& registers, size_t num_candidates, auto permitted_states, auto requested_states) {
+          std::uniform_int_distribution<size_t> distribution(0, num_candidates - 1);
+          size_t start_index = distribution(random);
+          for (size_t count = 0; count < num_candidates; ++count) {
+            size_t index = (start_index + count) % num_candidates;
             if (ValuesToValues::Any(ValuesToValues::Zip(permitted_states, requested_states),
                                     [index, &registers](auto states_information) {
                                       auto [permitted, requested] = states_information;
@@ -476,22 +475,24 @@ struct InterpretArmAllocations {
               return index;
             }
           }
+          FATAL("Failed to allocate register");
         };
 
-    auto AllocateScalarRegister = [this, &AllocateRegister, &x_registers_rand](
-                                      auto permitted_states, auto requested_states) {
-      return AllocateRegister(x_registers_, x_registers_rand, permitted_states, requested_states);
+    auto AllocateScalarRegister = [this, &AllocateRegister](auto permitted_states,
+                                                            auto requested_states) {
+      return AllocateRegister(x_registers_, 31, permitted_states, requested_states);
     };
 
-    auto AllocateVectorRegister =
-        [this, &AllocateRegister](auto& rand_gen, auto permitted_states, auto requested_states) {
-          return AllocateRegister(v_registers_, rand_gen, permitted_states, requested_states);
-        };
+    auto AllocateVectorRegister = [this, &AllocateRegister](size_t num_candidates,
+                                                            auto permitted_states,
+                                                            auto requested_states) {
+      return AllocateRegister(v_registers_, num_candidates, permitted_states, requested_states);
+    };
 
-    auto v_rand = [&](char constraint) -> std::uniform_int_distribution<size_t>& {
-      if (constraint == 'x') return v_registers_x_rand;
-      if (constraint == 'y') return v_registers_y_rand;
-      return v_registers_rand;
+    auto NumCandidates = [](char constraint) -> size_t {
+      if (constraint == 'x') return 16;
+      if (constraint == 'y') return 8;
+      return 32;
     };
 
     // 1. Allocate input registers (marked as kUse)
@@ -499,7 +500,7 @@ struct InterpretArmAllocations {
         [this,
          &AllocateScalarRegister,
          &AllocateVectorRegister,
-         &v_rand]<typename EnumeratedOperand> {
+         &NumCandidates]<typename EnumeratedOperand> {
           constexpr size_t kOperandIdx = std::tuple_element_t<0, EnumeratedOperand>{};
           constexpr StringLiteral kOperand = std::tuple_element_t<1, EnumeratedOperand>::kValue;
           if constexpr (std::string_view{kOperand} == "r") {
@@ -511,7 +512,8 @@ struct InterpretArmAllocations {
             constexpr char constraint = kOperand.value[0];
             allocations_[kOperandIdx] = {
                 kVector,
-                AllocateVectorRegister(v_rand(constraint), std::array{kFree}, std::array{kUse})};
+                AllocateVectorRegister(
+                    NumCandidates(constraint), std::array{kFree}, std::array{kUse})};
           }
         });
 
@@ -520,7 +522,7 @@ struct InterpretArmAllocations {
         [this,
          &AllocateScalarRegister,
          &AllocateVectorRegister,
-         &v_rand]<typename EnumeratedOperand> {
+         &NumCandidates]<typename EnumeratedOperand> {
           constexpr size_t kOperandIdx = std::tuple_element_t<0, EnumeratedOperand>{};
           constexpr StringLiteral kOperand = std::tuple_element_t<1, EnumeratedOperand>::kValue;
           if constexpr (constexpr auto kOpIdx = NumberAfterPrefix<kOperand, unsigned>();
@@ -543,7 +545,7 @@ struct InterpretArmAllocations {
               allocations_[kOperandIdx] = allocations_[kOpIdx->value] = {
                   kVector,
                   AllocateVectorRegister(
-                      v_rand(constraint), std::array{kFree}, std::array{kUseDef})};
+                      NumCandidates(constraint), std::array{kFree}, std::array{kUseDef})};
             } else {
               static_assert(kDependentValueFalse<kTargetOperand>);
             }
@@ -566,7 +568,7 @@ struct InterpretArmAllocations {
         [this,
          &AllocateScalarRegister,
          &AllocateVectorRegister,
-         &v_rand]<typename EnumeratedOperand> {
+         &NumCandidates]<typename EnumeratedOperand> {
           constexpr size_t kOperandIdx = std::tuple_element_t<0, EnumeratedOperand>{};
           constexpr StringLiteral kOperand = std::tuple_element_t<1, EnumeratedOperand>::kValue;
 
@@ -580,10 +582,10 @@ struct InterpretArmAllocations {
                                  std::string_view{kOperand} == "=x" ||
                                  std::string_view{kOperand} == "=y") {
               constexpr char constraint = kOperand.value[1];
-              allocations_[kOperandIdx] = {
-                  kVector,
-                  AllocateVectorRegister(
-                      v_rand(constraint), std::array{kFree, kUse}, std::array{kDef, kUseDef})};
+              allocations_[kOperandIdx] = {kVector,
+                                           AllocateVectorRegister(NumCandidates(constraint),
+                                                                  std::array{kFree, kUse},
+                                                                  std::array{kDef, kUseDef})};
             } else if constexpr (std::string_view{kOperand} == "+r" ||
                                  std::string_view{kOperand} == "=&r") {
               allocations_[kOperandIdx] = {
@@ -598,7 +600,7 @@ struct InterpretArmAllocations {
               allocations_[kOperandIdx] = {
                   kVector,
                   AllocateVectorRegister(
-                      v_rand(constraint), std::array{kFree}, std::array{kUseDef})};
+                      NumCandidates(constraint), std::array{kFree}, std::array{kUseDef})};
             }
           }
         });
@@ -617,7 +619,7 @@ class InterpretArmGenCode {
                       std::array<RegisterAllocation, kNumOperands>& allocations,
                       std::array<RegState, 31>& x_registers,
                       std::array<RegState, 32>& v_registers,
-                      std::array<vixl::aarch64::Label, 10>& labels)
+                      std::array<vixl::aarch64::Label, kMaxLabels>& labels)
       : as_(as),
         allocations_(allocations),
         x_registers_(x_registers),
@@ -654,29 +656,29 @@ class InterpretArmGenCode {
                             return std::tuple<char>{MetaCh{}};
                           }
                         }));
-                static constexpr auto KArguments = SplitLiteral<kCleanedArgumentsLine>(IsComma);
-                // To hndle complex cases like “ld1 {%0.h}[7], [%x1], %x2” (which should be
+                static constexpr auto kArguments = SplitLiteral<kCleanedArgumentsLine>(IsComma);
+                // To handle complex cases like “ld1 {%0.h}[7], [%x1], %x2” (which should be
                 // interpered as two operands: “{%0.h}[7]” and “[%x1], %x2” to match VIXL operands
                 // pairing we employ a hack: if second-to-last operand looks like  “[…]” (that is:
-                // starts with `[` and ends with `]`) then next operand is merged wuth it.
-                // It's nor perfect but works for most memory addressing instructions and the rest
+                // starts with `[` and ends with `]`) then next operand is merged with it.
+                // It's not perfect but works for most memory addressing instructions and the rest
                 // may be fixed in the final `VixlInstruction` fixup.
-                constexpr size_t KArgumentsCount = std::tuple_size_v<decltype(KArguments)>;
-                if constexpr (std::tuple_size_v<decltype(KArguments)> <= 1) {
-                  return std::array{std::tuple{kInstructionName, KArguments}};
+                constexpr size_t kArgumentsCount = std::tuple_size_v<decltype(kArguments)>;
+                if constexpr (std::tuple_size_v<decltype(kArguments)> <= 1) {
+                  return std::array{std::tuple{kInstructionName, kArguments}};
                 } else {
-                  constexpr StringLiteral kMaybeAddress = std::get<KArgumentsCount - 2>(KArguments);
+                  constexpr StringLiteral kMaybeAddress = std::get<kArgumentsCount - 2>(kArguments);
                   if constexpr (kMaybeAddress.value[0] == '[' &&
                                 kMaybeAddress.value[std::size(kMaybeAddress.value) - 2] == ']') {
                     return std::array{std::tuple{
                         kInstructionName,
                         std::tuple_cat(
-                            ValuesToValues::Take<KArgumentsCount - 2>(KArguments),
+                            ValuesToValues::Take<kArgumentsCount - 2>(kArguments),
                             std::tuple{
                                 JoinLiterals<kMaybeAddress,
-                                             std::get<KArgumentsCount - 1>(KArguments)>(',')})}};
+                                             std::get<kArgumentsCount - 1>(kArguments)>(',')})}};
                   } else {
-                    return std::array{std::tuple{kInstructionName, KArguments}};
+                    return std::array{std::tuple{kInstructionName, kArguments}};
                   }
                 }
               } else {
@@ -685,15 +687,24 @@ class InterpretArmGenCode {
             }
           });
 
-  static constexpr auto IsValidInstruction = []<typename MetaIndex>(bool print_error_message =
-                                                                        false) {
+  static constexpr auto IsLabel = []<typename PotentialLabelName>(PotentialLabelName) {
+    constexpr StringLiteral kPotentialLabelName = PotentialLabelName::kValue;
+    if constexpr (constexpr auto kLabel = NumberAfterPrefix<kPotentialLabelName, unsigned>();
+                  kLabel.has_value()) {
+      // Label recognized as number and colon after said number. Only kMaxLabels labels are
+      // supported.
+      static_assert(kLabel->value < kMaxLabels);
+      static_assert(std::string_view{kLabel->suffix} == ":");
+      return std::optional{kLabel->value};
+    }
+    return std::optional<unsigned>{};
+  };
+
+  static constexpr auto IsInvalidInstruction = []<typename MetaIndex>(bool print_error_message =
+                                                                          false) {
     constexpr StringLiteral kInstructionName =
         std::get<0>(std::get<MetaIndex{}>(kInstructionsSplitInfo));
-    if constexpr (constexpr auto kLabel = NumberAfterPrefix<kInstructionName, unsigned>();
-                  kLabel.has_value()) {
-      // Label recognized as number and colon after said number. Only 10 labels are supported.
-      static_assert(kLabel->value < 10U);
-      static_assert(std::string_view{kLabel->suffix} == ":");
+    if constexpr (IsLabel(kMeta<kInstructionName>).has_value()) {
       return false;
     }
     if (!kVixlInstructionSupported<kInstructionName> && print_error_message) {
@@ -708,14 +719,14 @@ class InterpretArmGenCode {
   std::array<RegisterAllocation, kNumOperands>& allocations_;
   std::array<RegState, 31>& x_registers_;
   std::array<RegState, 32>& v_registers_;
-  std::array<vixl::aarch64::Label, 10>& labels_;
+  std::array<vixl::aarch64::Label, kMaxLabels>& labels_;
   bool supported_;
 
   bool Generate() {
     if constexpr (TypesToValues::Any<TypesToTypes::Indexes<decltype(kInstructionsSplitInfo)>>(
-                      IsValidInstruction)) {
+                      IsInvalidInstruction)) {
       TypesToValues::ForEach<TypesToTypes::Indexes<decltype(kInstructionsSplitInfo)>>(
-          IsValidInstruction, true);
+          IsInvalidInstruction, true);
       return false;
     } else {
       constexpr size_t kMachineInstructionCount =
@@ -723,13 +734,7 @@ class InterpretArmGenCode {
               size_t{0}, []<typename MetaIndex>(size_t& counter) {
                 constexpr StringLiteral kInstructionName =
                     std::get<0>(std::get<MetaIndex{}>(kInstructionsSplitInfo));
-                if constexpr (constexpr auto kLabel =
-                                  NumberAfterPrefix<kInstructionName, unsigned>();
-                              kLabel.has_value()) {
-                  // Label recognized as number and colon after said number. Only 10 labels
-                  // supported.
-                  static_assert(kLabel->value < 10U);
-                  static_assert(std::string_view{kLabel->suffix} == ":");
+                if constexpr (IsLabel(kMeta<kInstructionName>).has_value()) {
                   return;
                 }
                 counter++;
@@ -745,21 +750,18 @@ class InterpretArmGenCode {
             [this]<typename MetaIndex>() {
               static constexpr StringLiteral kInstructionName =
                   std::get<0>(std::get<MetaIndex{}>(kInstructionsSplitInfo));
-              if constexpr (constexpr auto kLabel = NumberAfterPrefix<kInstructionName, unsigned>();
+              if constexpr (constexpr auto kLabel = IsLabel(kMeta<kInstructionName>);
                             kLabel.has_value()) {
-                // Label recognized as number and colon after said number. Only 10 labels supported.
-                static_assert(kLabel->value < 10U);
-                static_assert(std::string_view{kLabel->suffix} == ":");
-                as_.Bind(&labels_[kLabel->value]);
+                as_.Bind(&labels_[*kLabel]);
               } else {
-                static constexpr auto KArguments =
+                static constexpr auto kArguments =
                     std::get<1>(std::get<MetaIndex{}>(kInstructionsSplitInfo));
                 std::apply(
                     VixlInstruction<kInstructionName>{},
                     std::tuple_cat(
                         std::tuple<Aarch64Assembler&>{as_},
                         TypesToValues::FlatMap<
-                            ValuesToTypes::MetaValues<&KArguments>>([this]<typename Operand>() {
+                            ValuesToTypes::MetaValues<&kArguments>>([this]<typename Operand>() {
                           (void)this;
                           constexpr StringLiteral kOperand = Operand::kValue;
                           if constexpr (auto result = TryGetFixedArgument<kOperand>();
@@ -855,12 +857,14 @@ class InterpretArmGenCode {
                   kRegIdx.has_value()) {
       static_assert(kRegIdx->value < std::tuple_size_v<decltype(kSplitOperands)>);
       static_assert(std::string_view(kRegIdx->suffix) == "");
+      static_assert(kRegIdx->prefix_counter <= 1);
       return std::tuple{vixl::aarch64::Register(allocations_[kRegIdx->value].index,
                                                 32 << kRegIdx->prefix_counter)};
     } else if constexpr (constexpr auto kRegIdx = NumberAfterPrefix<kOperand, unsigned, "w", "x">();
                          kRegIdx.has_value()) {
       static_assert(kRegIdx->value <= 30);
       static_assert(std::string_view{kRegIdx->suffix} == "");
+      static_assert(kRegIdx->prefix_counter <= 1);
       CHECK_EQ(x_registers_[kRegIdx->value], kClobbered);
       return std::tuple{vixl::aarch64::Register(kRegIdx->value, 32 << kRegIdx->prefix_counter)};
     } else if constexpr (std::string_view(kOperand) == "sp") {
@@ -954,6 +958,7 @@ class InterpretArmGenCode {
             kLaneInfo.has_value()) {
           static_assert(kLaneInfo->value < (2 << kLaneInfo->prefix_counter));
           static_assert(std::string_view{kLaneInfo->suffix} == "]");
+          static_assert(kLaneInfo->prefix_counter <= 3);
           static constexpr std::array<vixl::aarch64::VectorFormat, 4> kFormats = {
               vixl::aarch64::kFormatD,
               vixl::aarch64::kFormatS,
@@ -1225,6 +1230,7 @@ class InterpretArmGenCode {
                                                                   "msl#">();
                   kShiftAmount.has_value()) {
       static_assert(std::string_view{kShiftAmount->suffix} == "");
+      static_assert(kShiftAmount->prefix_counter <= 9);
       static constexpr std::array<vixl::aarch64::Shift, 5> kShifts = {vixl::aarch64::ASR,
                                                                       vixl::aarch64::LSL,
                                                                       vixl::aarch64::LSR,
@@ -1240,7 +1246,7 @@ class InterpretArmGenCode {
   auto TryGetLabel() {
     if constexpr (constexpr auto kLabel = NumberAfterPrefix<kOperand, unsigned>();
                   kLabel.has_value()) {
-      static_assert(kLabel->value < 10U);
+      static_assert(kLabel->value < kMaxLabels);
       constexpr int64_t offset = ParseLabelSuffix<kLabel->suffix>();
       if constexpr (offset == 0) {
         return std::tuple{&labels_[kLabel->value]};
@@ -1372,7 +1378,7 @@ template <StringLiteral kAsm,
 ResTuple InterpretArm(ArgTuple&& args) {
   Aarch64Assembler as;
   InterpretArmAllocations<kOperands, kClobbers> allocator;
-  std::array<vixl::aarch64::Label, 10> labels;
+  std::array<vixl::aarch64::Label, kMaxLabels> labels;
   vixl::aarch64::Decoder decoder;
   vixl::aarch64::Simulator simulator(&decoder);
 
