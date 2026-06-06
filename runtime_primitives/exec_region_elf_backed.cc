@@ -21,7 +21,9 @@
 #include <dlfcn.h>
 #include <sys/mman.h>
 
-#include "berberis/base/bit_util.h"
+#include <bit>
+
+#include "berberis/base/config_globals.h"
 #include "berberis/base/fd.h"
 #include "berberis/base/mmap.h"
 
@@ -62,12 +64,12 @@ ExecRegion ExecRegionElfBackedFactory::Create(size_t size) {
   }
   void* region_start = dlsym(handle, kRegionStartSymbolName);
   CHECK(region_start != nullptr);
-  auto region_start_addr = bit_cast<uintptr_t>(region_start);
+  auto region_start_addr = std::bit_cast<uintptr_t>(region_start);
   CHECK(region_start_addr % kPageSize == 0);
 
   void* region_end = dlsym(handle, kRegionEndSymbolName);
   CHECK(region_end != nullptr);
-  auto region_end_addr = bit_cast<uintptr_t>(region_end);
+  auto region_end_addr = std::bit_cast<uintptr_t>(region_end);
   CHECK(region_end_addr % kPageSize == 0);
   size_t region_size = region_end_addr - region_start_addr;
   CHECK_GE(region_size, size);
@@ -75,10 +77,15 @@ ExecRegion ExecRegionElfBackedFactory::Create(size_t size) {
   auto fd = CreateMemfdOrDie("exec");
   FtruncateOrDie(fd, static_cast<off64_t>(region_size));
 
+  int prot = PROT_READ | PROT_EXEC;
+  if (IsConfigFlagSet(kLinkDirectJumpsUnsafePrototype)) {
+    prot |= PROT_WRITE;
+  }
+
   ExecRegion result{
       static_cast<uint8_t*>(MmapImplOrDie({.addr = region_start,
                                            .size = region_size,
-                                           .prot = PROT_READ | PROT_EXEC,
+                                           .prot = prot,
                                            .flags = MAP_FIXED | MAP_SHARED,
                                            .fd = fd})),
       static_cast<uint8_t*>(MmapImplOrDie(

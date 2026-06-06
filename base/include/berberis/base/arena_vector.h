@@ -23,7 +23,7 @@
 
 namespace berberis {
 
-template <class Type>
+template <typename Type>
 using ArenaVector = std::vector<Type, ArenaAllocator<Type> >;
 
 }  // namespace berberis

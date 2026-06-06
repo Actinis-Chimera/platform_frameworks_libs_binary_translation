@@ -19,7 +19,10 @@ package {
 
 cc_library_headers {
     name: "libberberis_runtime_primitives_headers",
-    defaults: ["berberis_all_hosts_defaults"],
+    defaults: [
+        "berberis_enable_arm64_host_defaults",
+        "berberis_guest_agnostic_defaults",
+    ],
     host_supported: true,
     export_include_dirs: ["include"],
     header_libs: [
@@ -36,7 +39,10 @@ cc_library_headers {
 
 cc_library_static {
     name: "libberberis_runtime_primitives",
-    defaults: ["berberis_all_hosts_defaults"],
+    defaults: [
+        "berberis_enable_arm64_host_defaults",
+        "berberis_guest_agnostic_defaults",
+    ],
     host_supported: true,
     srcs: [
         "code_pool.cc",
@@ -44,7 +50,6 @@ cc_library_static {
         "exec_region_anonymous.cc",
         "guest_code_region.cc",
         "guest_function_wrapper_impl.cc",
-        "host_entries.cc",
         "host_function_wrapper_impl.cc",
         "known_guest_function_wrapper.cc",
         "platform.cc",
@@ -55,12 +60,13 @@ cc_library_static {
         "virtual_guest_call_frame.cc",
     ],
     header_libs: [
-        "libberberis_code_gen_lib_headers",
         "libberberis_base_headers",
+        "libberberis_code_gen_lib_headers",
         "libberberis_guest_abi_headers",
         "libberberis_guest_state_headers",
         "libberberis_instrument_headers",
         "libberberis_runtime_primitives_headers",
+        "libberberis_cpu_emulation_library_headers",
     ],
     export_header_lib_headers: ["libberberis_runtime_primitives_headers"],
 }
@@ -74,11 +80,11 @@ filegroup {
 
 cc_defaults {
     name: "berberis_memory_region_reservation_defaults",
-    defaults: ["berberis_all_hosts_defaults"],
     host_supported: true,
     srcs: [":berberis_memory_region_reservation_srcs"],
     header_libs: [
         "libberberis_runtime_primitives_headers",
+        "libberberis_cpu_emulation_library_headers",
     ],
     arch: {
         x86_64: {
@@ -98,8 +104,9 @@ cc_defaults {
 cc_library_static {
     name: "libberberis_runtime_primitives_riscv64",
     defaults: [
-        "berberis_all_hosts_defaults_64",
+        "berberis_enable_arm64_host_defaults",
         "berberis_memory_region_reservation_defaults",
+        "berberis_riscv64_defaults",
     ],
     host_supported: true,
     srcs: [
@@ -115,9 +122,11 @@ cc_library_static {
         "libberberis_base_headers",
         "libberberis_guest_state_riscv64_headers",
         "libberberis_runtime_primitives_headers",
+        "libberberis_cpu_emulation_library_headers",
     ],
     export_header_lib_headers: [
         "libberberis_runtime_primitives_headers",
+        "libberberis_cpu_emulation_library_headers",
         "libberberis_guest_state_riscv64_headers",
     ],
 }
@@ -137,6 +146,7 @@ cc_test_library {
         "berberis_test_utils_headers",
         "libberberis_guest_state_riscv64_headers",
         "libberberis_runtime_primitives_headers",
+        "libberberis_cpu_emulation_library_headers",
     ],
     // libgmock does not have header_lib
     static_libs: ["libgmock"],
@@ -156,13 +166,18 @@ cc_test_library {
     header_libs: [
         "berberis_test_utils_headers",
         "libberberis_guest_state_riscv64_headers",
+        "libberberis_runtime_library_headers",
+        "libberberis_cpu_emulation_library_headers",
         "libberberis_runtime_primitives_headers",
     ],
 }
 
 cc_library_static {
     name: "libberberis_elf_backed_exec_region",
-    defaults: ["berberis_all_hosts_defaults"],
+    defaults: [
+        "berberis_enable_arm64_host_defaults",
+        "berberis_guest_agnostic_defaults",
+    ],
     host_supported: true,
     target: {
         bionic: {
@@ -173,6 +188,7 @@ cc_library_static {
     header_libs: [
         "libberberis_base_headers",
         "libberberis_runtime_primitives_headers",
+        "libberberis_cpu_emulation_library_headers",
         "libberberis_tinyloader_headers",
     ],
 }
@@ -180,7 +196,10 @@ cc_library_static {
 // ATTENTION: do not use it outside of static tests!
 cc_library_static {
     name: "libberberis_elf_backed_exec_region_for_static_tests",
-    defaults: ["berberis_all_hosts_defaults"],
+    defaults: [
+        "berberis_enable_arm64_host_defaults",
+        "berberis_guest_agnostic_defaults",
+    ],
     host_supported: true,
     target: {
         bionic: {
@@ -191,6 +210,7 @@ cc_library_static {
     header_libs: [
         "libberberis_base_headers",
         "libberberis_runtime_primitives_headers",
+        "libberberis_cpu_emulation_library_headers",
     ],
 }
 
@@ -205,5 +225,78 @@ cc_test_library {
     header_libs: [
         "libberberis_base_headers",
         "libberberis_runtime_primitives_headers",
+        "libberberis_cpu_emulation_library_headers",
     ],
+}
+
+cc_library_static {
+    name: "libberberis_runtime_primitives_arm_or_arm64",
+    defaults: [
+        "berberis_guest_agnostic_defaults",
+        "berberis_memory_region_reservation_defaults",
+    ],
+    host_supported: true,
+    header_libs: [
+        "libberberis_assembler_headers",
+        "libberberis_base_headers",
+        "libberberis_code_gen_lib_headers",
+        "libberberis_guest_abi_arm_or_arm64_headers",
+        "libberberis_guest_state_arm_or_arm64_headers",
+        "libberberis_instrument_headers",
+        "libberberis_runtime_primitives_headers",
+        "libberberis_cpu_emulation_library_headers",
+    ],
+    export_header_lib_headers: [
+        "libberberis_guest_state_arm_or_arm64_headers",
+        "libberberis_runtime_primitives_headers",
+        "libberberis_cpu_emulation_library_headers",
+    ],
+    arch: {
+        x86: {
+            srcs: [
+                "arm32/checks.cc",
+                "arm32/virtual_guest_call_frame.cc",
+            ],
+        },
+        x86_64: {
+            srcs: [
+                "arm64/checks.cc",
+                "arm64/interpret_helpers.cc",
+                "arm64/virtual_guest_call_frame.cc",
+            ],
+            header_libs: [
+                "//frameworks/libs/native_bridge_support:native_bridge_guest_linker_headers",
+            ],
+        },
+        riscv64: {
+            srcs: [
+                "arm64/checks.cc",
+                "arm64/interpret_helpers.cc",
+                "arm64/virtual_guest_call_frame.cc",
+            ],
+        },
+    },
+}
+
+cc_test_library {
+    name: "libberberis_runtime_primitives_arm_or_arm64_unit_tests",
+    defaults: ["berberis_guest_agnostic_defaults"],
+    host_supported: true,
+    header_libs: [
+        "libberberis_base_headers",
+        "libberberis_guest_state_arm_or_arm64_headers",
+        "libberberis_runtime_primitives_headers",
+        "libberberis_cpu_emulation_library_headers",
+    ],
+    arch: {
+        x86: {
+            srcs: [
+                "arm32/virtual_guest_call_frame_test.cc",
+            ],
+        },
+        // TODO(b/232598137): Add arm64 test.
+    },
+    shared: {
+        enabled: false,
+    },
 }

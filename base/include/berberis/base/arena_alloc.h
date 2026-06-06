@@ -17,12 +17,12 @@
 #ifndef BERBERIS_BASE_ARENA_ALLOC_H_
 #define BERBERIS_BASE_ARENA_ALLOC_H_
 
+#include <bit>
 #include <cstddef>
 #include <cstdint>
 #include <new>
 
 #include "berberis/base/bit_util.h"
-#include "berberis/base/logging.h"
 #include "berberis/base/mmap.h"
 #include "berberis/base/mmap_pool.h"
 #include "berberis/base/page_size.h"
@@ -42,8 +42,8 @@ struct ArenaBlock {
   const size_t size;
   ArenaBlock* next;
 
-  uint8_t* data() { return bit_cast<uint8_t*>(this) + sizeof(ArenaBlock); }
-  uint8_t* data_end() { return bit_cast<uint8_t*>(this) + size; }
+  uint8_t* data() { return std::bit_cast<uint8_t*>(this) + sizeof(ArenaBlock); }
+  uint8_t* data_end() { return std::bit_cast<uint8_t*>(this) + size; }
 };
 
 inline ArenaBlock* AllocArenaBlock(size_t size, size_t align, ArenaBlock* blocks) {
@@ -120,23 +120,23 @@ class Arena {
   friend class ArenaTest;
 };
 
-template <typename T, typename... Args>
-T* NewInArena(Arena* arena, Args... args) {
-  void* ptr = arena->Alloc(sizeof(T), alignof(T));
-  return new (ptr) T(args...);
+template <typename Type, typename... Args>
+Type* NewInArena(Arena* arena, Args... args) {
+  void* ptr = arena->Alloc(sizeof(Type), alignof(Type));
+  return new (ptr) Type(args...);
 }
 
-template <typename T>
-T* NewArrayInArena(Arena* arena, size_t size) {
-  void* ptr = arena->Alloc(sizeof(T) * size, alignof(T));
-  return new (ptr) T[size];
+template <typename Type>
+Type* NewArrayInArena(Arena* arena, size_t size) {
+  void* ptr = arena->Alloc(sizeof(Type) * size, alignof(Type));
+  return new (ptr) Type[size];
 }
 
 // ArenaAllocator is used for faster placement of STL containers.
-template <class T>
+template <typename Type>
 class ArenaAllocator {
  public:
-  using value_type = T;
+  using value_type = Type;
 
   // Allow passing arena as allocator arg of STL container ctor.
   ArenaAllocator(Arena* arena) : arena_(arena) {}  // NOLINT(runtime/explicit)
@@ -144,16 +144,16 @@ class ArenaAllocator {
   template <typename U>
   ArenaAllocator(const ArenaAllocator<U>& other) : arena_(other.arena()) {}
 
-  T* allocate(size_t n) {
-    size_t size = n * sizeof(T);
-    return bit_cast<T*>(arena()->Alloc(size, alignof(T)));
+  Type* allocate(size_t n) {
+    size_t size = n * sizeof(Type);
+    return std::bit_cast<Type*>(arena()->Alloc(size, alignof(Type)));
   }
 
-  void deallocate(T*, size_t) {}
+  void deallocate(Type*, size_t) {}
 
-  bool operator==(const ArenaAllocator<T>& other) const { return arena() == other.arena(); }
+  bool operator==(const ArenaAllocator& other) const { return arena() == other.arena(); }
 
-  bool operator!=(const ArenaAllocator<T>& other) const { return arena() != other.arena(); }
+  bool operator!=(const ArenaAllocator& other) const { return arena() != other.arena(); }
 
   Arena* arena() const { return arena_; }
 

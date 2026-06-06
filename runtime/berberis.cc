@@ -18,13 +18,15 @@
 #include "berberis/base/macros.h"
 #include "berberis/base/tracing.h"
 #include "berberis/guest_os_primitives/guest_map_shadow.h"
+#include "berberis/guest_os_primitives/guest_signal.h"
 #include "berberis/guest_os_primitives/guest_thread_manager.h"
 #include "berberis/guest_state/guest_addr.h"
-#include "berberis/runtime/init_guest_arch.h"
-#include "berberis/runtime/translator.h"
-#include "berberis/runtime_primitives/crash_reporter.h"
+#include "berberis/translator/translator.h"
+#include "berberis/cpu_emulation_library/cpu_emulation_library.h"
 #include "berberis/runtime_primitives/guest_function_wrapper_impl.h"
 #include "berberis/runtime_primitives/translation_cache.h"
+
+#include "init_guest_arch.h"
 
 namespace berberis {
 
@@ -41,7 +43,7 @@ bool InitBerberisUnsafe() {
   InitGuestThreadManager();
   InitGuestFunctionWrapper(&IsAddressGuestExecutable);
   InitTranslator();
-  InitCrashReporter();
+  InitGuestSignalHandling();
   InitGuestArch();
   return true;
 }

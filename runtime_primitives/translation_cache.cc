@@ -17,16 +17,18 @@
 #include "berberis/runtime_primitives/translation_cache.h"
 
 #include <atomic>
+#include <bit>
 #include <map>
 #include <mutex>  // std::lock_guard, std::mutex
 
-#include "berberis/base/bit_util.h"
 #include "berberis/base/checks.h"
 #include "berberis/base/config.h"
+#include "berberis/base/config_globals.h"
 #include "berberis/base/forever_alloc.h"
+#include "berberis/base/tracing.h"
+#include "berberis/cpu_emulation_library/cpu_emulation_library.h"
 #include "berberis/guest_state/guest_addr.h"
 #include "berberis/runtime_primitives/host_code.h"
-#include "berberis/runtime_primitives/runtime_library.h"
 
 namespace berberis {
 
@@ -259,6 +261,12 @@ void TranslationCache::InvalidateEntriesBeingTranslatedUnsafe() {
 }
 
 void TranslationCache::InvalidateGuestRange(GuestAddr start, GuestAddr end) {
+  if (IsConfigFlagSet(kLinkDirectJumpsUnsafePrototype)) {
+    TRACE(
+        "link-direct-jumps-unsafe is enabled: code cache invalidation is unsafe because we don't "
+        "invalidate source regions of direct jumps");
+  }
+
   std::lock_guard<std::mutex> lock(mutex_);
 
   // Also invalidate all entries being translated, since they may possibly overlap with the
@@ -317,7 +325,7 @@ void TranslationCache::TriggerGearShift(GuestAddr target, size_t range) {
     if (entry.kind == GuestCodeEntry::Kind::kLiteTranslated) {
       // Lite translator may update the counter non-atomically for efficiency, but here
       // we can be more strict.
-      auto* counter = bit_cast<std::atomic<uint32_t>*>(&entry.invocation_counter);
+      auto* counter = std::bit_cast<std::atomic<uint32_t>*>(&entry.invocation_counter);
       *counter = config::kGearSwitchThreshold;
     }
   }
