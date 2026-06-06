@@ -953,56 +953,54 @@ class InterpretArmGenCode {
   static constexpr auto IsWhiteSpace = [](char ch) { return ch == ' ' || ch == '\t'; };
 
   static constexpr auto kAssemblerInstructionLines = SplitLiteral<kAsm>(IsEndOfLine);
-  static constexpr auto kInstructionsSplitInfo =
-      TypesToValues::FlatMap<ValuesToTypes::MetaValues<&kAssemblerInstructionLines>>(
-          []<typename AssemblerInstructionLine>() {
-            constexpr auto kNameAndArguments =
-                SplitLiteral<AssemblerInstructionLine::kValue, 2>(IsWhiteSpace);
-            if constexpr (std::tuple_size_v<decltype(kNameAndArguments)> == 0) {
-              return std::tuple{};
-            } else {
-              constexpr StringLiteral kInstructionName = std::get<0>(kNameAndArguments);
-              if constexpr (std::tuple_size_v<decltype(kNameAndArguments)> > 1) {
-                constexpr StringLiteral kCleanedArgumentsLine = ValuesToValues::ToArray<char>(
-                    TypesToValues::FlatMap<
-                        ValuesToTypes::MetaValues<std::get<1>(kNameAndArguments).value>>(
-                        []<typename MetaCh>() {
-                          if constexpr (MetaCh{} == '\0' || IsWhiteSpace(MetaCh{})) {
-                            return std::tuple{};
-                          } else {
-                            return std::tuple<char>{MetaCh{}};
-                          }
-                        }));
-                static constexpr auto kArguments = SplitLiteral<kCleanedArgumentsLine>(IsComma);
-                // To handle complex cases like “ld1 {%0.h}[7], [%x1], %x2” (which should be
-                // interpered as two operands: “{%0.h}[7]” and “[%x1], %x2” to match VIXL operands
-                // pairing we employ a hack: if second-to-last operand looks like  “[…]” (that is:
-                // starts with `[` and ends with `]`) then next operand is merged with it.
-                // It's not perfect but works for most memory addressing instructions and the rest
-                // may be fixed in the final `VixlInstruction` fixup.
-                constexpr size_t kArgumentsCount = std::tuple_size_v<decltype(kArguments)>;
-                if constexpr (std::tuple_size_v<decltype(kArguments)> <= 1) {
-                  return std::array{std::tuple{kInstructionName, kArguments}};
-                } else {
-                  constexpr StringLiteral kMaybeAddress = std::get<kArgumentsCount - 2>(kArguments);
-                  if constexpr (kMaybeAddress.value[0] == '[' &&
-                                kMaybeAddress.value[std::size(kMaybeAddress.value) - 2] == ']') {
-                    return std::array{std::tuple{
-                        kInstructionName,
-                        std::tuple_cat(
-                            ValuesToValues::Take<kArgumentsCount - 2>(kArguments),
-                            std::tuple{
-                                JoinLiterals<kMaybeAddress,
-                                             std::get<kArgumentsCount - 1>(kArguments)>(',')})}};
+  static constexpr auto kInstructionsSplitInfo = TypesToValues::FlatMap<ValuesToTypes::MetaValues<
+      &kAssemblerInstructionLines>>([]<typename AssemblerInstructionLine>() {
+    constexpr auto kNameAndArguments =
+        SplitLiteral<AssemblerInstructionLine::kValue, 2>(IsWhiteSpace);
+    if constexpr (std::tuple_size_v<decltype(kNameAndArguments)> == 0) {
+      return std::tuple{};
+    } else {
+      constexpr StringLiteral kInstructionName = std::get<0>(kNameAndArguments);
+      if constexpr (std::tuple_size_v<decltype(kNameAndArguments)> > 1) {
+        constexpr StringLiteral kCleanedArgumentsLine = ValuesToValues::ToArray<char>(
+            TypesToValues::FlatMap<ValuesToTypes::MetaValues<std::get<1>(kNameAndArguments).value>>(
+                []<typename MetaCh>() {
+                  if constexpr (MetaCh{} == '\0' || IsWhiteSpace(MetaCh{})) {
+                    return std::tuple{};
                   } else {
-                    return std::array{std::tuple{kInstructionName, kArguments}};
+                    return std::tuple<char>{MetaCh{}};
                   }
-                }
-              } else {
-                return std::array{std::tuple{kInstructionName, std::tuple{}}};
-              }
-            }
-          });
+                }));
+        static constexpr auto kArguments = SplitLiteral<kCleanedArgumentsLine>(IsComma);
+        // To handle complex cases like “ld1 {%0.h}[7], [%x1], %x2” (which should be interpered as
+        // two operands: “{%0.h}[7]” and “[%x1], %x2” to match VIXL operands pairing we employ a
+        // hack: if second-to-last operand looks like  “[…]” (that is: starts with `[` and ends
+        // with `]`) then next operand is merged with it.
+        // It's not perfect but works for most memory addressing instructions and the rest may be
+        // fixed in the final `VixlInstruction` fixup.
+        constexpr size_t kArgumentsCount = std::tuple_size_v<decltype(kArguments)>;
+        if constexpr (std::tuple_size_v<decltype(kArguments)> <= 1) {
+          return std::array{std::tuple{kInstructionName, kArguments}};
+        } else {
+          constexpr StringLiteral kMaybeAddress = std::get<kArgumentsCount - 2>(kArguments);
+          if constexpr (kMaybeAddress.value[0] == '[' &&
+                        kMaybeAddress.value[std::size(kMaybeAddress.value) - 2] == ']') {
+            return std::array{std::tuple{
+                kInstructionName,
+                std::tuple_cat(
+                    ValuesToValues::Take<kArgumentsCount - 2>(kArguments),
+                    std::tuple{
+                        JoinLiterals<kMaybeAddress, std::get<kArgumentsCount - 1>(kArguments)>(
+                            ',')})}};
+          } else {
+            return std::array{std::tuple{kInstructionName, kArguments}};
+          }
+        }
+      } else {
+        return std::array{std::tuple{kInstructionName, std::tuple{}}};
+      }
+    }
+  });
 
   static constexpr auto IsLabel = []<typename PotentialLabelName>(PotentialLabelName) {
     constexpr StringLiteral kPotentialLabelName = PotentialLabelName::kValue;
