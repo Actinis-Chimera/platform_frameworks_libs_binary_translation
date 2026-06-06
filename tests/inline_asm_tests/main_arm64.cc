@@ -4352,11 +4352,11 @@ TEST(Arm64InsnTest, MulAddI64) {
   uint64_t arg2 = 67890;
   uint64_t arg3 = 100;
   constexpr auto Madd = ASM_INSN_WRAP_FUNC_R_RES_R_R_R_ARG("madd %x0, %x1, %x2, %x3");
-  ASSERT_EQ(Madd(arg1, arg2, arg3), 838102150);
+  ASSERT_EQ(Madd(arg1, arg2, arg3), 838102150U);
 
   // mul is an alias for madd with the zero register.
   constexpr auto Mul = ASM_INSN_WRAP_FUNC_R_RES_RR_ARG("mul %x0, %x1, %x2");
-  ASSERT_EQ(Mul(arg1, arg2), 838102050);
+  ASSERT_EQ(Mul(arg1, arg2), 838102050U);
 }
 
 TEST(Arm64InsnTest, MulExtendedF32) {
@@ -4570,10 +4570,10 @@ TEST(Arm64InsnTest, MulSubI64) {
   uint64_t arg2 = 67890;
   uint64_t arg3 = 100;
   constexpr auto Msub = ASM_INSN_WRAP_FUNC_R_RES_R_R_R_ARG("msub %x0, %x1, %x2, %x3");
-  ASSERT_EQ(Msub(arg1, arg2, arg3), -838101950);
+  ASSERT_EQ(Msub(arg1, arg2, arg3), static_cast<uint64_t>(-838101950));
 
   constexpr auto MsubXzr = ASM_INSN_WRAP_FUNC_R_RES_RR_ARG("msub %x0, %x1, %x2, xzr");
-  ASSERT_EQ(MsubXzr(arg1, arg2), -838102050);
+  ASSERT_EQ(MsubXzr(arg1, arg2), static_cast<uint64_t>(-838102050));
 }
 
 TEST(Arm64InsnTest, MultiplyAndAccumulateI16x4IndexedElem) {
@@ -5053,22 +5053,22 @@ TEST(Arm64InsnTest, RoundToIntDownwardFp32) {
   constexpr auto AsmFrintm = ASM_INSN_WRAP_FUNC_W_RES_W_ARG("frintm %s0, %s1");
 
   // 7.7 -> 7.00
-  ASSERT_EQ(AsmFrintm(0x40f6'6666), 0x40e0'0000);
+  ASSERT_EQ(AsmFrintm(0x40f6'6666U), 0x40e0'0000U);
 
   // 7.1 -> 7.00
-  ASSERT_EQ(AsmFrintm(0x40e3'3333), 0x40e0'0000);
+  ASSERT_EQ(AsmFrintm(0x40e3'3333U), 0x40e0'0000U);
 
   // -7.10 -> -8.00
-  ASSERT_EQ(AsmFrintm(0xc0e3'3333), 0xc100'0000);
+  ASSERT_EQ(AsmFrintm(0xc0e3'3333U), 0xc100'0000U);
 
   // -7.90 -> -8.00
-  ASSERT_EQ(AsmFrintm(0xc0fc'cccd), 0xc100'0000);
+  ASSERT_EQ(AsmFrintm(0xc0fc'cccdU), 0xc100'0000U);
 
   // 0 -> 0
-  ASSERT_EQ(AsmFrintm(0x0000'0000), 0x0000'0000);
+  ASSERT_EQ(AsmFrintm(0x0000'0000U), 0x0000'0000U);
 
   // -0 -> -0
-  ASSERT_EQ(AsmFrintm(0x8000'0000), 0x8000'0000);
+  ASSERT_EQ(AsmFrintm(0x8000'0000U), 0x8000'0000U);
 }
 
 TEST(Arm64InsnTest, RoundToIntDownwardFp64) {
@@ -5251,56 +5251,56 @@ TEST(Arm64InsnTest, RoundToIntToNearestFp32) {
   constexpr auto AsmFrintn = ASM_INSN_WRAP_FUNC_W_RES_W_ARG("frintn %s0, %s1");
 
   // 7.5 -> 8.00 (ties to even)
-  ASSERT_EQ(AsmFrintn(0x40f0'0000), 0x4100'0000);
+  ASSERT_EQ(AsmFrintn(0x40f0'0000U), 0x4100'0000U);
 
   // 8.5 -> 8.00 (ties to even)
-  ASSERT_EQ(AsmFrintn(0x4108'0000), 0x4100'0000);
+  ASSERT_EQ(AsmFrintn(0x4108'0000U), 0x4100'0000U);
 
   // 7.10 -> 7.00
-  ASSERT_EQ(AsmFrintn(0x40e3'3333), 0x40e0'0000);
+  ASSERT_EQ(AsmFrintn(0x40e3'3333U), 0x40e0'0000U);
 
   // 7.90 -> 8.00
-  ASSERT_EQ(AsmFrintn(0x40fc'cccd), 0x4100'0000);
+  ASSERT_EQ(AsmFrintn(0x40fc'cccdU), 0x4100'0000U);
 
   // -7.5 -> -8.00 (ties to even)
-  ASSERT_EQ(AsmFrintn(0xc0f0'0000), 0xc100'0000);
+  ASSERT_EQ(AsmFrintn(0xc0f0'0000U), 0xc100'0000U);
 
   // -8.5 -> -8.00 (ties to even)
-  ASSERT_EQ(AsmFrintn(0xc108'0000), 0xc100'0000);
+  ASSERT_EQ(AsmFrintn(0xc108'0000U), 0xc100'0000U);
 
   // -7.10 -> -7.00
-  ASSERT_EQ(AsmFrintn(0xc0e3'3333), 0xc0e0'0000);
+  ASSERT_EQ(AsmFrintn(0xc0e3'3333U), 0xc0e0'0000U);
 
   // -7.90 -> -8.00
-  ASSERT_EQ(AsmFrintn(0xc0fc'cccd), 0xc100'0000);
+  ASSERT_EQ(AsmFrintn(0xc0fc'cccdU), 0xc100'0000U);
 
   // 0 -> 0
-  ASSERT_EQ(AsmFrintn(0x0000'0000), 0x0000'0000);
+  ASSERT_EQ(AsmFrintn(0x0000'0000U), 0x0000'0000U);
 
   // -0 -> -0
-  ASSERT_EQ(AsmFrintn(0x8000'0000), 0x8000'0000);
+  ASSERT_EQ(AsmFrintn(0x8000'0000U), 0x8000'0000U);
 }
 
 TEST(Arm64InsnTest, RoundToIntTowardZeroFp32) {
   constexpr auto AsmFrintz = ASM_INSN_WRAP_FUNC_W_RES_W_ARG("frintz %s0, %s1");
 
   // 7.7 -> 7.00
-  ASSERT_EQ(AsmFrintz(0x40f6'6666), 0x40e0'0000);
+  ASSERT_EQ(AsmFrintz(0x40f6'6666U), 0x40e0'0000U);
 
   // 7.1 -> 7.00
-  ASSERT_EQ(AsmFrintz(0x40e3'3333), 0x40e0'0000);
+  ASSERT_EQ(AsmFrintz(0x40e3'3333U), 0x40e0'0000U);
 
   // -7.10 -> -7.00
-  ASSERT_EQ(AsmFrintz(0xc0e3'3333), 0xc0e0'0000);
+  ASSERT_EQ(AsmFrintz(0xc0e3'3333U), 0xc0e0'0000U);
 
   // -7.90 -> -7.00
-  ASSERT_EQ(AsmFrintz(0xc0fc'cccd), 0xc0e0'0000);
+  ASSERT_EQ(AsmFrintz(0xc0fc'cccdU), 0xc0e0'0000U);
 
   // 0 -> 0
-  ASSERT_EQ(AsmFrintz(0x0000'0000), 0x0000'0000);
+  ASSERT_EQ(AsmFrintz(0x0000'0000U), 0x0000'0000U);
 
   // -0 -> -0
-  ASSERT_EQ(AsmFrintz(0x8000'0000), 0x8000'0000);
+  ASSERT_EQ(AsmFrintz(0x8000'0000U), 0x8000'0000U);
 }
 
 TEST(Arm64InsnTest, RoundToIntTowardZeroFp64) {
@@ -8287,7 +8287,7 @@ TEST(Arm64InsnTest, StoreZeroPostIndex1) {
       "str xzr, [sp, #-16]!\n\t"
       "ldr %x0, [sp, #0]\n\t"
       "add sp, sp, #16");
-  ASSERT_EQ(StoreZero(), 0);
+  ASSERT_EQ(StoreZero(), 0U);
 }
 
 TEST(Arm64InsnTest, StoreZeroPostIndex2) {
