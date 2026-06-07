@@ -65,21 +65,43 @@ constexpr bool kVixlInstructionSupported<
     }                                                                         \
   }
 
+SUPPORT_INSTRUCTION(abs, Abs);
+SUPPORT_INSTRUCTION(addhn, Addhn);
+SUPPORT_INSTRUCTION(addhn2, Addhn2);
 SUPPORT_INSTRUCTION(addp, Addp);
+SUPPORT_INSTRUCTION(addv, Addv);
+SUPPORT_INSTRUCTION(aesd, Aesd);
 SUPPORT_INSTRUCTION(aese, Aese);
+SUPPORT_INSTRUCTION(aesimc, Aesimc);
+SUPPORT_INSTRUCTION(aesmc, Aesmc);
 SUPPORT_INSTRUCTION(asr, Asr);
 SUPPORT_INSTRUCTION(asrs, Asr);
 SUPPORT_INSTRUCTION(asrv, Asr);
 SUPPORT_INSTRUCTION(b, B);
 SUPPORT_INSTRUCTION(bfc, Bfc);
 SUPPORT_INSTRUCTION(bfi, Bfi);
+SUPPORT_INSTRUCTION(bfm, Bfm);
 SUPPORT_INSTRUCTION(bfxil, Bfxil);
+SUPPORT_INSTRUCTION(bif, Bif);
+SUPPORT_INSTRUCTION(bit, Bit);
 SUPPORT_INSTRUCTION(bl, Bl);
 SUPPORT_INSTRUCTION(blr, Blr);
 SUPPORT_INSTRUCTION(br, Br);
+SUPPORT_INSTRUCTION(bsl, Bsl);
 SUPPORT_INSTRUCTION(cbnz, Cbnz);
 SUPPORT_INSTRUCTION(cbz, Cbz);
+SUPPORT_INSTRUCTION(cls, Cls);
+SUPPORT_INSTRUCTION(clz, Clz);
+SUPPORT_INSTRUCTION(cmeq, Cmeq);
+SUPPORT_INSTRUCTION(cmge, Cmge);
+SUPPORT_INSTRUCTION(cmgt, Cmgt);
+SUPPORT_INSTRUCTION(cmhi, Cmhi);
+SUPPORT_INSTRUCTION(cmhs, Cmhs);
+SUPPORT_INSTRUCTION(cmle, Cmle);
+SUPPORT_INSTRUCTION(cmlt, Cmlt);
+SUPPORT_INSTRUCTION(cmtst, Cmtst);
 SUPPORT_INSTRUCTION(cneg, Cneg);
+SUPPORT_INSTRUCTION(cnt, Cnt);
 SUPPORT_INSTRUCTION(csel, Csel);
 SUPPORT_INSTRUCTION(cset, Cset);
 SUPPORT_INSTRUCTION(csetm, Csetm);
@@ -89,58 +111,278 @@ SUPPORT_INSTRUCTION(csneg, Csneg);
 SUPPORT_INSTRUCTION(dup, Dup);
 SUPPORT_INSTRUCTION(ext, Ext);
 SUPPORT_INSTRUCTION(fabd, Fabd);
+SUPPORT_INSTRUCTION(fabs, Fabs);
+SUPPORT_INSTRUCTION(facge, Facge);
+SUPPORT_INSTRUCTION(facgt, Facgt);
 SUPPORT_INSTRUCTION(fadd, Fadd);
+SUPPORT_INSTRUCTION(faddp, Faddp);
+SUPPORT_INSTRUCTION(fcmeq, Fcmeq);
+SUPPORT_INSTRUCTION(fcmge, Fcmge);
+SUPPORT_INSTRUCTION(fcmgt, Fcmgt);
+SUPPORT_INSTRUCTION(fcmle, Fcmle);
+SUPPORT_INSTRUCTION(fcmlt, Fcmlt);
 SUPPORT_INSTRUCTION(fcmp, Fcmp);
 SUPPORT_INSTRUCTION(fcsel, Fcsel);
+SUPPORT_INSTRUCTION(fcvt, Fcvt);
+SUPPORT_INSTRUCTION(fcvtas, Fcvtas);
+SUPPORT_INSTRUCTION(fcvtau, Fcvtau);
+SUPPORT_INSTRUCTION(fcvtl, Fcvtl);
+SUPPORT_INSTRUCTION(fcvtl2, Fcvtl2);
+SUPPORT_INSTRUCTION(fcvtms, Fcvtms);
+SUPPORT_INSTRUCTION(fcvtmu, Fcvtmu);
+SUPPORT_INSTRUCTION(fcvtn, Fcvtn);
+SUPPORT_INSTRUCTION(fcvtn2, Fcvtn2);
 SUPPORT_INSTRUCTION(fcvtns, Fcvtns);
+SUPPORT_INSTRUCTION(fcvtnu, Fcvtnu);
+SUPPORT_INSTRUCTION(fcvtps, Fcvtps);
+SUPPORT_INSTRUCTION(fcvtpu, Fcvtpu);
+SUPPORT_INSTRUCTION(fcvtxn, Fcvtxn);
+SUPPORT_INSTRUCTION(fcvtxn2, Fcvtxn2);
+SUPPORT_INSTRUCTION(fcvtzs, Fcvtzs);
+SUPPORT_INSTRUCTION(fcvtzu, Fcvtzu);
 SUPPORT_INSTRUCTION(fdiv, Fdiv);
 SUPPORT_INSTRUCTION(fmadd, Fmadd);
 SUPPORT_INSTRUCTION(fmax, Fmax);
 SUPPORT_INSTRUCTION(fmaxnm, Fmaxnm);
 SUPPORT_INSTRUCTION(fmaxnmp, Fmaxnmp);
 SUPPORT_INSTRUCTION(fmaxnmv, Fmaxnmv);
+SUPPORT_INSTRUCTION(fmaxp, Fmaxp);
+SUPPORT_INSTRUCTION(fmaxv, Fmaxv);
 SUPPORT_INSTRUCTION(fmin, Fmin);
 SUPPORT_INSTRUCTION(fminnm, Fminnm);
 SUPPORT_INSTRUCTION(fminnmp, Fminnmp);
 SUPPORT_INSTRUCTION(fminnmv, Fminnmv);
+SUPPORT_INSTRUCTION(fminp, Fminp);
+SUPPORT_INSTRUCTION(fminv, Fminv);
+SUPPORT_INSTRUCTION(fmla, Fmla);
+SUPPORT_INSTRUCTION(fmls, Fmls);
 SUPPORT_INSTRUCTION(fmov, Fmov);
+SUPPORT_INSTRUCTION(fmsub, Fmsub);
 SUPPORT_INSTRUCTION(fmul, Fmul);
+SUPPORT_INSTRUCTION(fmulx, Fmulx);
+SUPPORT_INSTRUCTION(fneg, Fneg);
+SUPPORT_INSTRUCTION(fnmadd, Fnmadd);
+SUPPORT_INSTRUCTION(fnmsub, Fnmsub);
+SUPPORT_INSTRUCTION(fnmul, Fnmul);
+SUPPORT_INSTRUCTION(frecpe, Frecpe);
+SUPPORT_INSTRUCTION(frecps, Frecps);
+SUPPORT_INSTRUCTION(frinta, Frinta);
+SUPPORT_INSTRUCTION(frinti, Frinti);
+SUPPORT_INSTRUCTION(frintm, Frintm);
 SUPPORT_INSTRUCTION(frintn, Frintn);
+SUPPORT_INSTRUCTION(frintp, Frintp);
+SUPPORT_INSTRUCTION(frintx, Frintx);
+SUPPORT_INSTRUCTION(frintz, Frintz);
+SUPPORT_INSTRUCTION(frsqrte, Frsqrte);
+SUPPORT_INSTRUCTION(frsqrts, Frsqrts);
+SUPPORT_INSTRUCTION(fsqrt, Fsqrt);
 SUPPORT_INSTRUCTION(fsub, Fsub);
 SUPPORT_INSTRUCTION(ins, Mov);
+SUPPORT_INSTRUCTION(ld1, Ld1);
+SUPPORT_INSTRUCTION(ld1r, Ld1r);
+SUPPORT_INSTRUCTION(ld2, Ld2);
+SUPPORT_INSTRUCTION(ld2r, Ld2r);
+SUPPORT_INSTRUCTION(ld3, Ld3);
+SUPPORT_INSTRUCTION(ld3r, Ld3r);
+SUPPORT_INSTRUCTION(ld4, Ld4);
+SUPPORT_INSTRUCTION(ld4r, Ld4r);
+SUPPORT_INSTRUCTION(ldnp, Ldnp);
 SUPPORT_INSTRUCTION(ldp, Ldp);
+SUPPORT_INSTRUCTION(ldr, Ldr);
+SUPPORT_INSTRUCTION(ldsmaxb, Ldsmaxb);
+SUPPORT_INSTRUCTION(ldsminb, Ldsminb);
+SUPPORT_INSTRUCTION(ldsminh, Ldsminh);
 SUPPORT_INSTRUCTION(ldur, ldur);
+SUPPORT_INSTRUCTION(lsr, Lsr);
+SUPPORT_INSTRUCTION(madd, Madd);
+SUPPORT_INSTRUCTION(mla, Mla);
+SUPPORT_INSTRUCTION(mls, Mls);
 SUPPORT_INSTRUCTION(mov, Mov);
+SUPPORT_INSTRUCTION(movi, Movi);
+SUPPORT_INSTRUCTION(mul, Mul);
 SUPPORT_INSTRUCTION(mvn, Mvn);
+SUPPORT_INSTRUCTION(mvni, Mvni);
 SUPPORT_INSTRUCTION(nop, Nop);
+SUPPORT_INSTRUCTION(not, Not);
+SUPPORT_INSTRUCTION(orn, Orn);
+SUPPORT_INSTRUCTION(pmul, Pmul);
+SUPPORT_INSTRUCTION(pmull, Pmull);
+SUPPORT_INSTRUCTION(pmull2, Pmull2);
+SUPPORT_INSTRUCTION(raddhn, Raddhn);
 SUPPORT_INSTRUCTION(raddhn2, Raddhn2);
+SUPPORT_INSTRUCTION(rbit, Rbit);
 SUPPORT_INSTRUCTION(ret, Ret);
+SUPPORT_INSTRUCTION(rev16, Rev16);
+SUPPORT_INSTRUCTION(rev32, Rev32);
 SUPPORT_INSTRUCTION(rev64, Rev64);
+SUPPORT_INSTRUCTION(rshrn, Rshrn);
+SUPPORT_INSTRUCTION(rshrn2, Rshrn2);
+SUPPORT_INSTRUCTION(rsubhn, Rsubhn);
 SUPPORT_INSTRUCTION(rsubhn2, Rsubhn2);
+SUPPORT_INSTRUCTION(saba, Saba);
+SUPPORT_INSTRUCTION(sabal, Sabal);
+SUPPORT_INSTRUCTION(sabal2, Sabal2);
+SUPPORT_INSTRUCTION(sabd, Sabd);
+SUPPORT_INSTRUCTION(sabdl, Sabdl);
+SUPPORT_INSTRUCTION(sabdl2, Sabdl2);
+SUPPORT_INSTRUCTION(sadalp, Sadalp);
 SUPPORT_INSTRUCTION(saddl, Saddl);
 SUPPORT_INSTRUCTION(saddl2, Saddl2);
+SUPPORT_INSTRUCTION(saddlp, Saddlp);
 SUPPORT_INSTRUCTION(saddlv, Saddlv);
+SUPPORT_INSTRUCTION(saddw, Saddw);
+SUPPORT_INSTRUCTION(saddw2, Saddw2);
 SUPPORT_INSTRUCTION(scvtf, Scvtf);
+SUPPORT_INSTRUCTION(sdiv, Sdiv);
 SUPPORT_INSTRUCTION(shadd, Shadd);
+SUPPORT_INSTRUCTION(shl, Shl);
+SUPPORT_INSTRUCTION(shll, Shll);
+SUPPORT_INSTRUCTION(shll2, Shll2);
+SUPPORT_INSTRUCTION(shrn, Shrn);
+SUPPORT_INSTRUCTION(shrn2, Shrn2);
+SUPPORT_INSTRUCTION(shsub, Shsub);
+SUPPORT_INSTRUCTION(sli, Sli);
+SUPPORT_INSTRUCTION(smax, Smax);
+SUPPORT_INSTRUCTION(smaxp, Smaxp);
+SUPPORT_INSTRUCTION(smaxv, Smaxv);
+SUPPORT_INSTRUCTION(smin, Smin);
+SUPPORT_INSTRUCTION(sminp, Sminp);
+SUPPORT_INSTRUCTION(sminv, Sminv);
 SUPPORT_INSTRUCTION(smlal, Smlal);
 SUPPORT_INSTRUCTION(smlal2, Smlal2);
+SUPPORT_INSTRUCTION(smlsl, Smlsl);
+SUPPORT_INSTRUCTION(smlsl2, Smlsl2);
 SUPPORT_INSTRUCTION(smov, Smov);
+SUPPORT_INSTRUCTION(smull, Smull);
+SUPPORT_INSTRUCTION(smull2, Smull2);
+SUPPORT_INSTRUCTION(sqabs, Sqabs);
 SUPPORT_INSTRUCTION(sqadd, Sqadd);
 SUPPORT_INSTRUCTION(sqdmlal, Sqdmlal);
 SUPPORT_INSTRUCTION(sqdmlal2, Sqdmlal2);
+SUPPORT_INSTRUCTION(sqdmlsl, Sqdmlsl);
+SUPPORT_INSTRUCTION(sqdmlsl2, Sqdmlsl2);
+SUPPORT_INSTRUCTION(sqdmulh, Sqdmulh);
+SUPPORT_INSTRUCTION(sqdmull, Sqdmull);
+SUPPORT_INSTRUCTION(sqdmull2, Sqdmull2);
+SUPPORT_INSTRUCTION(sqneg, Sqneg);
+SUPPORT_INSTRUCTION(sqrdmulh, Sqrdmulh);
+SUPPORT_INSTRUCTION(sqrshl, Sqrshl);
+SUPPORT_INSTRUCTION(sqrshrn, Sqrshrn);
+SUPPORT_INSTRUCTION(sqrshrn2, Sqrshrn2);
+SUPPORT_INSTRUCTION(sqrshrun, Sqrshrun);
+SUPPORT_INSTRUCTION(sqrshrun2, Sqrshrun2);
+SUPPORT_INSTRUCTION(sqshl, Sqshl);
+SUPPORT_INSTRUCTION(sqshlu, Sqshlu);
+SUPPORT_INSTRUCTION(sqshrn, Sqshrn);
+SUPPORT_INSTRUCTION(sqshrn2, Sqshrn2);
+SUPPORT_INSTRUCTION(sqshrun, Sqshrun);
+SUPPORT_INSTRUCTION(sqshrun2, Sqshrun2);
+SUPPORT_INSTRUCTION(sqsub, Sqsub);
+SUPPORT_INSTRUCTION(sqxtn, Sqxtn);
+SUPPORT_INSTRUCTION(sqxtn2, Sqxtn2);
+SUPPORT_INSTRUCTION(sqxtun, Sqxtun);
+SUPPORT_INSTRUCTION(sqxtun2, Sqxtun2);
+SUPPORT_INSTRUCTION(srhadd, Srhadd);
+SUPPORT_INSTRUCTION(sri, Sri);
+SUPPORT_INSTRUCTION(srshl, Srshl);
+SUPPORT_INSTRUCTION(srshr, Srshr);
+SUPPORT_INSTRUCTION(srsra, Srsra);
+SUPPORT_INSTRUCTION(sshl, Sshl);
+SUPPORT_INSTRUCTION(sshll, Sshll);
+SUPPORT_INSTRUCTION(sshll2, Sshll2);
 SUPPORT_INSTRUCTION(sshr, Sshr);
 SUPPORT_INSTRUCTION(ssra, Ssra);
+SUPPORT_INSTRUCTION(ssubl, Ssubl);
+SUPPORT_INSTRUCTION(ssubl2, Ssubl2);
+SUPPORT_INSTRUCTION(ssubw, Ssubw);
+SUPPORT_INSTRUCTION(ssubw2, Ssubw2);
+SUPPORT_INSTRUCTION(st1, St1);
 SUPPORT_INSTRUCTION(st2, St2);
+SUPPORT_INSTRUCTION(st3, St3);
+SUPPORT_INSTRUCTION(st4, St4);
 SUPPORT_INSTRUCTION(stnp, Stnp);
 SUPPORT_INSTRUCTION(stp, Stp);
+SUPPORT_INSTRUCTION(str, Str);
 SUPPORT_INSTRUCTION(stur, stur);
+SUPPORT_INSTRUCTION(subhn, Subhn);
+SUPPORT_INSTRUCTION(subhn2, Subhn2);
 SUPPORT_INSTRUCTION(suqadd, Suqadd);
+SUPPORT_INSTRUCTION(sxtb, Sxtb);
+SUPPORT_INSTRUCTION(sxth, Sxth);
+SUPPORT_INSTRUCTION(sxtl, Sxtl);
 SUPPORT_INSTRUCTION(sxtl2, Sxtl2);
+SUPPORT_INSTRUCTION(sxtw, Sxtw);
 SUPPORT_INSTRUCTION(tbl, Tbl);
 SUPPORT_INSTRUCTION(tbnz, Tbnz);
+SUPPORT_INSTRUCTION(tbx, Tbx);
 SUPPORT_INSTRUCTION(tbz, Tbz);
+SUPPORT_INSTRUCTION(trn1, Trn1);
+SUPPORT_INSTRUCTION(trn2, Trn2);
+SUPPORT_INSTRUCTION(uaba, Uaba);
+SUPPORT_INSTRUCTION(uabal, Uabal);
+SUPPORT_INSTRUCTION(uabal2, Uabal2);
+SUPPORT_INSTRUCTION(uabd, Uabd);
+SUPPORT_INSTRUCTION(uabdl, Uabdl);
+SUPPORT_INSTRUCTION(uabdl2, Uabdl2);
+SUPPORT_INSTRUCTION(uadalp, Uadalp);
+SUPPORT_INSTRUCTION(uaddl, Uaddl);
+SUPPORT_INSTRUCTION(uaddl2, Uaddl2);
+SUPPORT_INSTRUCTION(uaddlp, Uaddlp);
+SUPPORT_INSTRUCTION(uaddlv, Uaddlv);
+SUPPORT_INSTRUCTION(uaddw, Uaddw);
+SUPPORT_INSTRUCTION(uaddw2, Uaddw2);
+SUPPORT_INSTRUCTION(ubfm, Ubfm);
+SUPPORT_INSTRUCTION(ucvtf, Ucvtf);
+SUPPORT_INSTRUCTION(udiv, Udiv);
+SUPPORT_INSTRUCTION(uhadd, Uhadd);
+SUPPORT_INSTRUCTION(uhsub, Uhsub);
+SUPPORT_INSTRUCTION(umax, Umax);
+SUPPORT_INSTRUCTION(umaxp, Umaxp);
+SUPPORT_INSTRUCTION(umaxv, Umaxv);
+SUPPORT_INSTRUCTION(umin, Umin);
+SUPPORT_INSTRUCTION(uminp, Uminp);
+SUPPORT_INSTRUCTION(uminv, Uminv);
+SUPPORT_INSTRUCTION(umlal, Umlal);
+SUPPORT_INSTRUCTION(umlal2, Umlal2);
+SUPPORT_INSTRUCTION(umlsl, Umlsl);
+SUPPORT_INSTRUCTION(umlsl2, Umlsl2);
+SUPPORT_INSTRUCTION(umov, Umov);
+SUPPORT_INSTRUCTION(umull, Umull);
+SUPPORT_INSTRUCTION(umull2, Umull2);
+SUPPORT_INSTRUCTION(uqadd, Uqadd);
+SUPPORT_INSTRUCTION(uqrshl, Uqrshl);
+SUPPORT_INSTRUCTION(uqrshrn, Uqrshrn);
+SUPPORT_INSTRUCTION(uqrshrn2, Uqrshrn2);
+SUPPORT_INSTRUCTION(uqshl, Uqshl);
+SUPPORT_INSTRUCTION(uqshrn, Uqshrn);
+SUPPORT_INSTRUCTION(uqshrn2, Uqshrn2);
+SUPPORT_INSTRUCTION(uqsub, Uqsub);
+SUPPORT_INSTRUCTION(uqxtn, Uqxtn);
+SUPPORT_INSTRUCTION(uqxtn2, Uqxtn2);
+SUPPORT_INSTRUCTION(urecpe, Urecpe);
+SUPPORT_INSTRUCTION(urhadd, Urhadd);
+SUPPORT_INSTRUCTION(urshl, Urshl);
+SUPPORT_INSTRUCTION(urshr, Urshr);
+SUPPORT_INSTRUCTION(ursqrte, Ursqrte);
+SUPPORT_INSTRUCTION(ursra, Ursra);
+SUPPORT_INSTRUCTION(ushl, Ushl);
+SUPPORT_INSTRUCTION(ushll, Ushll);
+SUPPORT_INSTRUCTION(ushll2, Ushll2);
+SUPPORT_INSTRUCTION(ushr, Ushr);
+SUPPORT_INSTRUCTION(usqadd, Usqadd);
+SUPPORT_INSTRUCTION(usra, Usra);
+SUPPORT_INSTRUCTION(usubl, Usubl);
+SUPPORT_INSTRUCTION(usubl2, Usubl2);
+SUPPORT_INSTRUCTION(usubw, Usubw);
+SUPPORT_INSTRUCTION(usubw2, Usubw2);
+SUPPORT_INSTRUCTION(uxtl, Uxtl);
 SUPPORT_INSTRUCTION(uxtl2, Uxtl2);
 SUPPORT_INSTRUCTION(uzp1, Uzp1);
+SUPPORT_INSTRUCTION(uzp2, Uzp2);
+SUPPORT_INSTRUCTION(xtn, Xtn);
+SUPPORT_INSTRUCTION(xtn2, Xtn2);
+SUPPORT_INSTRUCTION(zip1, Zip1);
+SUPPORT_INSTRUCTION(zip2, Zip2);
 
 #define SUPPORT_ARITH_INSTRUCTION(AsmName, VixlName)                                \
   template <>                                                                       \
@@ -169,6 +411,7 @@ SUPPORT_ARITH_INSTRUCTION(adds, Adds);
 SUPPORT_ARITH_INSTRUCTION(and, And);
 SUPPORT_ARITH_INSTRUCTION(ands, Ands);
 SUPPORT_ARITH_INSTRUCTION(bics, Bics);
+SUPPORT_ARITH_INSTRUCTION(eor, Eor);
 SUPPORT_ARITH_INSTRUCTION(sbc, Sbc);
 SUPPORT_ARITH_INSTRUCTION(sbcs, Sbcs);
 SUPPORT_ARITH_INSTRUCTION(sub, Sub);
@@ -258,6 +501,36 @@ class VixlInstruction<"adrp"> {
 };
 
 template <>
+class VixlInstruction<"bic"> {
+ public:
+  static decltype(auto) operator()(auto&& assembler,
+                                   const auto& rd,
+                                   const auto& rn,
+                                   const auto& rm) {
+    return assembler.Bic(rd, rn, rm);
+  }
+  static decltype(auto) operator()(auto&& assembler,
+                                   const auto& rd,
+                                   const auto& rn,
+                                   const auto& rm,
+                                   vixl::aarch64::Shift shift,
+                                   unsigned amount) {
+    return assembler.Bic(rd, rn, vixl::aarch64::Operand(rm, shift, amount));
+  }
+  static decltype(auto) operator()(auto&& assembler,
+                                   const auto& rd,
+                                   uint64_t imm,
+                                   vixl::aarch64::Shift shift,
+                                   unsigned amount) {
+    VIXL_ASSERT(shift == vixl::aarch64::LSL);
+    return assembler.Bic(rd, static_cast<int>(imm), amount);
+  }
+  static decltype(auto) operator()(auto&& assembler, const auto& rd, uint64_t imm) {
+    return assembler.Bic(rd, static_cast<int>(imm));
+  }
+};
+
+template <>
 class VixlInstruction<"ccmn"> {
  public:
   static decltype(auto) operator()(auto&& assembler,
@@ -315,6 +588,22 @@ class VixlInstruction<"cinv"> {
   }
 };
 
+template <>
+class VixlInstruction<"movk"> {
+ public:
+  static decltype(auto) operator()(auto&& assembler,
+                                   const auto& rd,
+                                   uint64_t imm,
+                                   vixl::aarch64::Shift shift,
+                                   unsigned amount) {
+    VIXL_ASSERT(shift == vixl::aarch64::LSL);
+    return assembler.Movk(rd, imm, amount);
+  }
+  static decltype(auto) operator()(auto&& assembler, const auto& rd, uint64_t imm) {
+    return assembler.Movk(rd, imm);
+  }
+};
+
 enum UnsupportedSystemRegister { kUnsupportedFPSR };
 
 template <>
@@ -346,6 +635,22 @@ class VixlInstruction<"msr"> {
                                    vixl::aarch64::SystemRegister sysreg,
                                    const vixl::aarch64::Register& rt) {
     return assembler.Msr(sysreg, rt);
+  }
+};
+
+template <>
+class VixlInstruction<"msub"> {
+ public:
+  static decltype(auto) operator()(auto&& assembler,
+                                   const auto& rd,
+                                   const auto& rn,
+                                   const auto& rm,
+                                   const auto& ra) {
+    if (ra.GetCode() == 31) {
+      return assembler.Mneg(rd, rn, rm);
+    } else {
+      return assembler.Msub(rd, rn, rm, ra);
+    }
   }
 };
 
@@ -716,7 +1021,8 @@ class InterpretArmGenCode {
                                                                           false) {
     constexpr StringLiteral kInstructionName =
         std::get<0>(std::get<MetaIndex{}>(kInstructionsSplitInfo));
-    if constexpr (IsLabel(kMeta<kInstructionName>).has_value()) {
+    if constexpr (IsLabel(kMeta<kInstructionName>).has_value() ||
+                  std::string_view{kInstructionName} == ".arch") {
       return false;
     }
     if (!kVixlInstructionSupported<kInstructionName> && print_error_message) {
@@ -746,7 +1052,8 @@ class InterpretArmGenCode {
               size_t{0}, []<typename MetaIndex>(size_t& counter) {
                 constexpr StringLiteral kInstructionName =
                     std::get<0>(std::get<MetaIndex{}>(kInstructionsSplitInfo));
-                if constexpr (IsLabel(kMeta<kInstructionName>).has_value()) {
+                if constexpr (IsLabel(kMeta<kInstructionName>).has_value() ||
+                              std::string_view{kInstructionName} == ".arch") {
                   return;
                 }
                 counter++;
@@ -765,6 +1072,8 @@ class InterpretArmGenCode {
               if constexpr (constexpr auto kLabel = IsLabel(kMeta<kInstructionName>);
                             kLabel.has_value()) {
                 as_.Bind(&labels_[*kLabel]);
+              } else if constexpr (std::string_view{kInstructionName} == ".arch") {
+                // Ignore .arch directive under emulation
               } else {
                 static constexpr auto kArguments =
                     std::get<1>(std::get<MetaIndex{}>(kInstructionsSplitInfo));

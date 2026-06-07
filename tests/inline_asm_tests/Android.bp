@@ -26,7 +26,6 @@ cc_test {
             enabled: true,
             srcs: [
                 "get_fp64_literal.S",
-                "main_arm64.cc",
                 ":berberis_inline_asm_vixl_tests_srcs",
             ],
             cflags: ["-march=armv8-a+crypto"],
@@ -114,6 +113,7 @@ filegroup {
         "comprehensive/arm64/simd/suqadd_test.cc",
         "comprehensive/arm64/simd/tbl_test.cc",
         "comprehensive/arm64/simd/uzp1_test.cc",
+        "main_arm64.cc",
     ],
 }
 

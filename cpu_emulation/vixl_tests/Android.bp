@@ -42,6 +42,7 @@ cc_test_host {
     srcs: [
         ":berberis_inline_asm_vixl_tests_srcs",
         ":berberis_inline_asm_precise_fp_vixl_tests_srcs",
+        "get_fp64_literal.cc",
         "string_literal_processing_test.cc",
     ],
     static_libs: [
