@@ -14,6 +14,8 @@
  * limitations under the License.
  */
 
+#include "gtest/gtest.h"
+
 #include "string_literal_processing.h"
 
 #include <string_view>
@@ -157,6 +159,61 @@ static_assert(kLaneInfo.has_value());
 static_assert(kLaneInfo->value == 1);
 static_assert(kLaneInfo->prefix_counter == 1);
 static_assert(std::string_view{kLaneInfo->suffix} == "]");
+
+// Note on Floating-Point Tests:
+// Unlike integer parsing which runs entirely at compile-time via `static_assert`,
+// floating-point parsing must be performed at runtime because C++ does not currently
+// provide a `constexpr` `std::from_chars` for floating-point types. Moreover, since
+// we cannot detect or slice suffixes at compile-time for floats, we opportunistically
+// assume no suffix exists and enforce this via a runtime check (as verified by the death test
+// below). While this runtime approach is fully sufficient for VIXL test generators, moving this
+// utility outside of tests (e.g. to `base`) would require either implementing a complete
+// compile-time constexpr floating-point parser or removing floating-point support entirely.
+
+TEST(StringLiteralProcessingTest, NumberAfterPrefix_Float) {
+  auto kResultDec = NumberAfterPrefix<"1.25", float>();
+  ASSERT_TRUE(kResultDec.has_value());
+  EXPECT_EQ(kResultDec->value, 1.25f);
+
+  auto kResultPlus = NumberAfterPrefix<"+1.25", float>();
+  ASSERT_TRUE(kResultPlus.has_value());
+  EXPECT_EQ(kResultPlus->value, 1.25f);
+
+  auto kResultMinus = NumberAfterPrefix<"-1.25", float>();
+  ASSERT_TRUE(kResultMinus.has_value());
+  EXPECT_EQ(kResultMinus->value, -1.25f);
+}
+
+TEST(StringLiteralProcessingTest, NumberAfterPrefix_FloatHex) {
+  auto kResultHex = NumberAfterPrefix<"0x1.8p1", float>();
+  ASSERT_TRUE(kResultHex.has_value());
+  EXPECT_EQ(kResultHex->value, 3.0f);
+
+  auto kResultHexPlus = NumberAfterPrefix<"+0x1.8p1", float>();
+  ASSERT_TRUE(kResultHexPlus.has_value());
+  EXPECT_EQ(kResultHexPlus->value, 3.0f);
+
+  auto kResultHexMinus = NumberAfterPrefix<"-0x1.8p1", float>();
+  ASSERT_TRUE(kResultHexMinus.has_value());
+  EXPECT_EQ(kResultHexMinus->value, -3.0f);
+}
+
+TEST(StringLiteralProcessingTest, NumberAfterPrefix_FloatPrefix) {
+  auto kResult = NumberAfterPrefix<"pre_+1.5", float, "pre_">();
+  ASSERT_TRUE(kResult.has_value());
+  EXPECT_EQ(kResult->value, 1.5f);
+}
+
+TEST(StringLiteralProcessingTest, NumberAfterPrefix_FloatRejection) {
+  EXPECT_FALSE((NumberAfterPrefix<"abc", float>().has_value()));
+  EXPECT_FALSE((NumberAfterPrefix<"+", float>().has_value()));
+  EXPECT_FALSE((NumberAfterPrefix<"+-1.0", float>().has_value()));
+  EXPECT_FALSE((NumberAfterPrefix<"pre_", float, "pre_">().has_value()));
+}
+
+TEST(StringLiteralProcessingTest, NumberAfterPrefix_FloatDeathTest) {
+  ASSERT_DEATH((NumberAfterPrefix<"1.25suffix", float>()), "");
+}
 
 }  // namespace
 
