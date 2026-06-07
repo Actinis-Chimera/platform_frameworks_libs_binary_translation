@@ -295,6 +295,15 @@
         berberis::InterpretArm<ASM, "=w", "", std::tuple<__uint128_t>>(std::tuple<>{})); \
   }
 
+#define ASM_INSN_WRAP_FUNC_W_RES_CLOBBER(ASM, CLOBBERS)                               \
+  []() -> __uint128_t {                                                               \
+    return std::get<0>(                                                               \
+        berberis::InterpretArm<ASM,                                                   \
+                               "=w",                                                  \
+                               berberis::JoinLiterals<ASM_INSN_EXPAND CLOBBERS>(':'), \
+                               std::tuple<__uint128_t>>(std::tuple<>{}));             \
+  }
+
 #define ASM_INSN_WRAP_FUNC_W_RES_0_ARG(ASM)                                                 \
   [](__uint128_t arg) -> __uint128_t {                                                      \
     return std::get<0>(                                                                     \
