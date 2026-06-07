@@ -41,7 +41,7 @@ TEST(Arm64InsnTest, Sqdmlal_Scalar16to32) {
     __uint128_t vm = MakeUInt128(6, 0);
     auto [res, fpsr] = Sqdmlal_s(vn, vm, qd);
     EXPECT_EQ(res, MakeUInt128(70, 0));
-    EXPECT_EQ(fpsr & kFpsrQcBit, 0U);
+    ASSERT_NO_Q_BIT(fpsr);
   }
 
   // Positive Saturation: 200000 + 2 * (32767 * 32767) = INT32_MAX (saturated)
@@ -52,7 +52,7 @@ TEST(Arm64InsnTest, Sqdmlal_Scalar16to32) {
     auto [res, fpsr] = Sqdmlal_s(vn, vm, qd);
     uint32_t expected = static_cast<uint32_t>(std::numeric_limits<int32_t>::max());
     EXPECT_EQ(res, MakeUInt128(expected, 0));
-    EXPECT_EQ(fpsr & kFpsrQcBit, kFpsrQcBit);
+    ASSERT_Q_BIT(fpsr);
   }
 
   // Negative Saturation: -200000 + 2 * (-32768 * 32767) = INT32_MIN (saturated)
@@ -65,7 +65,7 @@ TEST(Arm64InsnTest, Sqdmlal_Scalar16to32) {
     auto [res, fpsr] = Sqdmlal_s(vn, vm, qd);
     uint32_t expected = static_cast<uint32_t>(std::numeric_limits<int32_t>::min());
     EXPECT_EQ(res, MakeUInt128(expected, 0));
-    EXPECT_EQ(fpsr & kFpsrQcBit, kFpsrQcBit);
+    ASSERT_Q_BIT(fpsr);
   }
 
   // Doubling Saturation: 2 * (-32768 * -32768) -> saturates to INT32_MAX, then
@@ -79,7 +79,7 @@ TEST(Arm64InsnTest, Sqdmlal_Scalar16to32) {
     auto [res, fpsr] = Sqdmlal_s(vn, vm, qd);
     uint32_t expected = static_cast<uint32_t>(std::numeric_limits<int32_t>::max() - 10);
     EXPECT_EQ(res, MakeUInt128(expected, 0));
-    EXPECT_EQ(fpsr & kFpsrQcBit, kFpsrQcBit);
+    ASSERT_Q_BIT(fpsr);
   }
 }
 
@@ -100,7 +100,7 @@ TEST(Arm64InsnTest, Sqdmlal_Vector4S) {
 
   auto [res, fpsr] = Sqdmlal_4s(vn, vm, qd);
   EXPECT_EQ(res, expected);
-  EXPECT_EQ(fpsr & kFpsrQcBit, kFpsrQcBit);
+  ASSERT_Q_BIT(fpsr);
 }
 
 TEST(Arm64InsnTest, Sqdmlal_Vector2D) {
@@ -123,7 +123,7 @@ TEST(Arm64InsnTest, Sqdmlal_Vector2D) {
 
   auto [res, fpsr] = Sqdmlal_2d(vn, vm, qd);
   EXPECT_EQ(res, expected);
-  EXPECT_EQ(fpsr & kFpsrQcBit, kFpsrQcBit);
+  ASSERT_Q_BIT(fpsr);
 }
 
 TEST(Arm64InsnTest, Sqdmlal2_Vector4S) {
@@ -140,7 +140,7 @@ TEST(Arm64InsnTest, Sqdmlal2_Vector4S) {
 
   auto [res, fpsr] = Sqdmlal2_4s(vn, vm, qd);
   EXPECT_EQ(res, expected);
-  EXPECT_EQ(fpsr & kFpsrQcBit, 0U);
+  ASSERT_NO_Q_BIT(fpsr);
 }
 
 TEST(Arm64InsnTest, Sqdmlal_Vector4SElem) {
@@ -158,7 +158,7 @@ TEST(Arm64InsnTest, Sqdmlal_Vector4SElem) {
 
   auto [res, fpsr] = Sqdmlal_4s_elem(vn, vm, qd);
   EXPECT_EQ(res, expected);
-  EXPECT_EQ(fpsr & kFpsrQcBit, 0U);
+  ASSERT_NO_Q_BIT(fpsr);
 }
 
 }  // namespace

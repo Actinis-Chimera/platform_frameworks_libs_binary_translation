@@ -106,7 +106,10 @@ constexpr uint32_t kFpsrOfcBit = 1 << 2;  // Overflow cumulative exception flag.
 constexpr uint32_t kFpsrDzcBit = 1 << 1;  // Division by Zero cumulative exception flag.
 constexpr uint32_t kFpsrIocBit = 1 << 0;  // Invalid Operation cumulative exception flag.
 
-#ifdef __aarch64__
+#if defined(BERBERIS_EMULATION_TEST)
+#include "utility-emu-impl.h"
+#include "utility-emu.h"
+#elifdef __aarch64__
 #include "utility-aarch64.h"
 #else
 #error "Unsupported architecture"

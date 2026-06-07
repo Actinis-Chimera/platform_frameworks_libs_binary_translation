@@ -48,7 +48,8 @@
         ASM "\n\t"                               \
         "mrs %x0, nzcv\n\t"                      \
         : "+r"(nzcv)                             \
-        : "r"(arg1));                            \
+        : "r"(arg1)                              \
+        : "cc");                                 \
     return nzcv;                                 \
   }
 
@@ -58,7 +59,8 @@
         ASM "\n\t"                                              \
         "mrs %x0, nzcv\n\t"                                     \
         : "+r"(nzcv)                                            \
-        : "r"(arg1), "r"(arg2));                                \
+        : "r"(arg1), "r"(arg2)                                  \
+        : "cc");                                                \
     return nzcv;                                                \
   }
 
@@ -68,7 +70,8 @@
         ASM "\n\t"                                                    \
         "mrs %x0, nzcv"                                               \
         : "+r"(nzcv)                                                  \
-        : "w"(arg1), "w"(arg2));                                      \
+        : "w"(arg1), "w"(arg2)                                        \
+        : "cc");                                                      \
     return nzcv;                                                      \
   }
 // clang-format on
@@ -185,7 +188,9 @@
     asm("msr nzcv, %x1\n\t"                             \
         ASM "\n\t"                                      \
         "mrs %x1, nzcv\n\t"                             \
-        : "=r"(res), "+r"(nzcv));                       \
+        : "=r"(res), "+r"(nzcv)                         \
+        :                                               \
+        : "cc");                                        \
     return {res, nzcv};                                 \
   }
 
@@ -196,7 +201,8 @@
         ASM "\n\t"                                                     \
         "mrs %x1, nzcv\n\t"                                            \
         : "=r"(res), "+r"(nzcv)                                        \
-        : "r"(arg1));                                                  \
+        : "r"(arg1)                                                    \
+        : "cc");                                                       \
     return {res, nzcv};                                                \
   }
 
@@ -207,7 +213,8 @@
         ASM "\n\t"                                                                    \
         "mrs %x1, nzcv\n\t"                                                           \
         : "=r"(res), "+r"(nzcv)                                                       \
-        : "r"(arg1), "r"(arg2));                                                      \
+        : "r"(arg1), "r"(arg2)                                                        \
+        : "cc");                                                                      \
     return {res, nzcv};                                                               \
   }
 // clang-format on
@@ -633,5 +640,19 @@
   [](auto*& ptr, __uint128_t val1, __uint128_t val2) {               \
     asm volatile(ASM : "+r"(ptr) : "w"(val1), "w"(val2) : "memory"); \
   }
+
+// Some emulators may not support the FPSR.QC (Q) bit.
+// We define IsQcBitSet and these macros in utility-aarch64.h so that they
+// can be overridden in emulator-specific utility headers (e.g., utility-emu.h)
+// to support running tests on emulators without Q bit support (like VIXL).
+inline bool IsQcBitSet(uint32_t fpsr) {
+  return (fpsr & kFpsrQcBit) != 0;
+}
+
+#define ASSERT_NO_Q_BIT(fpsr) ASSERT_FALSE(IsQcBitSet(fpsr))
+#define ASSERT_Q_BIT(fpsr) ASSERT_TRUE(IsQcBitSet(fpsr))
+
+#define FPSR_BITS_TO_TEST \
+  kFpsrIocBit, kFpsrDzcBit, kFpsrOfcBit, kFpsrUfcBit, kFpsrIxcBit, kFpsrIdcBit, kFpsrQcBit
 
 #endif  // BERBERIS_TESTS_INLINE_ASM_TESTS_UTILITY_AARCH64_H_

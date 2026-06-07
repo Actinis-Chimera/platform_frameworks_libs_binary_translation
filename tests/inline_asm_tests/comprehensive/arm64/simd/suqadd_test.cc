@@ -38,7 +38,7 @@ TEST(Arm64InsnTest, Suqadd_Scalar32) {
     __uint128_t src = MakeUInt128(20, 0);
     auto [res, fpsr] = Suqadd_s(src, dest);
     EXPECT_EQ(res, MakeUInt128(30, 0));
-    EXPECT_EQ(fpsr & kFpsrQcBit, 0U);
+    ASSERT_NO_Q_BIT(fpsr);
   }
 
   // INT32_MAX - 5 (signed) + 10 (unsigned) = INT32_MAX (saturated)
@@ -49,7 +49,7 @@ TEST(Arm64InsnTest, Suqadd_Scalar32) {
     auto [res, fpsr] = Suqadd_s(src, dest);
     uint32_t expected = static_cast<uint32_t>(std::numeric_limits<int32_t>::max());
     EXPECT_EQ(res, MakeUInt128(expected, 0));
-    EXPECT_EQ(fpsr & kFpsrQcBit, kFpsrQcBit);
+    ASSERT_Q_BIT(fpsr);
   }
 
   // -10 (signed) + 5 (unsigned) = -5
@@ -60,7 +60,7 @@ TEST(Arm64InsnTest, Suqadd_Scalar32) {
     auto [res, fpsr] = Suqadd_s(src, dest);
     uint32_t expected = static_cast<uint32_t>(-5);
     EXPECT_EQ(res, MakeUInt128(expected, 0));
-    EXPECT_EQ(fpsr & kFpsrQcBit, 0U);
+    ASSERT_NO_Q_BIT(fpsr);
   }
 
   // -10 (signed) + 0xffffffff (unsigned max) = INT32_MAX (saturated)
@@ -71,7 +71,7 @@ TEST(Arm64InsnTest, Suqadd_Scalar32) {
     auto [res, fpsr] = Suqadd_s(src, dest);
     uint32_t expected = static_cast<uint32_t>(std::numeric_limits<int32_t>::max());
     EXPECT_EQ(res, MakeUInt128(expected, 0));
-    EXPECT_EQ(fpsr & kFpsrQcBit, kFpsrQcBit);
+    ASSERT_Q_BIT(fpsr);
   }
 }
 
@@ -110,7 +110,7 @@ TEST(Arm64InsnTest, Suqadd_Vector8B) {
   // destination. Let's verify this.
   auto [res, fpsr] = Suqadd_8b(src, dest);
   EXPECT_EQ(res, expected);
-  EXPECT_EQ(fpsr & kFpsrQcBit, kFpsrQcBit);
+  ASSERT_Q_BIT(fpsr);
 }
 
 TEST(Arm64InsnTest, Suqadd_Vector4S) {
@@ -126,7 +126,7 @@ TEST(Arm64InsnTest, Suqadd_Vector4S) {
 
   auto [res, fpsr] = Suqadd_4s(src, dest);
   EXPECT_EQ(res, expected);
-  EXPECT_EQ(fpsr & kFpsrQcBit, kFpsrQcBit);
+  ASSERT_Q_BIT(fpsr);
 }
 
 TEST(Arm64InsnTest, Suqadd_Vector2D) {
@@ -137,7 +137,7 @@ TEST(Arm64InsnTest, Suqadd_Vector2D) {
 
   auto [res, fpsr] = Suqadd_2d(src, dest);
   EXPECT_EQ(res, expected);
-  EXPECT_EQ(fpsr & kFpsrQcBit, kFpsrQcBit);
+  ASSERT_Q_BIT(fpsr);
 }
 
 }  // namespace
