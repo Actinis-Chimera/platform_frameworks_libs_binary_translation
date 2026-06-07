@@ -43,7 +43,7 @@ cc_test {
         arm64: {
             enabled: true,
             srcs: [
-                "precise_fp_arm64.cc",
+                ":berberis_inline_asm_precise_fp_vixl_tests_srcs",
             ],
         },
     },
@@ -66,7 +66,8 @@ cc_test {
 }
 
 // This file group exist to run inline_asm_tests_arm64 with VIXL (and, potentially, other
-// simulators).  It shouldn't be used in any other situation.
+// simulators).  It's also included in inline_asm_tests_arm64, itself, but shouldn't be used
+// in any other situation.It shouldn't be used in any other situation.
 filegroup {
     name: "berberis_inline_asm_vixl_tests_srcs",
     srcs: [
@@ -113,6 +114,16 @@ filegroup {
         "comprehensive/arm64/simd/suqadd_test.cc",
         "comprehensive/arm64/simd/tbl_test.cc",
         "comprehensive/arm64/simd/uzp1_test.cc",
+    ],
+}
+
+// This file group exist to run inline_asm_tests_arm64_precise_fp with VIXL (and, potentially, other
+// simulators).  It's also included in inline_asm_tests_arm64_precise_fp, itself, but shouldn't be
+// used in any other situation.
+filegroup {
+    name: "berberis_inline_asm_precise_fp_vixl_tests_srcs",
+    srcs: [
+        "precise_fp_arm64.cc",
     ],
 }
 

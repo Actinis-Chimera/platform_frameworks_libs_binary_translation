@@ -40,8 +40,9 @@ cc_test_host {
     name: "inline_asm_tests_arm64_vixl",
     defaults: ["berberis_arm64_defaults"],
     srcs: [
-        "string_literal_processing_test.cc",
         ":berberis_inline_asm_vixl_tests_srcs",
+        ":berberis_inline_asm_precise_fp_vixl_tests_srcs",
+        "string_literal_processing_test.cc",
     ],
     static_libs: [
         "libvixld",
