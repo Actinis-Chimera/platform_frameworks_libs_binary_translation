@@ -29,6 +29,8 @@
 
 #include "berberis/base/string_literal.h"
 
+#include "string_literal_processing.h"
+
 namespace berberis {
 
 class Aarch64Assembler : public vixl::aarch64::MacroAssembler {
