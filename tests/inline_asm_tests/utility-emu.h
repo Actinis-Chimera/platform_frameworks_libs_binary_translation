@@ -355,14 +355,14 @@
   }
 
 // clang-format off
-#define ASM_INSN_WRAP_FUNC_W_RES_WC_ARG(ASM)                                                       \
-  [](__uint128_t arg, uint32_t fpcr) -> __uint128_t {                                              \
-    return std::get<0>(berberis::InterpretArm<"msr fpcr, %x2\n\t"                                  \
-                                              ASM "\n\t"                                           \
-                                              "msr fpcr, %x3\n\t",                                 \
-                                              "=w:w:r:r",                                          \
-                                              "",                                                  \
-                                              std::tuple<__uint128_t>>(std::tuple{arg, fpcr, 0})); \
+#define ASM_INSN_WRAP_FUNC_W_RES_WC_ARG(ASM)                                                    \
+  [](__uint128_t arg, uint32_t fpcr) -> __uint128_t {                                           \
+    return std::get<0>(berberis::InterpretArm<"msr fpcr, %x2\n\t"                               \
+                                              ASM "\n\t"                                        \
+                                              "msr fpcr, xzr\n\t",                              \
+                                              "=w:w:r",                                         \
+                                              "",                                               \
+                                              std::tuple<__uint128_t>>(std::tuple{arg, fpcr})); \
   }
 // clang-format on
 
@@ -391,15 +391,15 @@
   }
 
 // clang-format off
-#define ASM_INSN_WRAP_FUNC_W_RES_WWC_ARG(ASM)                                              \
-  [](__uint128_t arg1, __uint128_t arg2, uint32_t fpcr) -> __uint128_t {                   \
-    return std::get<0>(                                                                    \
-        berberis::InterpretArm<"msr fpcr, %x3\n\t"                                         \
-                               ASM "\n\t"                                                  \
-                               "msr fpcr, %x4\n\t",                                        \
-                               "=w:w:w:r:r",                                               \
-                               "",                                                         \
-                               std::tuple<__uint128_t>>(std::tuple{arg1, arg2, fpcr, 0})); \
+#define ASM_INSN_WRAP_FUNC_W_RES_WWC_ARG(ASM)                                           \
+  [](__uint128_t arg1, __uint128_t arg2, uint32_t fpcr) -> __uint128_t {                \
+    return std::get<0>(                                                                 \
+        berberis::InterpretArm<"msr fpcr, %x3\n\t"                                      \
+                               ASM "\n\t"                                               \
+                               "msr fpcr, xzr\n\t",                                     \
+                               "=w:w:w:r",                                              \
+                               "",                                                      \
+                               std::tuple<__uint128_t>>(std::tuple{arg1, arg2, fpcr})); \
   }
 // clang-format on
 
@@ -474,87 +474,86 @@
   }
 
 // clang-format off
-#define ASM_INSN_WRAP_FUNC_WQ_RES_R_WW_ARG(ASM)                                                \
-  [](uint64_t arg1, __uint128_t arg2, __uint128_t arg3) -> std::tuple<__uint128_t, uint32_t> { \
-    auto [res, fpsr] = berberis::InterpretArm<"msr fpsr, %x5\n\t"                              \
-                                              ASM "\n\t"                                       \
-                                              "mrs %x1, fpsr\n\t",                             \
-                                              "=w:=r:r:w:w:r",                                 \
-                                              "",                                              \
-                                              std::tuple<__uint128_t, uint64_t>>(              \
-        std::tuple{arg1, arg2, arg3, 0});                                                      \
-    return {res, static_cast<uint32_t>(fpsr)};                                                 \
+#define ASM_INSN_WRAP_FUNC_WQ_RES_R_WW_ARG(ASM)                                                  \
+  [](uint64_t arg1, __uint128_t arg2, __uint128_t arg3) -> std::tuple<__uint128_t, uint32_t> {   \
+    auto [res, fpsr] =                                                                           \
+        berberis::InterpretArm<"msr fpsr, xzr\n\t"                                               \
+                               ASM "\n\t"                                                        \
+                               "mrs %x1, fpsr\n\t",                                              \
+                               "=w:=r:r:w:w",                                                    \
+                               "",                                                               \
+                               std::tuple<__uint128_t, uint64_t>>(std::tuple{arg1, arg2, arg3}); \
+    return {res, static_cast<uint32_t>(fpsr)};                                                   \
   }
 
-#define ASM_INSN_WRAP_FUNC_WQ_RES_W_ARG(ASM)                                           \
-  [](__uint128_t arg) -> std::tuple<__uint128_t, uint32_t> {                           \
-    auto [res, fpsr] =                                                                 \
-        berberis::InterpretArm<"msr fpsr, %x3\n\t"                                     \
-                               ASM "\n\t"                                              \
-                               "mrs %x1, fpsr\n\t",                                    \
-                               "=w:=r:w:r",                                            \
-                               "",                                                     \
-                               std::tuple<__uint128_t, uint64_t>>(std::tuple{arg, 0}); \
-    return {res, static_cast<uint32_t>(fpsr)};                                         \
+#define ASM_INSN_WRAP_FUNC_WQ_RES_W_ARG(ASM)                                                       \
+  [](__uint128_t arg) -> std::tuple<__uint128_t, uint32_t> {                                       \
+    auto [res, fpsr] = berberis::InterpretArm<"msr fpsr, xzr\n\t"                                  \
+                                              ASM "\n\t"                                           \
+                                              "mrs %x1, fpsr\n\t",                                 \
+                                              "=w:=r:w",                                           \
+                                              "",                                                  \
+                                              std::tuple<__uint128_t, uint64_t>>(std::tuple{arg}); \
+    return {res, static_cast<uint32_t>(fpsr)};                                                     \
   }
 
-#define ASM_INSN_WRAP_FUNC_WQ_RES_W0_ARG(ASM)                                                 \
-  [](__uint128_t arg1, __uint128_t arg2) -> std::tuple<__uint128_t, uint32_t> {               \
-    auto [res, fpsr] =                                                                        \
-        berberis::InterpretArm<"msr fpsr, %x4\n\t"                                            \
-                               ASM "\n\t"                                                     \
-                               "mrs %x1, fpsr\n\t",                                           \
-                               "=w:=r:w:0:r",                                                 \
-                               "",                                                            \
-                               std::tuple<__uint128_t, uint64_t>>(std::tuple{arg1, arg2, 0}); \
-    return {res, static_cast<uint32_t>(fpsr)};                                                \
+#define ASM_INSN_WRAP_FUNC_WQ_RES_W0_ARG(ASM)                                              \
+  [](__uint128_t arg1, __uint128_t arg2) -> std::tuple<__uint128_t, uint32_t> {            \
+    auto [res, fpsr] =                                                                     \
+        berberis::InterpretArm<"msr fpsr, xzr\n\t"                                         \
+                               ASM "\n\t"                                                  \
+                               "mrs %x1, fpsr\n\t",                                        \
+                               "=w:=r:w:0",                                                \
+                               "",                                                         \
+                               std::tuple<__uint128_t, uint64_t>>(std::tuple{arg1, arg2}); \
+    return {res, static_cast<uint32_t>(fpsr)};                                             \
   }
 
-#define ASM_INSN_WRAP_FUNC_WQ_RES_WW_ARG(ASM)                                                 \
-  [](__uint128_t arg1, __uint128_t arg2) -> std::tuple<__uint128_t, uint32_t> {               \
-    auto [res, fpsr] =                                                                        \
-        berberis::InterpretArm<"msr fpsr, %x4\n\t"                                            \
-                               ASM "\n\t"                                                     \
-                               "mrs %x1, fpsr\n\t",                                           \
-                               "=w:=r:w:w:r",                                                 \
-                               "",                                                            \
-                               std::tuple<__uint128_t, uint64_t>>(std::tuple{arg1, arg2, 0}); \
-    return {res, static_cast<uint32_t>(fpsr)};                                                \
+#define ASM_INSN_WRAP_FUNC_WQ_RES_WW_ARG(ASM)                                              \
+  [](__uint128_t arg1, __uint128_t arg2) -> std::tuple<__uint128_t, uint32_t> {            \
+    auto [res, fpsr] =                                                                     \
+        berberis::InterpretArm<"msr fpsr, xzr\n\t"                                         \
+                               ASM "\n\t"                                                  \
+                               "mrs %x1, fpsr\n\t",                                        \
+                               "=w:=r:w:w",                                                \
+                               "",                                                         \
+                               std::tuple<__uint128_t, uint64_t>>(std::tuple{arg1, arg2}); \
+    return {res, static_cast<uint32_t>(fpsr)};                                             \
   }
 
-#define ASM_INSN_WRAP_FUNC_WQ_RES_WX_ARG(ASM)                                                 \
-  [](__uint128_t arg1, __uint128_t arg2) -> std::tuple<__uint128_t, uint32_t> {               \
-    auto [res, fpsr] =                                                                        \
-        berberis::InterpretArm<"msr fpsr, %x4\n\t"                                            \
-                               ASM "\n\t"                                                     \
-                               "mrs %x1, fpsr\n\t",                                           \
-                               "=w:=r:w:x:r",                                                 \
-                               "",                                                            \
-                               std::tuple<__uint128_t, uint64_t>>(std::tuple{arg1, arg2, 0}); \
-    return {res, static_cast<uint32_t>(fpsr)};                                                \
+#define ASM_INSN_WRAP_FUNC_WQ_RES_WX_ARG(ASM)                                              \
+  [](__uint128_t arg1, __uint128_t arg2) -> std::tuple<__uint128_t, uint32_t> {            \
+    auto [res, fpsr] =                                                                     \
+        berberis::InterpretArm<"msr fpsr, xzr\n\t"                                         \
+                               ASM "\n\t"                                                  \
+                               "mrs %x1, fpsr\n\t",                                        \
+                               "=w:=r:w:x",                                                \
+                               "",                                                         \
+                               std::tuple<__uint128_t, uint64_t>>(std::tuple{arg1, arg2}); \
+    return {res, static_cast<uint32_t>(fpsr)};                                             \
   }
 
 #define ASM_INSN_WRAP_FUNC_WQ_RES_WW0_ARG(ASM)                                                    \
   [](__uint128_t arg1, __uint128_t arg2, __uint128_t arg3) -> std::tuple<__uint128_t, uint32_t> { \
-    auto [res, fpsr] = berberis::InterpretArm<"msr fpsr, %x5\n\t"                                 \
-                                              ASM "\n\t"                                          \
-                                              "mrs %x1, fpsr\n\t",                                \
-                                              "=w:=r:w:w:0:r",                                    \
-                                              "",                                                 \
-                                              std::tuple<__uint128_t, uint64_t>>(                 \
-        std::tuple{arg1, arg2, arg3, 0});                                                         \
+    auto [res, fpsr] =                                                                            \
+        berberis::InterpretArm<"msr fpsr, xzr\n\t"                                                \
+                               ASM "\n\t"                                                         \
+                               "mrs %x1, fpsr\n\t",                                               \
+                               "=w:=r:w:w:0",                                                     \
+                               "",                                                                \
+                               std::tuple<__uint128_t, uint64_t>>(std::tuple{arg1, arg2, arg3});  \
     return {res, static_cast<uint32_t>(fpsr)};                                                    \
   }
 
 #define ASM_INSN_WRAP_FUNC_WQ_RES_WX0_ARG(ASM)                                                    \
   [](__uint128_t arg1, __uint128_t arg2, __uint128_t arg3) -> std::tuple<__uint128_t, uint32_t> { \
-    auto [res, fpsr] = berberis::InterpretArm<"msr fpsr, %x5\n\t"                                 \
-                                              ASM "\n\t"                                          \
-                                              "mrs %x1, fpsr\n\t",                                \
-                                              "=w:=r:w:x:0:r",                                    \
-                                              "",                                                 \
-                                              std::tuple<__uint128_t, uint64_t>>(                 \
-        std::tuple{arg1, arg2, arg3, 0});                                                         \
+    auto [res, fpsr] =                                                                            \
+        berberis::InterpretArm<"msr fpsr, xzr\n\t"                                                \
+                               ASM "\n\t"                                                         \
+                               "mrs %x1, fpsr\n\t",                                               \
+                               "=w:=r:w:x:0",                                                     \
+                               "",                                                                \
+                               std::tuple<__uint128_t, uint64_t>>(std::tuple{arg1, arg2, arg3});  \
     return {res, static_cast<uint32_t>(fpsr)};                                                    \
   }
 // clang-format on

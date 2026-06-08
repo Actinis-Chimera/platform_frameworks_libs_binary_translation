@@ -634,6 +634,10 @@ class VixlInstruction<"msr"> {
   static decltype(auto) operator()(auto&& assembler,
                                    vixl::aarch64::SystemRegister sysreg,
                                    const vixl::aarch64::Register& rt) {
+    // Support store of zero into system register.
+    if (rt.IsZero()) {
+      return assembler.msr(sysreg, rt);
+    }
     return assembler.Msr(sysreg, rt);
   }
 };

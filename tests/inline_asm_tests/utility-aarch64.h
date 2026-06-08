@@ -356,9 +356,9 @@
     __uint128_t res;                                  \
     asm("msr fpcr, %x2\n\t"                           \
         ASM "\n\t"                                    \
-        "msr fpcr, %x3"                               \
+        "msr fpcr, xzr"                               \
         : "=w"(res)                                   \
-        : "w"(arg), "r"(fpcr), "r"(0));               \
+        : "w"(arg), "r"(fpcr));                       \
     return res;                                       \
   }
 // clang-format on
@@ -397,9 +397,9 @@
     __uint128_t res;                                                     \
     asm("msr fpcr, %x3\n\t"                                              \
         ASM "\n\t"                                                       \
-        "msr fpcr, %x4"                                                  \
+        "msr fpcr, xzr"                                                  \
         : "=w"(res)                                                      \
-        : "w"(arg1), "w"(arg2), "r"(fpcr), "r"(0));                      \
+        : "w"(arg1), "w"(arg2), "r"(fpcr));                              \
     return res;                                                          \
   }
 // clang-format on
@@ -474,11 +474,11 @@
   [](uint64_t arg1, __uint128_t arg2, __uint128_t arg3) -> std::tuple<__uint128_t, uint32_t> { \
     __uint128_t res;                                                                           \
     uint64_t fpsr;                                                                             \
-    asm("msr fpsr, %x5\n\t"                                                                    \
+    asm("msr fpsr, xzr\n\t"                                                                    \
         ASM "\n\t"                                                                             \
         "mrs %x1, fpsr"                                                                        \
         : "=w"(res), "=r"(fpsr)                                                                \
-        : "r"(arg1), "w"(arg2), "w"(arg3), "r"(0));                                            \
+        : "r"(arg1), "w"(arg2), "w"(arg3));                                                    \
     return {res, fpsr};                                                                        \
   }
 
@@ -486,11 +486,11 @@
   [](__uint128_t arg) -> std::tuple<__uint128_t, uint32_t> { \
     __uint128_t res;                                         \
     uint64_t fpsr;                                           \
-    asm("msr fpsr, %x3\n\t"                                  \
+    asm("msr fpsr, xzr\n\t"                                  \
         ASM "\n\t"                                           \
         "mrs %x1, fpsr"                                      \
         : "=w"(res), "=r"(fpsr)                              \
-        : "w"(arg), "r"(0));                                 \
+        : "w"(arg));                                         \
     return {res, fpsr};                                      \
   }
 
@@ -498,11 +498,11 @@
   [](__uint128_t arg1, __uint128_t arg2) -> std::tuple<__uint128_t, uint32_t> { \
     __uint128_t res;                                                            \
     uint64_t fpsr;                                                              \
-    asm("msr fpsr, %x4\n\t"                                                     \
+    asm("msr fpsr, xzr\n\t"                                                     \
         ASM "\n\t"                                                              \
         "mrs %x1, fpsr"                                                         \
         : "=w"(res), "=r"(fpsr)                                                 \
-        : "w"(arg1), "0"(arg2), "r"(0));                                        \
+        : "w"(arg1), "0"(arg2));                                                \
     return {res, fpsr};                                                         \
   }
 
@@ -510,11 +510,11 @@
   [](__uint128_t arg1, __uint128_t arg2) -> std::tuple<__uint128_t, uint32_t> { \
     __uint128_t res;                                                            \
     uint64_t fpsr;                                                              \
-    asm("msr fpsr, %x4\n\t"                                                     \
+    asm("msr fpsr, xzr\n\t"                                                     \
         ASM "\n\t"                                                              \
         "mrs %x1, fpsr"                                                         \
         : "=w"(res), "=r"(fpsr)                                                 \
-        : "w"(arg1), "w"(arg2), "r"(0));                                        \
+        : "w"(arg1), "w"(arg2));                                                \
     return {res, fpsr};                                                         \
   }
 
@@ -522,11 +522,11 @@
   [](__uint128_t arg1, __uint128_t arg2) -> std::tuple<__uint128_t, uint32_t> { \
     __uint128_t res;                                                            \
     uint64_t fpsr;                                                              \
-    asm("msr fpsr, %x4\n\t"                                                     \
+    asm("msr fpsr, xzr\n\t"                                                     \
         ASM "\n\t"                                                              \
         "mrs %x1, fpsr"                                                         \
         : "=w"(res), "=r"(fpsr)                                                 \
-        : "w"(arg1), "x"(arg2), "r"(0));                                        \
+        : "w"(arg1), "x"(arg2));                                                \
     return {res, fpsr};                                                         \
   }
 
@@ -534,11 +534,11 @@
   [](__uint128_t arg1, __uint128_t arg2, __uint128_t arg3) -> std::tuple<__uint128_t, uint32_t> { \
     __uint128_t res;                                                                              \
     uint64_t fpsr;                                                                                \
-    asm("msr fpsr, %x5\n\t"                                                                       \
+    asm("msr fpsr, xzr\n\t"                                                                       \
         ASM "\n\t"                                                                                \
         "mrs %x1, fpsr"                                                                           \
         : "=w"(res), "=r"(fpsr)                                                                   \
-        : "w"(arg1), "w"(arg2), "0"(arg3), "r"(0));                                               \
+        : "w"(arg1), "w"(arg2), "0"(arg3));                                                       \
     return {res, fpsr};                                                                           \
   }
 
@@ -546,11 +546,11 @@
   [](__uint128_t arg1, __uint128_t arg2, __uint128_t arg3) -> std::tuple<__uint128_t, uint32_t> { \
     __uint128_t res;                                                                              \
     uint64_t fpsr;                                                                                \
-    asm("msr fpsr, %x5\n\t"                                                                       \
+    asm("msr fpsr, xzr\n\t"                                                                       \
         ASM "\n\t"                                                                                \
         "mrs %x1, fpsr"                                                                           \
         : "=w"(res), "=r"(fpsr)                                                                   \
-        : "w"(arg1), "x"(arg2), "0"(arg3), "r"(0));                                               \
+        : "w"(arg1), "x"(arg2), "0"(arg3));                                                       \
     return {res, fpsr};                                                                           \
   }
 // clang-format on
