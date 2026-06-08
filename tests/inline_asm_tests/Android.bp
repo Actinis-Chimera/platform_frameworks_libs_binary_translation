@@ -92,6 +92,7 @@ filegroup {
         "comprehensive/arm64/fp/fmul_test.cc",
         "comprehensive/arm64/simd/addp_test.cc",
         "comprehensive/arm64/simd/aese_test.cc",
+        "comprehensive/arm64/simd/bitwise_test.cc",
         "comprehensive/arm64/simd/dup_test.cc",
         "comprehensive/arm64/simd/ext_test.cc",
         "comprehensive/arm64/simd/extend_test.cc",
