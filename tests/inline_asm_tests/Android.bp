@@ -25,9 +25,9 @@ cc_test {
         arm64: {
             enabled: true,
             srcs: [
-                ":berberis_inline_asm_vixl_tests_srcs",
                 "get_fp64_literal.S",
                 "main_arm64.cc",
+                ":berberis_inline_asm_vixl_tests_srcs",
             ],
             cflags: ["-march=armv8-a+crypto"],
         },
@@ -81,6 +81,8 @@ filegroup {
         "comprehensive/arm64/base/bitfield_test.cc",
         "comprehensive/arm64/base/branch_test.cc",
         "comprehensive/arm64/base/conditional_test.cc",
+        "comprehensive/arm64/fp/convert_test_fp32.cc",
+        "comprehensive/arm64/fp/convert_test_fp64.cc",
         "comprehensive/arm64/fp/fcmp_test.cc",
         "comprehensive/arm64/fp/fcsel_test.cc",
         "comprehensive/arm64/fp/fcvtns_scalar_test.cc",
