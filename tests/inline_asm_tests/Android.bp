@@ -86,6 +86,7 @@ filegroup {
         "comprehensive/arm64/fp/fcvtns_scalar_test.cc",
         "comprehensive/arm64/fp/fmadd_test.cc",
         "comprehensive/arm64/fp/fmov_test.cc",
+        "comprehensive/arm64/fp/fmul_test.cc",
         "comprehensive/arm64/simd/addp_test.cc",
         "comprehensive/arm64/simd/aese_test.cc",
         "comprehensive/arm64/simd/dup_test.cc",
