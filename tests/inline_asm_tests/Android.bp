@@ -114,6 +114,7 @@ filegroup {
         "comprehensive/arm64/simd/saturating_test_vector.cc",
         "comprehensive/arm64/simd/scvtf_test.cc",
         "comprehensive/arm64/simd/shadd_test.cc",
+        "comprehensive/arm64/simd/shift_test.cc",
         "comprehensive/arm64/simd/smlal_test.cc",
         "comprehensive/arm64/simd/smov_test.cc",
         "comprehensive/arm64/simd/sqadd_test.cc",
