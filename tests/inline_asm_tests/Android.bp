@@ -114,6 +114,7 @@ filegroup {
         "comprehensive/arm64/simd/multiply_test.cc",
         "comprehensive/arm64/simd/narrow_high_test.cc",
         "comprehensive/arm64/simd/orr_test.cc",
+        "comprehensive/arm64/simd/permute_test.cc",
         "comprehensive/arm64/simd/rev64_test.cc",
         "comprehensive/arm64/simd/saddl_test.cc",
         "comprehensive/arm64/simd/saddlv_test.cc",
