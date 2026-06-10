@@ -25,6 +25,13 @@
 
 namespace {
 
+#if defined(VIXL_INCLUDE_SIMULATOR_AARCH64)
+#define VIXL_TEST_DISABLE(name) DISABLED_##name
+#else
+#define VIXL_TEST_DISABLE(name) name
+#endif
+
+#if !defined(BERBERIS_MAIN_ARM64_SHARD) || BERBERIS_MAIN_ARM64_SHARD == 1
 TEST(Arm64InsnTest, AbdF32) {
   uint32_t arg1 = 0x4181'851fU;  // 16.19 in float
   uint32_t arg2 = 0x4121'1eb8U;  // 10.06 in float
@@ -377,7 +384,9 @@ TEST(Arm64InsnTest, ArithmeticShiftRightInt64x2) {
   __uint128_t res = ASM_INSN_WRAP_FUNC_W_RES_W_ARG("sshr %0.2d, %1.2d, #35")(arg);
   ASSERT_EQ(res, MakeUInt128(0x0000'0000'0ea0'222cULL, 0x0000'0000'06a6'2c28ULL));
 }
+#endif  // !defined(BERBERIS_MAIN_ARM64_SHARD) || BERBERIS_MAIN_ARM64_SHARD == 1
 
+#if !defined(BERBERIS_MAIN_ARM64_SHARD) || BERBERIS_MAIN_ARM64_SHARD == 2
 template <typename IntType, typename FuncType>
 void TestConvertF32ToInt(FuncType AsmFunc, std::initializer_list<int64_t> expected) {
   static const uint32_t kConvertF32ToIntInputs[] = {std::bit_cast<uint32_t>(-7.50f),
@@ -635,6 +644,9 @@ TEST(Arm64InsnTest, AsmConvertF32U64Truncate) {
       AsmFcvtzu, {0U, 0U, 0U, 0U, 6U, 6U, 6U, 7U, 0, std::bit_cast<int64_t>(UINT64_MAX)});
 }
 
+#endif  // !defined(BERBERIS_MAIN_ARM64_SHARD) || BERBERIS_MAIN_ARM64_SHARD == 2
+
+#if !defined(BERBERIS_MAIN_ARM64_SHARD) || BERBERIS_MAIN_ARM64_SHARD == 3
 template <typename IntType, typename FuncType>
 void TestConvertF64ToInt(FuncType AsmFunc, std::initializer_list<int> expected) {
   static const uint64_t kConvertF64ToIntInputs[] = {
@@ -971,6 +983,9 @@ TEST(Arm64InsnTest, AsmConvertF64U64Truncate) {
   constexpr auto AsmFcvtzu = ASM_INSN_WRAP_FUNC_R_RES_W_ARG("fcvtzu %x0, %d1");
   TestConvertF64ToInt<uint64_t>(AsmFcvtzu, {0U, 0U, 0U, 0U, 6U, 6U, 6U, 7U});
 }
+#endif  // !defined(BERBERIS_MAIN_ARM64_SHARD) || BERBERIS_MAIN_ARM64_SHARD == 3
+
+#if !defined(BERBERIS_MAIN_ARM64_SHARD) || BERBERIS_MAIN_ARM64_SHARD == 4
 
 TEST(Arm64InsnTest, AsmConvertF64U64x2NegInf) {
   constexpr auto AsmFcvtmu = ASM_INSN_WRAP_FUNC_W_RES_W_ARG("fcvtmu %0.2d, %1.2d");
@@ -1376,7 +1391,9 @@ TEST(Arm64InsnTest, AsmConvertX64F32Scalar) {
 
   ASSERT_EQ(AsmConvertX64F32(0x2234), MakeUInt128(0x4108'd000ULL, 0U));
 }
+#endif  // !defined(BERBERIS_MAIN_ARM64_SHARD) || BERBERIS_MAIN_ARM64_SHARD == 4
 
+#if !defined(BERBERIS_MAIN_ARM64_SHARD) || BERBERIS_MAIN_ARM64_SHARD == 5
 TEST(Arm64InsnTest, AsmConvertX64F64) {
   constexpr auto AsmConvertX64F64 = ASM_INSN_WRAP_FUNC_W_RES_W_ARG("scvtf %d0, %d1, #12");
 
@@ -1415,6 +1432,7 @@ TEST(Arm64InsnTest, AsmRoundCurrentModeF32) {
             std::bit_cast<uint32_t>(7.00f));
   ASSERT_EQ(AsmFrinti(std::bit_cast<uint32_t>(7.50f), kFpcrRModeTieEven),
             std::bit_cast<uint32_t>(8.00f));
+#if !defined(VIXL_INCLUDE_SIMULATOR_AARCH64)
   ASSERT_EQ(AsmFrinti(std::bit_cast<uint32_t>(-7.50f), kFpcrRModeNegInf),
             std::bit_cast<uint32_t>(-8.00f));
   ASSERT_EQ(AsmFrinti(std::bit_cast<uint32_t>(-6.75f), kFpcrRModeNegInf),
@@ -1463,6 +1481,7 @@ TEST(Arm64InsnTest, AsmRoundCurrentModeF32) {
             std::bit_cast<uint32_t>(6.00f));
   ASSERT_EQ(AsmFrinti(std::bit_cast<uint32_t>(7.50f), kFpcrRModeZero),
             std::bit_cast<uint32_t>(7.00f));
+#endif
 }
 
 TEST(Arm64InsnTest, AsmRoundCurrentModeF32x4) {
@@ -1471,6 +1490,7 @@ TEST(Arm64InsnTest, AsmRoundCurrentModeF32x4) {
   ASSERT_EQ(AsmFrinti(arg1, kFpcrRModeTieEven), MakeF32x4(-8.00f, -7.00f, -6.00f, -6.00f));
   __uint128_t arg2 = MakeF32x4(6.25f, 6.50f, 6.75f, 7.50f);
   ASSERT_EQ(AsmFrinti(arg2, kFpcrRModeTieEven), MakeF32x4(6.00f, 6.00f, 7.00f, 8.00f));
+#if !defined(VIXL_INCLUDE_SIMULATOR_AARCH64)
   __uint128_t arg3 = MakeF32x4(-7.50f, -6.75f, -6.50f, -6.25f);
   ASSERT_EQ(AsmFrinti(arg3, kFpcrRModeNegInf), MakeF32x4(-8.00f, -7.00f, -7.00f, -7.00f));
   __uint128_t arg4 = MakeF32x4(6.25f, 6.50f, 6.75f, 7.50f);
@@ -1483,6 +1503,7 @@ TEST(Arm64InsnTest, AsmRoundCurrentModeF32x4) {
   ASSERT_EQ(AsmFrinti(arg7, kFpcrRModeZero), MakeF32x4(-7.00f, -6.00f, -6.00f, -6.00f));
   __uint128_t arg8 = MakeF32x4(6.25f, 6.50f, 6.75f, 7.50f);
   ASSERT_EQ(AsmFrinti(arg8, kFpcrRModeZero), MakeF32x4(6.00f, 6.00f, 6.00f, 7.00f));
+#endif
 }
 
 TEST(Arm64InsnTest, AsmRoundCurrentModeF64) {
@@ -1503,6 +1524,7 @@ TEST(Arm64InsnTest, AsmRoundCurrentModeF64) {
             std::bit_cast<uint64_t>(7.00));
   ASSERT_EQ(AsmFrinti(std::bit_cast<uint64_t>(7.50), kFpcrRModeTieEven),
             std::bit_cast<uint64_t>(8.00));
+#if !defined(VIXL_INCLUDE_SIMULATOR_AARCH64)
   ASSERT_EQ(AsmFrinti(std::bit_cast<uint64_t>(-7.50), kFpcrRModeNegInf),
             std::bit_cast<uint64_t>(-8.00));
   ASSERT_EQ(AsmFrinti(std::bit_cast<uint64_t>(-6.75), kFpcrRModeNegInf),
@@ -1551,6 +1573,7 @@ TEST(Arm64InsnTest, AsmRoundCurrentModeF64) {
             std::bit_cast<uint64_t>(6.00));
   ASSERT_EQ(AsmFrinti(std::bit_cast<uint64_t>(7.50), kFpcrRModeZero),
             std::bit_cast<uint64_t>(7.00));
+#endif
 }
 
 TEST(Arm64InsnTest, AsmRoundCurrentModeF64x2) {
@@ -1563,6 +1586,7 @@ TEST(Arm64InsnTest, AsmRoundCurrentModeF64x2) {
   ASSERT_EQ(AsmFrinti(arg3, kFpcrRModeTieEven), MakeF64x2(6.00, 6.00));
   __uint128_t arg4 = MakeF64x2(6.75, 7.50);
   ASSERT_EQ(AsmFrinti(arg4, kFpcrRModeTieEven), MakeF64x2(7.00, 8.00));
+#if !defined(VIXL_INCLUDE_SIMULATOR_AARCH64)
   __uint128_t arg5 = MakeF64x2(-7.50, -6.75);
   ASSERT_EQ(AsmFrinti(arg5, kFpcrRModeNegInf), MakeF64x2(-8.00, -7.00));
   __uint128_t arg6 = MakeF64x2(-6.50, -6.25);
@@ -1587,6 +1611,7 @@ TEST(Arm64InsnTest, AsmRoundCurrentModeF64x2) {
   ASSERT_EQ(AsmFrinti(arg15, kFpcrRModeZero), MakeF64x2(6.00, 6.00));
   __uint128_t arg16 = MakeF64x2(6.75, 7.50);
   ASSERT_EQ(AsmFrinti(arg16, kFpcrRModeZero), MakeF64x2(6.00, 7.00));
+#endif
 }
 
 TEST(Arm64InsnTest, AsmRoundExactF32) {
@@ -1607,6 +1632,7 @@ TEST(Arm64InsnTest, AsmRoundExactF32) {
             std::bit_cast<uint32_t>(7.00f));
   ASSERT_EQ(AsmFrintx(std::bit_cast<uint32_t>(7.50f), kFpcrRModeTieEven),
             std::bit_cast<uint32_t>(8.00f));
+#if !defined(VIXL_INCLUDE_SIMULATOR_AARCH64)
   ASSERT_EQ(AsmFrintx(std::bit_cast<uint32_t>(-7.50f), kFpcrRModeNegInf),
             std::bit_cast<uint32_t>(-8.00f));
   ASSERT_EQ(AsmFrintx(std::bit_cast<uint32_t>(-6.75f), kFpcrRModeNegInf),
@@ -1655,6 +1681,7 @@ TEST(Arm64InsnTest, AsmRoundExactF32) {
             std::bit_cast<uint32_t>(6.00f));
   ASSERT_EQ(AsmFrintx(std::bit_cast<uint32_t>(7.50f), kFpcrRModeZero),
             std::bit_cast<uint32_t>(7.00f));
+#endif
 }
 
 TEST(Arm64InsnTest, AsmRoundExactF32x4) {
@@ -1663,6 +1690,7 @@ TEST(Arm64InsnTest, AsmRoundExactF32x4) {
   ASSERT_EQ(AsmFrintx(arg1, kFpcrRModeTieEven), MakeF32x4(-8.00f, -7.00f, -6.00f, -6.00f));
   __uint128_t arg2 = MakeF32x4(6.25f, 6.50f, 6.75f, 7.50f);
   ASSERT_EQ(AsmFrintx(arg2, kFpcrRModeTieEven), MakeF32x4(6.00f, 6.00f, 7.00f, 8.00f));
+#if !defined(VIXL_INCLUDE_SIMULATOR_AARCH64)
   __uint128_t arg3 = MakeF32x4(-7.50f, -6.75f, -6.50f, -6.25f);
   ASSERT_EQ(AsmFrintx(arg3, kFpcrRModeNegInf), MakeF32x4(-8.00f, -7.00f, -7.00f, -7.00f));
   __uint128_t arg4 = MakeF32x4(6.25f, 6.50f, 6.75f, 7.50f);
@@ -1675,6 +1703,7 @@ TEST(Arm64InsnTest, AsmRoundExactF32x4) {
   ASSERT_EQ(AsmFrintx(arg7, kFpcrRModeZero), MakeF32x4(-7.00f, -6.00f, -6.00f, -6.00f));
   __uint128_t arg8 = MakeF32x4(6.25f, 6.50f, 6.75f, 7.50f);
   ASSERT_EQ(AsmFrintx(arg8, kFpcrRModeZero), MakeF32x4(6.00f, 6.00f, 6.00f, 7.00f));
+#endif
 }
 
 TEST(Arm64InsnTest, AsmRoundExactF64) {
@@ -1695,6 +1724,7 @@ TEST(Arm64InsnTest, AsmRoundExactF64) {
             std::bit_cast<uint64_t>(7.00));
   ASSERT_EQ(AsmFrintx(std::bit_cast<uint64_t>(7.50), kFpcrRModeTieEven),
             std::bit_cast<uint64_t>(8.00));
+#if !defined(VIXL_INCLUDE_SIMULATOR_AARCH64)
   ASSERT_EQ(AsmFrintx(std::bit_cast<uint64_t>(-7.50), kFpcrRModeNegInf),
             std::bit_cast<uint64_t>(-8.00));
   ASSERT_EQ(AsmFrintx(std::bit_cast<uint64_t>(-6.75), kFpcrRModeNegInf),
@@ -1743,6 +1773,7 @@ TEST(Arm64InsnTest, AsmRoundExactF64) {
             std::bit_cast<uint64_t>(6.00));
   ASSERT_EQ(AsmFrintx(std::bit_cast<uint64_t>(7.50), kFpcrRModeZero),
             std::bit_cast<uint64_t>(7.00));
+#endif
 }
 
 TEST(Arm64InsnTest, AsmRoundExactF64x2) {
@@ -1755,6 +1786,7 @@ TEST(Arm64InsnTest, AsmRoundExactF64x2) {
   ASSERT_EQ(AsmFrintx(arg3, kFpcrRModeTieEven), MakeF64x2(6.00, 6.00));
   __uint128_t arg4 = MakeF64x2(6.75, 7.50);
   ASSERT_EQ(AsmFrintx(arg4, kFpcrRModeTieEven), MakeF64x2(7.00, 8.00));
+#if !defined(VIXL_INCLUDE_SIMULATOR_AARCH64)
   __uint128_t arg5 = MakeF64x2(-7.50, -6.75);
   ASSERT_EQ(AsmFrintx(arg5, kFpcrRModeNegInf), MakeF64x2(-8.00, -7.00));
   __uint128_t arg6 = MakeF64x2(-6.50, -6.25);
@@ -1779,20 +1811,7 @@ TEST(Arm64InsnTest, AsmRoundExactF64x2) {
   ASSERT_EQ(AsmFrintx(arg15, kFpcrRModeZero), MakeF64x2(6.00, 6.00));
   __uint128_t arg16 = MakeF64x2(6.75, 7.50);
   ASSERT_EQ(AsmFrintx(arg16, kFpcrRModeZero), MakeF64x2(6.00, 7.00));
-}
-
-uint64_t Fp32Compare(uint64_t arg1, uint64_t arg2) {
-  constexpr auto Fcmp = ASM_INSN_WRAP_FUNC_R_RES_WW_ARG(
-      "fcmp %s1, %s2\n\t"
-      "mrs %x0, nzcv");
-  return Fcmp(arg1, arg2);
-}
-
-uint64_t Fp64Compare(uint64_t arg1, uint64_t arg2) {
-  constexpr auto Fcmp = ASM_INSN_WRAP_FUNC_R_RES_WW_ARG(
-      "fcmp %d1, %d2\n\t"
-      "mrs %x0, nzcv");
-  return Fcmp(arg1, arg2);
+#endif
 }
 
 TEST(Arm64InsnTest, BitfieldLeftInsertion) {
@@ -2132,7 +2151,9 @@ TEST(Arm64InsnTest, CompareGreaterThanOrEqualZeroF32x4) {
   __uint128_t res = AsmFcmge(arg);
   ASSERT_EQ(res, MakeUInt128(0xffff'ffff'0000'0000ULL, 0xffff'ffff'ffff'ffffULL));
 }
+#endif  // !defined(BERBERIS_MAIN_ARM64_SHARD) || BERBERIS_MAIN_ARM64_SHARD == 5
 
+#if !defined(BERBERIS_MAIN_ARM64_SHARD) || BERBERIS_MAIN_ARM64_SHARD == 6
 TEST(Arm64InsnTest, CompareGreaterThanZeroF32) {
   constexpr auto AsmFcmgt = ASM_INSN_WRAP_FUNC_W_RES_W_ARG("fcmgt %s0, %s1, #0");
   ASSERT_EQ(AsmFcmgt(std::bit_cast<uint32_t>(-1.0f)), 0x0000'0000ULL);
@@ -2445,6 +2466,7 @@ TEST(Arm64InsnTest, DivFp32) {
   ASSERT_EQ(AsmFdiv(arg3, arg4), MakeUInt128(0x0049'065cULL, 0U));  // denormal
 }
 
+#if !defined(VIXL_INCLUDE_SIMULATOR_AARCH64)
 TEST(Arm64InsnTest, DivFp32_FlagsWhenDivByZero) {
   volatile float dividend = 123.0f;
   volatile float divisor = 0.0f;
@@ -2455,6 +2477,7 @@ TEST(Arm64InsnTest, DivFp32_FlagsWhenDivByZero) {
   // Previous bug caused IOC to be set upon scalar div by zero.
   ASSERT_TRUE((fpsr & kFpsrIocBit) == 0);
 }
+#endif
 
 TEST(Arm64InsnTest, DivFp32x4) {
   constexpr auto AsmFdiv = ASM_INSN_WRAP_FUNC_W_RES_WW_ARG("fdiv %0.4s, %1.4s, %2.4s");
@@ -2483,6 +2506,7 @@ TEST(Arm64InsnTest, DivFp64) {
             MakeUInt128(0x401a'2c23'4f72'c235ULL, 0U));  // 6.5431034482758620995923593 in double
 }
 
+#if !defined(VIXL_INCLUDE_SIMULATOR_AARCH64)
 TEST(Arm64InsnTest, DivFp64_FlagsWhenDivByZero) {
   constexpr auto AsmFdiv = ASM_INSN_WRAP_FUNC_WQ_RES_WW_ARG("fdiv %d0, %d2, %d3");
   auto [res, fpsr] = AsmFdiv(std::bit_cast<uint64_t>(123.0), std::bit_cast<uint64_t>(0.0));
@@ -2491,6 +2515,7 @@ TEST(Arm64InsnTest, DivFp64_FlagsWhenDivByZero) {
   // Previous bug caused IOC to be set upon scalar div by zero.
   ASSERT_TRUE((fpsr & kFpsrIocBit) == 0);
 }
+#endif
 
 TEST(Arm64InsnTest, DivFp64x2) {
   // 6.23, 65.02
@@ -2536,7 +2561,9 @@ TEST(Arm64InsnTest, ExtractNarrowI32x4ToI16x4) {
   __uint128_t res = ASM_INSN_WRAP_FUNC_W_RES_W_ARG("xtn %0.4h, %1.4s")(arg);
   ASSERT_EQ(res, MakeUInt128(0x2233'6677'4567'cdefULL, 0x0ULL));
 }
+#endif  // !defined(BERBERIS_MAIN_ARM64_SHARD) || BERBERIS_MAIN_ARM64_SHARD == 6
 
+#if !defined(BERBERIS_MAIN_ARM64_SHARD) || BERBERIS_MAIN_ARM64_SHARD == 7
 TEST(Arm64InsnTest, ExtractNarrowI64x2ToI32x2) {
   __uint128_t arg = MakeUInt128(0x0123'4567'89ab'cdefULL, 0x0011'2233'4455'6677ULL);
   __uint128_t res = ASM_INSN_WRAP_FUNC_W_RES_W_ARG("xtn %0.2s, %1.2d")(arg);
@@ -2562,6 +2589,20 @@ TEST(Arm64InsnTest, ExtractVectorFromPairHalfWidthPosition1) {
   __uint128_t op2 = MakeUInt128(0x9048'0109'4121'4722ULL, 0x1317'9476'4777'2622ULL);
   __uint128_t res = ASM_INSN_WRAP_FUNC_W_RES_WW_ARG("ext %0.8b, %1.8b, %2.8b, #1")(op1, op2);
   ASSERT_EQ(res, MakeUInt128(0x2294'7132'9621'0734ULL, 0x0000'0000'0000'0000ULL));
+}
+
+uint64_t Fp32Compare(uint64_t arg1, uint64_t arg2) {
+  constexpr auto Fcmp = ASM_INSN_WRAP_FUNC_R_RES_WW_ARG(
+      "fcmp %s1, %s2\n\t"
+      "mrs %x0, nzcv");
+  return Fcmp(arg1, arg2);
+}
+
+uint64_t Fp64Compare(uint64_t arg1, uint64_t arg2) {
+  constexpr auto Fcmp = ASM_INSN_WRAP_FUNC_R_RES_WW_ARG(
+      "fcmp %d1, %d2\n\t"
+      "mrs %x0, nzcv");
+  return Fcmp(arg1, arg2);
 }
 
 TEST(Arm64InsnTest, Fp32Compare) {
@@ -2719,7 +2760,7 @@ TEST(Arm64InsnTest, InsertRegPartIntoSimd128) {
             MakeUInt128(0x1111'aaaa'cc22'bbbbULL, 0xffff'eeee'dddd'ccccULL));
 }
 
-TEST(Arm64InsnTest, LdsmaxbZeroExtend) {
+TEST(Arm64InsnTest, VIXL_TEST_DISABLE(LdsmaxbZeroExtend)) {
   alignas(16) int8_t val = -128;  // 0x80
   uint64_t addr = reinterpret_cast<uint64_t>(&val);
   uint64_t src = -1;
@@ -2732,7 +2773,7 @@ TEST(Arm64InsnTest, LdsmaxbZeroExtend) {
   ASSERT_EQ(val, -1);
 }
 
-TEST(Arm64InsnTest, LdsminbZeroExtend) {
+TEST(Arm64InsnTest, VIXL_TEST_DISABLE(LdsminbZeroExtend)) {
   alignas(16) int8_t val = -1;  // 0xff
   uint64_t addr = reinterpret_cast<uint64_t>(&val);
   uint64_t src = 0;
@@ -2747,7 +2788,7 @@ TEST(Arm64InsnTest, LdsminbZeroExtend) {
   ASSERT_EQ(val, -1);
 }
 
-TEST(Arm64InsnTest, LdsminhZeroExtend) {
+TEST(Arm64InsnTest, VIXL_TEST_DISABLE(LdsminhZeroExtend)) {
   alignas(16) int16_t val = -1;  // 0xffff
   uint64_t addr = reinterpret_cast<uint64_t>(&val);
   uint64_t src = 0;
@@ -3344,7 +3385,9 @@ TEST(Arm64InsnTest, LogicalShiftRightAccumulateInt16x8) {
   __uint128_t res = ASM_INSN_WRAP_FUNC_W_RES_W0_ARG("usra %0.8h, %1.8h, #12")(arg1, arg2);
   ASSERT_EQ(res, MakeUInt128(0x4631'6543'3605'6746ULL, 0x328d'5105'7068'874eULL));
 }
+#endif  // !defined(BERBERIS_MAIN_ARM64_SHARD) || BERBERIS_MAIN_ARM64_SHARD == 7
 
+#if !defined(BERBERIS_MAIN_ARM64_SHARD) || BERBERIS_MAIN_ARM64_SHARD == 8
 TEST(Arm64InsnTest, LogicalShiftRightAccumulateInt64x1) {
   __uint128_t arg1 = MakeUInt128(0x9004'1124'5379'0153ULL, 0x3296'6156'9705'2237ULL);
   __uint128_t arg2 = MakeUInt128(0x0499'9395'3221'5362ULL, 0x2748'4766'0361'3677ULL);
@@ -3971,67 +4014,67 @@ TEST(Arm64InsnTest, MoveImmToFp32) {
   // subfields and reconstructs the intended floating-point value.
 
   // imm8 = 0b00000000
-  __uint128_t res1 = ASM_INSN_WRAP_FUNC_W_RES("fmov s0, #2.0e+00")();
+  __uint128_t res1 = ASM_INSN_WRAP_FUNC_W_RES("fmov %s0, #2.0e+00")();
   ASSERT_EQ(res1, MakeUInt128(0x4000'0000U, 0U));
 
   // imm8 = 0b00001111
-  __uint128_t res2 = ASM_INSN_WRAP_FUNC_W_RES("fmov s0, #3.8750e+00")();
+  __uint128_t res2 = ASM_INSN_WRAP_FUNC_W_RES("fmov %s0, #3.8750e+00")();
   ASSERT_EQ(res2, MakeUInt128(0x4078'0000U, 0U));
 
   // imm8 = 0b00110000
-  __uint128_t res3 = ASM_INSN_WRAP_FUNC_W_RES("fmov s0, #1.60e+01")();
+  __uint128_t res3 = ASM_INSN_WRAP_FUNC_W_RES("fmov %s0, #1.60e+01")();
   ASSERT_EQ(res3, MakeUInt128(0x4180'0000U, 0U));
 
   // imm8 = 0b00111111
-  __uint128_t res4 = ASM_INSN_WRAP_FUNC_W_RES("fmov s0, #3.10e+01")();
+  __uint128_t res4 = ASM_INSN_WRAP_FUNC_W_RES("fmov %s0, #3.10e+01")();
   ASSERT_EQ(res4, MakeUInt128(0x41f8'0000U, 0U));
 
   // imm8 = 0b01000000
-  __uint128_t res5 = ASM_INSN_WRAP_FUNC_W_RES("fmov s0, #1.250e-01")();
+  __uint128_t res5 = ASM_INSN_WRAP_FUNC_W_RES("fmov %s0, #1.250e-01")();
   ASSERT_EQ(res5, MakeUInt128(0x3e00'0000U, 0U));
 
   // imm8 = 0b01001111
-  __uint128_t res6 = ASM_INSN_WRAP_FUNC_W_RES("fmov s0, #2.4218750e-01")();
+  __uint128_t res6 = ASM_INSN_WRAP_FUNC_W_RES("fmov %s0, #2.4218750e-01")();
   ASSERT_EQ(res6, MakeUInt128(0x3e78'0000U, 0U));
 
   // imm8 = 0b01110000
-  __uint128_t res7 = ASM_INSN_WRAP_FUNC_W_RES("fmov s0, #1.0e+00")();
+  __uint128_t res7 = ASM_INSN_WRAP_FUNC_W_RES("fmov %s0, #1.0e+00")();
   ASSERT_EQ(res7, MakeUInt128(0x3f80'0000U, 0U));
 
   // imm8 = 0b01111111
-  __uint128_t res8 = ASM_INSN_WRAP_FUNC_W_RES("fmov s0, #1.93750e+00")();
+  __uint128_t res8 = ASM_INSN_WRAP_FUNC_W_RES("fmov %s0, #1.93750e+00")();
   ASSERT_EQ(res8, MakeUInt128(0x3ff8'0000U, 0U));
 
   // imm8 = 0b10000000
-  __uint128_t res9 = ASM_INSN_WRAP_FUNC_W_RES("fmov s0, #-2.0e+00")();
+  __uint128_t res9 = ASM_INSN_WRAP_FUNC_W_RES("fmov %s0, #-2.0e+00")();
   ASSERT_EQ(res9, MakeUInt128(0xc000'0000U, 0U));
 
   // imm8 = 0b10001111
-  __uint128_t res10 = ASM_INSN_WRAP_FUNC_W_RES("fmov s0, #-3.8750e+00")();
+  __uint128_t res10 = ASM_INSN_WRAP_FUNC_W_RES("fmov %s0, #-3.8750e+00")();
   ASSERT_EQ(res10, MakeUInt128(0xc078'0000U, 0U));
 
   // imm8 = 0b10110000
-  __uint128_t res11 = ASM_INSN_WRAP_FUNC_W_RES("fmov s0, #-1.60e+01")();
+  __uint128_t res11 = ASM_INSN_WRAP_FUNC_W_RES("fmov %s0, #-1.60e+01")();
   ASSERT_EQ(res11, MakeUInt128(0xc180'0000U, 0U));
 
   // imm8 = 0b10111111
-  __uint128_t res12 = ASM_INSN_WRAP_FUNC_W_RES("fmov s0, #-3.10e+01")();
+  __uint128_t res12 = ASM_INSN_WRAP_FUNC_W_RES("fmov %s0, #-3.10e+01")();
   ASSERT_EQ(res12, MakeUInt128(0xc1f8'0000U, 0U));
 
   // imm8 = 0b11000000
-  __uint128_t res13 = ASM_INSN_WRAP_FUNC_W_RES("fmov s0, #-1.250e-01")();
+  __uint128_t res13 = ASM_INSN_WRAP_FUNC_W_RES("fmov %s0, #-1.250e-01")();
   ASSERT_EQ(res13, MakeUInt128(0xbe00'0000U, 0U));
 
   // imm8 = 0b11001111
-  __uint128_t res14 = ASM_INSN_WRAP_FUNC_W_RES("fmov s0, #-2.4218750e-01")();
+  __uint128_t res14 = ASM_INSN_WRAP_FUNC_W_RES("fmov %s0, #-2.4218750e-01")();
   ASSERT_EQ(res14, MakeUInt128(0xbe78'0000U, 0U));
 
   // imm8 = 0b11110000
-  __uint128_t res15 = ASM_INSN_WRAP_FUNC_W_RES("fmov s0, #-1.0e+00")();
+  __uint128_t res15 = ASM_INSN_WRAP_FUNC_W_RES("fmov %s0, #-1.0e+00")();
   ASSERT_EQ(res15, MakeUInt128(0xbf80'0000U, 0U));
 
   // imm8 = 0b11111111
-  __uint128_t res16 = ASM_INSN_WRAP_FUNC_W_RES("fmov s0, #-1.93750e+00")();
+  __uint128_t res16 = ASM_INSN_WRAP_FUNC_W_RES("fmov %s0, #-1.93750e+00")();
   ASSERT_EQ(res16, MakeUInt128(0xbff8'0000U, 0U));
 }
 
@@ -4249,7 +4292,7 @@ TEST(Arm64InsnTest, MoviVector8B) {
   ASSERT_EQ(res, MakeUInt128(0xdada'dada'dada'dadaULL, 0x0000'0000'0000'0000ULL));
 }
 
-TEST(Arm64InsnTest, MovkZeroExtend) {
+TEST(Arm64InsnTest, VIXL_TEST_DISABLE(MovkZeroExtend)) {
   constexpr auto Movk = ASM_INSN_WRAP_FUNC_R_INOUT("movk %w0, #0xbeef, lsl #16");
 
   // Pre-populate the register with 0xffff'ffff'ffff'ffffULL.
@@ -4266,7 +4309,9 @@ TEST(Arm64InsnTest, MulAddF32IndexedElem) {
   // 2 + (1 * 2)
   ASSERT_EQ(AsmFmla(arg1, arg2, arg3), std::bit_cast<uint32_t>(4.0f));
 }
+#endif  // !defined(BERBERIS_MAIN_ARM64_SHARD) || BERBERIS_MAIN_ARM64_SHARD == 8
 
+#if !defined(BERBERIS_MAIN_ARM64_SHARD) || BERBERIS_MAIN_ARM64_SHARD == 9
 TEST(Arm64InsnTest, MulAddF32x4) {
   constexpr auto AsmFmla = ASM_INSN_WRAP_FUNC_W_RES_WW0_ARG("fmla %0.4s, %1.4s, %2.4s");
   __uint128_t arg1 = MakeF32x4(1.0f, 2.0f, 4.0f, 3.0f);
@@ -4276,7 +4321,7 @@ TEST(Arm64InsnTest, MulAddF32x4) {
 }
 
 TEST(Arm64InsnTest, MulAddF32x4IndexedElem) {
-  constexpr auto AsmFmla = ASM_INSN_WRAP_FUNC_W_RES_WW0_ARG("fmla %0.4s, %1.4s, %2.s[2]");
+  constexpr auto AsmFmla = ASM_INSN_WRAP_FUNC_W_RES_WX0_ARG("fmla %0.4s, %1.4s, %2.s[2]");
   __uint128_t arg1 = MakeF32x4(1.0f, 2.0f, 4.0f, 3.0f);
   __uint128_t arg2 = MakeF32x4(3.0f, 1.0f, 2.0f, 4.0f);
   __uint128_t arg3 = MakeF32x4(2.0f, 3.0f, 1.0f, 2.0f);
@@ -4284,7 +4329,7 @@ TEST(Arm64InsnTest, MulAddF32x4IndexedElem) {
 }
 
 TEST(Arm64InsnTest, MulAddF64IndexedElem) {
-  constexpr auto AsmFmla = ASM_INSN_WRAP_FUNC_W_RES_WW0_ARG("fmla %d0, %d1, %2.d[1]");
+  constexpr auto AsmFmla = ASM_INSN_WRAP_FUNC_W_RES_WX0_ARG("fmla %d0, %d1, %2.d[1]");
   __uint128_t arg1 = MakeF64x2(2.0, 3.0);
   __uint128_t arg2 = MakeF64x2(4.0, 5.0);
   __uint128_t arg3 = MakeF64x2(6.0, 7.0);
@@ -4367,7 +4412,7 @@ TEST(Arm64InsnTest, MulExtendedF32) {
 }
 
 TEST(Arm64InsnTest, MulExtendedF32IndexedElem) {
-  constexpr auto AsmFmulx = ASM_INSN_WRAP_FUNC_W_RES_WW_ARG("fmulx %s0, %s1, %2.s[2]");
+  constexpr auto AsmFmulx = ASM_INSN_WRAP_FUNC_W_RES_WX_ARG("fmulx %s0, %s1, %2.s[2]");
   __uint128_t arg1 = MakeF32x4(2.0f, 3.0f, 5.0f, 7.0f);
   __uint128_t arg2 = MakeF32x4(11.0f, 13.0f, 17.0f, 19.0f);
   ASSERT_EQ(AsmFmulx(arg1, arg2), std::bit_cast<uint32_t>(34.0f));
@@ -4381,21 +4426,21 @@ TEST(Arm64InsnTest, MulExtendedF32x4) {
 }
 
 TEST(Arm64InsnTest, MulExtendedF32x4IndexedElem) {
-  constexpr auto AsmFmulx = ASM_INSN_WRAP_FUNC_W_RES_WW_ARG("fmulx %0.4s, %1.4s, %2.s[2]");
+  constexpr auto AsmFmulx = ASM_INSN_WRAP_FUNC_W_RES_WX_ARG("fmulx %0.4s, %1.4s, %2.s[2]");
   __uint128_t arg1 = MakeF32x4(2.0f, 3.0f, 5.0f, 7.0f);
   __uint128_t arg2 = MakeF32x4(11.0f, 13.0f, 17.0f, 19.0f);
   ASSERT_EQ(AsmFmulx(arg1, arg2), MakeF32x4(34.0f, 51.0f, 85.0f, 119.0f));
 }
 
 TEST(Arm64InsnTest, MulExtendedF64IndexedElem) {
-  constexpr auto AsmFmulx = ASM_INSN_WRAP_FUNC_W_RES_WW_ARG("fmulx %d0, %d1, %2.d[1]");
+  constexpr auto AsmFmulx = ASM_INSN_WRAP_FUNC_W_RES_WX_ARG("fmulx %d0, %d1, %2.d[1]");
   __uint128_t arg1 = MakeF64x2(2.0, 3.0);
   __uint128_t arg2 = MakeF64x2(5.0, 4.0);
   ASSERT_EQ(AsmFmulx(arg1, arg2), std::bit_cast<uint64_t>(8.0));
 }
 
 TEST(Arm64InsnTest, MulF32IndexedElem) {
-  constexpr auto AsmFmul = ASM_INSN_WRAP_FUNC_W_RES_WW_ARG("fmul %s0, %s1, %2.s[2]");
+  constexpr auto AsmFmul = ASM_INSN_WRAP_FUNC_W_RES_WX_ARG("fmul %s0, %s1, %2.s[2]");
   __uint128_t arg1 = MakeF32x4(2.0f, 3.0f, 5.0f, 7.0f);
   __uint128_t arg2 = MakeF32x4(11.0f, 13.0f, 17.0f, 19.0f);
   ASSERT_EQ(AsmFmul(arg1, arg2), std::bit_cast<uint32_t>(34.0f));
@@ -4411,12 +4456,12 @@ TEST(Arm64InsnTest, MulF32x4) {
 TEST(Arm64InsnTest, MulF32x4ByScalar) {
   __uint128_t arg1 = MakeF32x4(2.0f, 3.0f, 4.0f, 5.0f);
   __uint128_t arg2 = MakeF32x4(6.0f, 7.0f, 8.0f, 9.0f);
-  __uint128_t res = ASM_INSN_WRAP_FUNC_W_RES_WW_ARG("fmul %0.4s, %1.4s, %2.s[3]")(arg1, arg2);
+  __uint128_t res = ASM_INSN_WRAP_FUNC_W_RES_WX_ARG("fmul %0.4s, %1.4s, %2.s[3]")(arg1, arg2);
   ASSERT_EQ(res, MakeF32x4(18.0f, 27.0f, 36.0f, 45.0f));
 }
 
 TEST(Arm64InsnTest, MulF64IndexedElem) {
-  constexpr auto AsmFmul = ASM_INSN_WRAP_FUNC_W_RES_WW_ARG("fmul %d0, %d1, %2.d[1]");
+  constexpr auto AsmFmul = ASM_INSN_WRAP_FUNC_W_RES_WX_ARG("fmul %d0, %d1, %2.d[1]");
   __uint128_t arg1 = MakeF64x2(2.0, 3.0);
   __uint128_t arg2 = MakeF64x2(5.0, 4.0);
   ASSERT_EQ(AsmFmul(arg1, arg2), std::bit_cast<uint64_t>(8.0));
@@ -4432,7 +4477,7 @@ TEST(Arm64InsnTest, MulF64x2) {
 TEST(Arm64InsnTest, MulF64x2ByScalar) {
   __uint128_t arg1 = MakeF64x2(2.0, 3.0);
   __uint128_t arg2 = MakeF64x2(5.0, 4.0);
-  __uint128_t res = ASM_INSN_WRAP_FUNC_W_RES_WW_ARG("fmul %0.2d, %1.2d, %2.d[1]")(arg1, arg2);
+  __uint128_t res = ASM_INSN_WRAP_FUNC_W_RES_WX_ARG("fmul %0.2d, %1.2d, %2.d[1]")(arg1, arg2);
   ASSERT_EQ(res, MakeF64x2(8.0, 12.0));
 }
 
@@ -4461,9 +4506,11 @@ TEST(Arm64InsnTest, MulNegFp32) {
   const __uint128_t kExpectedUp = MakeUInt128(std::bit_cast<uint32_t>(-0x0400'4008p0f), 0U);
 
   ASSERT_EQ(AsmFnmul(op1, op2, kFpcrRModeTieEven), kExpectedDown);
+#ifndef VIXL_INCLUDE_SIMULATOR_AARCH64
   ASSERT_EQ(AsmFnmul(op1, op2, kFpcrRModePosInf), kExpectedUp);
   ASSERT_EQ(AsmFnmul(op1, op2, kFpcrRModeNegInf), kExpectedDown);
   ASSERT_EQ(AsmFnmul(op1, op2, kFpcrRModeZero), kExpectedDown);
+#endif
 }
 
 TEST(Arm64InsnTest, MulNegFp64) {
@@ -4479,13 +4526,15 @@ TEST(Arm64InsnTest, MulNegFp64) {
       MakeUInt128(std::bit_cast<uint64_t>(-0x0040'0000'1000'0004p0), 0U);
 
   ASSERT_EQ(AsmFnmul(op1, op2, kFpcrRModeTieEven), kExpectedDown);
+#ifndef VIXL_INCLUDE_SIMULATOR_AARCH64
   ASSERT_EQ(AsmFnmul(op1, op2, kFpcrRModePosInf), kExpectedUp);
   ASSERT_EQ(AsmFnmul(op1, op2, kFpcrRModeNegInf), kExpectedDown);
   ASSERT_EQ(AsmFnmul(op1, op2, kFpcrRModeZero), kExpectedDown);
+#endif
 }
 
 TEST(Arm64InsnTest, MulSubF32IndexedElem) {
-  constexpr auto AsmFmls = ASM_INSN_WRAP_FUNC_W_RES_WW0_ARG("fmls %s0, %s1, %2.s[2]");
+  constexpr auto AsmFmls = ASM_INSN_WRAP_FUNC_W_RES_WX0_ARG("fmls %s0, %s1, %2.s[2]");
   __uint128_t arg1 = MakeF32x4(2.0f, 1.0f, 4.0f, 3.0f);
   __uint128_t arg2 = MakeF32x4(4.0f, 3.0f, 2.0f, 1.0f);
   __uint128_t arg3 = MakeF32x4(8.0f, 3.0f, 1.0f, 2.0f);
@@ -4502,7 +4551,7 @@ TEST(Arm64InsnTest, MulSubF32x4) {
 }
 
 TEST(Arm64InsnTest, MulSubF32x4IndexedElem) {
-  constexpr auto AsmFmls = ASM_INSN_WRAP_FUNC_W_RES_WW0_ARG("fmls %0.4s, %1.4s, %2.s[2]");
+  constexpr auto AsmFmls = ASM_INSN_WRAP_FUNC_W_RES_WX0_ARG("fmls %0.4s, %1.4s, %2.s[2]");
   __uint128_t arg1 = MakeF32x4(1.0f, 2.0f, 4.0f, 3.0f);
   __uint128_t arg2 = MakeF32x4(3.0f, 1.0f, 2.0f, 4.0f);
   __uint128_t arg3 = MakeF32x4(2.0f, 3.0f, 1.0f, 2.0f);
@@ -4510,7 +4559,7 @@ TEST(Arm64InsnTest, MulSubF32x4IndexedElem) {
 }
 
 TEST(Arm64InsnTest, MulSubF64IndexedElem) {
-  constexpr auto AsmFmls = ASM_INSN_WRAP_FUNC_W_RES_WW0_ARG("fmls %d0, %d1, %2.d[1]");
+  constexpr auto AsmFmls = ASM_INSN_WRAP_FUNC_W_RES_WX0_ARG("fmls %d0, %d1, %2.d[1]");
   __uint128_t arg1 = MakeF64x2(2.0, 5.0);
   __uint128_t arg2 = MakeF64x2(4.0, 1.0);
   __uint128_t arg3 = MakeF64x2(6.0, 7.0f);
@@ -4580,7 +4629,7 @@ TEST(Arm64InsnTest, MultiplyAndAccumulateI16x4IndexedElem) {
   __uint128_t arg1 = MakeUInt128(0x4143'3345'4776'2416ULL, 0x8625'1898'3569'4855ULL);
   __uint128_t arg2 = MakeUInt128(0x5346'4620'8046'6842ULL, 0x5906'9491'2933'1367ULL);
   __uint128_t arg3 = MakeUInt128(0x0355'8764'0247'4964ULL, 0x7326'3914'1992'7260ULL);
-  __uint128_t res = ASM_INSN_WRAP_FUNC_W_RES_WW0_ARG("mla %0.4h, %1.4h, %2.h[0]")(arg1, arg2, arg3);
+  __uint128_t res = ASM_INSN_WRAP_FUNC_W_RES_WX0_ARG("mla %0.4h, %1.4h, %2.h[0]")(arg1, arg2, arg3);
   ASSERT_EQ(res, MakeUInt128(0x0e9b'c72e'5eb3'8710ULL, 0x0000'0000'0000'0000ULL));
 }
 
@@ -4588,7 +4637,7 @@ TEST(Arm64InsnTest, MultiplyAndAccumulateI32x2IndexedElemPosition2) {
   __uint128_t arg1 = MakeUInt128(0x1431'4298'0919'0659ULL, 0x2509'3722'1696'4615ULL);
   __uint128_t arg2 = MakeUInt128(0x2686'8386'8942'7741ULL, 0x5599'1855'9252'4595ULL);
   __uint128_t arg3 = MakeUInt128(0x6099'1246'0805'1243ULL, 0x8843'9045'1244'1365ULL);
-  __uint128_t res = ASM_INSN_WRAP_FUNC_W_RES_WW0_ARG("mla %0.2s, %1.2s, %2.s[2]")(arg1, arg2, arg3);
+  __uint128_t res = ASM_INSN_WRAP_FUNC_W_RES_WX0_ARG("mla %0.2s, %1.2s, %2.s[2]")(arg1, arg2, arg3);
   ASSERT_EQ(res, MakeUInt128(0x6ce7'ccbe'dccd'c110ULL, 0x0000'0000'0000'0000ULL));
 }
 
@@ -4604,7 +4653,7 @@ TEST(Arm64InsnTest, MultiplyAndSubtractI16x4IndexedElem) {
   __uint128_t arg1 = MakeUInt128(0x8297'4555'7067'4983ULL, 0x8505'4945'8858'6926ULL);
   __uint128_t arg2 = MakeUInt128(0x6549'9119'8818'3479ULL, 0x7753'5663'6980'7426ULL);
   __uint128_t arg3 = MakeUInt128(0x4524'9192'1732'1721ULL, 0x4772'3501'4144'1973ULL);
-  __uint128_t res = ASM_INSN_WRAP_FUNC_W_RES_WW0_ARG("mls %0.4h, %1.4h, %2.h[1]")(arg1, arg2, arg3);
+  __uint128_t res = ASM_INSN_WRAP_FUNC_W_RES_WX0_ARG("mls %0.4h, %1.4h, %2.h[1]")(arg1, arg2, arg3);
   ASSERT_EQ(res, MakeUInt128(0xcefc'e99a'd58a'9ad9ULL, 0x0000'0000'0000'0000ULL));
 }
 
@@ -4619,7 +4668,7 @@ TEST(Arm64InsnTest, MultiplyAndSubtractI8x8) {
 TEST(Arm64InsnTest, MultiplyI32x4IndexedElem) {
   __uint128_t arg1 = MakeUInt128(0x143'3345'4776'2416ULL, 0x8625'1898'3569'4855ULL);
   __uint128_t arg2 = MakeUInt128(0x627'2327'9178'6085ULL, 0x7843'8382'7967'9766ULL);
-  __uint128_t res = ASM_INSN_WRAP_FUNC_W_RES_WW_ARG("mul %0.4s, %1.4s, %2.s[1]")(arg1, arg2);
+  __uint128_t res = ASM_INSN_WRAP_FUNC_W_RES_WX_ARG("mul %0.4s, %1.4s, %2.s[1]")(arg1, arg2);
   ASSERT_EQ(res, MakeUInt128(0xcec2'3e83'0d48'815aULL, 0xd12b'8728'8ae0'a3f3ULL));
 }
 
@@ -4731,7 +4780,9 @@ TEST(Arm64InsnTest, NegMulAddFp64) {
       std::bit_cast<uint64_t>(2.5), std::bit_cast<uint64_t>(2.0), std::bit_cast<uint64_t>(-5.0));
   ASSERT_EQ(res2, MakeF64x2(0.0, 0));
 }
+#endif  // !defined(BERBERIS_MAIN_ARM64_SHARD) || BERBERIS_MAIN_ARM64_SHARD == 8
 
+#if !defined(BERBERIS_MAIN_ARM64_SHARD) || BERBERIS_MAIN_ARM64_SHARD == 10
 TEST(Arm64InsnTest, NegMulSubFp64) {
   constexpr auto AsmFnmsub = ASM_INSN_WRAP_FUNC_W_RES_WWW_ARG("fnmsub %d0, %d1, %d2, %d3");
 
@@ -5344,7 +5395,9 @@ TEST(Arm64InsnTest, ScalarPairwiseAddInt8x2) {
   __uint128_t res = ASM_INSN_WRAP_FUNC_W_RES_W_ARG("addp %d0, %1.2d")(arg);
   ASSERT_EQ(res, MakeUInt128(0xd47c'914d'7548'5a50ULL, 0x0000'0000'0000'0000ULL));
 }
+#endif  // !defined(BERBERIS_MAIN_ARM64_SHARD) || BERBERIS_MAIN_ARM64_SHARD == 10
 
+#if !defined(BERBERIS_MAIN_ARM64_SHARD) || BERBERIS_MAIN_ARM64_SHARD == 11
 TEST(Arm64InsnTest, ShiftLeftInsertInt64x1) {
   __uint128_t arg1 = MakeUInt128(0x3763'5269'6934'4354ULL, 0x4004'7306'7198'8689ULL);
   __uint128_t arg2 = MakeUInt128(0x6369'4985'6730'2175ULL, 0x2313'2529'2653'7589ULL);
@@ -5708,7 +5761,9 @@ TEST(Arm64InsnTest, SignedMultiplyAddLongInt8x8Upper) {
       ASM_INSN_WRAP_FUNC_W_RES_WW0_ARG("smlal2 %0.8h, %1.16b, %2.16b")(arg1, arg2, arg3);
   ASSERT_EQ(res, MakeUInt128(0x5a69'2937'32c3'0119ULL, 0x0b1f'6288'a12c'6e89ULL));
 }
+#endif  // !defined(BERBERIS_MAIN_ARM64_SHARD) || BERBERIS_MAIN_ARM64_SHARD == 11
 
+#if !defined(BERBERIS_MAIN_ARM64_SHARD) || BERBERIS_MAIN_ARM64_SHARD == 12
 TEST(Arm64InsnTest, SignedMultiplyLongInt16x4IndexedElem) {
   __uint128_t arg1 = MakeUInt128(0x9293'4595'8897'0695ULL, 0x3653'4940'6034'0216ULL);
   __uint128_t arg2 = MakeUInt128(0x6544'3755'8900'4563ULL, 0x2882'2505'4525'5640ULL);
@@ -5754,7 +5809,7 @@ TEST(Arm64InsnTest, SignedMultiplyLongInt32x2IndexedElem) {
 TEST(Arm64InsnTest, SignedMultiplyLongInt32x2IndexedElemUpper) {
   __uint128_t arg1 = MakeUInt128(0x9279'0682'1207'3883ULL, 0x7781'4233'5628'2360ULL);
   __uint128_t arg2 = MakeUInt128(0x8963'2080'6822'2468ULL, 0x0122'4826'1177'1858ULL);
-  __uint128_t res = ASM_INSN_WRAP_FUNC_W_RES_WW_ARG("smull2 %0.2d, %1.4s, %2.s[0]")(arg1, arg2);
+  __uint128_t res = ASM_INSN_WRAP_FUNC_W_RES_WX_ARG("smull2 %0.2d, %1.4s, %2.s[0]")(arg1, arg2);
   ASSERT_EQ(res, MakeUInt128(0x230b'cbf4'5807'df00ULL, 0x309c'730e'3c98'10b8ULL));
 }
 
@@ -6354,8 +6409,11 @@ TEST(Arm64InsnTest, SignedSaturatingDoublingMultiplyHighHalf16x1IndexedElem) {
   ASSERT_Q_BIT(fpsr2);
 }
 
+#endif  // !defined(BERBERIS_MAIN_ARM64_SHARD) || BERBERIS_MAIN_ARM64_SHARD == 12
+
 class FpcrBitSupport : public testing::TestWithParam<uint64_t> {};
 
+#if !defined(BERBERIS_MAIN_ARM64_SHARD) || BERBERIS_MAIN_ARM64_SHARD == 12
 TEST(Arm64InsnTest, SignedSaturatingDoublingMultiplyHighHalf16x4) {
   constexpr auto AsmSqdmulh = ASM_INSN_WRAP_FUNC_WQ_RES_WW_ARG("sqdmulh %0.4h, %2.4h, %3.4h");
 
@@ -6483,7 +6541,9 @@ TEST(Arm64InsnTest, SignedSaturatingDoublingMultiplyHighHalf32x2IndexedElem) {
   ASSERT_EQ(res2, MakeU32x4(0x7fff'ffffUL, 0xffff'fffcUL, 0x0UL, 0x0UL));
   ASSERT_Q_BIT(fpsr2);
 }
+#endif  // !defined(BERBERIS_MAIN_ARM64_SHARD) || BERBERIS_MAIN_ARM64_SHARD == 12
 
+#if !defined(BERBERIS_MAIN_ARM64_SHARD) || BERBERIS_MAIN_ARM64_SHARD == 13
 TEST(Arm64InsnTest, SignedSaturatingDoublingMultiplyHighHalf32x4) {
   constexpr auto AsmSqdmulh = ASM_INSN_WRAP_FUNC_WQ_RES_WW_ARG("sqdmulh %0.4s, %2.4s, %3.4s");
 
@@ -7461,7 +7521,9 @@ TEST(Arm64InsnTest, SignedSaturatingRoundingShiftRightNarrowInt16x8) {
   ASSERT_EQ(res3, MakeUInt128(0x0000'0000'0000'0080ULL, 0x0000'0000'0000'0000ULL));
   ASSERT_Q_BIT(fpsr3);
 }
+#endif  // !defined(BERBERIS_MAIN_ARM64_SHARD) || BERBERIS_MAIN_ARM64_SHARD == 13
 
+#if !defined(BERBERIS_MAIN_ARM64_SHARD) || BERBERIS_MAIN_ARM64_SHARD == 14
 TEST(Arm64InsnTest, SignedSaturatingRoundingShiftRightNarrowInt16x8Upper) {
   constexpr auto AsmSqrshrn2 = ASM_INSN_WRAP_FUNC_WQ_RES_W0_ARG("sqrshrn2 %0.16b, %2.8h, #4");
 
@@ -8172,7 +8234,9 @@ TEST(Arm64InsnTest, Store4MultipleInt32x4) {
   ASSERT_EQ(res[2], MakeUInt128(0x4377'5533'1637'4445ULL, 0x1757'0581'2899'4929ULL));
   ASSERT_EQ(res[3], MakeUInt128(0x5262'1468'5078'9881ULL, 0x6511'3837'5247'1332ULL));
 }
+#endif  // !defined(BERBERIS_MAIN_ARM64_SHARD) || BERBERIS_MAIN_ARM64_SHARD == 14
 
+#if !defined(BERBERIS_MAIN_ARM64_SHARD) || BERBERIS_MAIN_ARM64_SHARD == 15
 TEST(Arm64InsnTest, Store4MultipleInt64x2) {
   static constexpr __uint128_t arg[4] = {
       MakeUInt128(0x9644'3863'6535'2069ULL, 0x4377'5533'1637'4445ULL),
@@ -8679,7 +8743,9 @@ TEST(Arm64InsnTest, UnsignedAddAccumulateLongPairwiseInt8x16) {
   __uint128_t res = ASM_INSN_WRAP_FUNC_W_RES_W0_ARG("uadalp %0.8h, %1.16b")(arg1, arg2);
   ASSERT_EQ(res, MakeUInt128(0x52e2'66b2'3976'51acULL, 0x6402'6413'6808'15bcULL));
 }
+#endif  // !defined(BERBERIS_MAIN_ARM64_SHARD) || BERBERIS_MAIN_ARM64_SHARD == 15
 
+#if !defined(BERBERIS_MAIN_ARM64_SHARD) || BERBERIS_MAIN_ARM64_SHARD == 16
 TEST(Arm64InsnTest, UnsignedAddLong) {
   __uint128_t arg1 = MakeUInt128(0x3126'0595'0577'7727ULL, 0x5424'7124'1648'3128ULL);
   __uint128_t arg2 = MakeUInt128(0x3298'2072'3617'5057ULL, 0x4673'8701'2820'9575ULL);
@@ -9051,7 +9117,9 @@ TEST(Arm64InsnTest, UnsignedRoundingShiftRightInt64x1) {
   __uint128_t res = ASM_INSN_WRAP_FUNC_W_RES_W_ARG("urshr %d0, %d1, #33")(arg);
   ASSERT_EQ(res, MakeUInt128(0x0000'0000'4b89'aa91ULL, 0x0000'0000'0000'0000ULL));
 }
+#endif  // !defined(BERBERIS_MAIN_ARM64_SHARD) || BERBERIS_MAIN_ARM64_SHARD == 16
 
+#if !defined(BERBERIS_MAIN_ARM64_SHARD) || BERBERIS_MAIN_ARM64_SHARD == 17
 TEST(Arm64InsnTest, UnsignedRoundingShiftRightInt64x2) {
   __uint128_t arg = MakeUInt128(0x6653'3985'7388'8786ULL, 0x6147'6294'4341'4010ULL);
   __uint128_t res = ASM_INSN_WRAP_FUNC_W_RES_W_ARG("urshr %0.2d, %1.2d, #34")(arg);
@@ -9540,9 +9608,10 @@ TEST(Arm64InsnTest, UnsignedSubWideUpper) {
 }
 
 TEST(Arm64InsnTest, UseV31) {
-  constexpr auto UseV31 = ASM_INSN_WRAP_FUNC_W_RES(
+  constexpr auto UseV31 = ASM_INSN_WRAP_FUNC_W_RES_CLOBBER(
       "movi v31.2d, #0xffffffffffffffff\n\t"
-      "mov %0.16b, v31.16b");
+      "mov %0.16b, v31.16b",
+      ("v31"));
   ASSERT_EQ(UseV31(), MakeUInt128(~0ULL, ~0ULL));
 }
 
@@ -9671,5 +9740,7 @@ TEST(Arm64InsnTest, Zip2Int64x2) {
   __uint128_t res = ASM_INSN_WRAP_FUNC_W_RES_WW_ARG("uzp2 %0.2d, %1.2d, %2.2d")(arg1, arg2);
   ASSERT_EQ(res, MakeUInt128(0x6913'8107'2581'3781ULL, 0x8354'2511'8417'2136ULL));
 }
+
+#endif  // !defined(BERBERIS_MAIN_ARM64_SHARD) || BERBERIS_MAIN_ARM64_SHARD == 17
 
 }  // namespace

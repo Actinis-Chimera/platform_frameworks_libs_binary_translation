@@ -35,26 +35,10 @@ constexpr auto Fmov_w_s = ASM_INSN_WRAP_FUNC_R_RES_W_ARG("fmov %w0, %s1");
 constexpr auto Fmov_x_d = ASM_INSN_WRAP_FUNC_R_RES_W_ARG("fmov %x0, %d1");
 
 // --- FMOV (scalar, immediate) Tests ---
-auto Fmov_s_imm_1_0 = []() -> __uint128_t {
-  __uint128_t res;
-  asm("fmov %s0, #1.0" : "=w"(res));
-  return res;
-};
-auto Fmov_s_imm_neg2_0 = []() -> __uint128_t {
-  __uint128_t res;
-  asm("fmov %s0, #-2.0" : "=w"(res));
-  return res;
-};
-auto Fmov_d_imm_1_5 = []() -> __uint128_t {
-  __uint128_t res;
-  asm("fmov %d0, #1.5" : "=w"(res));
-  return res;
-};
-auto Fmov_d_imm_neg0_5 = []() -> __uint128_t {
-  __uint128_t res;
-  asm("fmov %d0, #-0.5" : "=w"(res));
-  return res;
-};
+constexpr auto Fmov_s_imm_1_0 = ASM_INSN_WRAP_FUNC_W_RES("fmov %s0, #1.0");
+constexpr auto Fmov_s_imm_neg2_0 = ASM_INSN_WRAP_FUNC_W_RES("fmov %s0, #-2.0");
+constexpr auto Fmov_d_imm_1_5 = ASM_INSN_WRAP_FUNC_W_RES("fmov %d0, #1.5");
+constexpr auto Fmov_d_imm_neg0_5 = ASM_INSN_WRAP_FUNC_W_RES("fmov %d0, #-0.5");
 
 TEST(Arm64InsnTest, Fmov_Scalar_SimdToSimd) {
   EXPECT_EQ(Fmov_s_s(MakeUInt128(AsU32(1.0f), 0)), MakeUInt128(AsU32(1.0f), 0));

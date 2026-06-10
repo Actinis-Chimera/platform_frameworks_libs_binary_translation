@@ -25,23 +25,9 @@ namespace {
 
 // --- ORR (vector, immediate) Tests ---
 
-auto Orr_2s_imm_55_lsl0 = [](__uint128_t initial) -> __uint128_t {
-  __uint128_t res = initial;
-  asm("orr %0.2s, #0x55, LSL #0" : "+w"(res));
-  return res;
-};
-
-auto Orr_4s_imm_aa_lsl8 = [](__uint128_t initial) -> __uint128_t {
-  __uint128_t res = initial;
-  asm("orr %0.4s, #0xaa, LSL #8" : "+w"(res));
-  return res;
-};
-
-auto Orr_8h_imm_55_lsl8 = [](__uint128_t initial) -> __uint128_t {
-  __uint128_t res = initial;
-  asm("orr %0.8h, #0x55, LSL #8" : "+w"(res));
-  return res;
-};
+auto Orr_2s_imm_55_lsl0 = ASM_INSN_WRAP_FUNC_W_RES_0_ARG("orr %0.2s, #0x55, LSL #0");
+auto Orr_4s_imm_aa_lsl8 = ASM_INSN_WRAP_FUNC_W_RES_0_ARG("orr %0.4s, #0xaa, LSL #8");
+auto Orr_8h_imm_55_lsl8 = ASM_INSN_WRAP_FUNC_W_RES_0_ARG("orr %0.8h, #0x55, LSL #8");
 
 TEST(Arm64InsnTest, Orr_Vector2S_Immediate) {
   __uint128_t arg = MakeU32x4(0x1234'5678U, 0x9abc'def0U, 0, 0);

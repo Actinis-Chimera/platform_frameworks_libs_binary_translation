@@ -139,37 +139,37 @@
         berberis::InterpretArm<ASM, "=r:r:r", "", std::tuple<uint64_t>>(std::tuple{arg1, arg2})); \
   }
 
-#define ASM_INSN_WRAP_FUNC_R_RES_RR_ARG_CLOBBER(ASM, CLOBBERS)                        \
-  [](uint64_t arg1, uint64_t arg2) -> uint64_t {                                      \
-    return std::get<0>(                                                               \
-        berberis::InterpretArm<ASM,                                                   \
-                               "=r:r:r",                                              \
-                               berberis::JoinLiterals<ASM_INSN_EXPAND CLOBBERS>(':'), \
-                               std::tuple<uint64_t>>(std::tuple{arg1, arg2}));        \
-  }
-
 #define ASM_INSN_WRAP_FUNC_R_RES_W_ARG(ASM)                                              \
   [](__uint128_t arg) -> uint64_t {                                                      \
     return std::get<0>(                                                                  \
         berberis::InterpretArm<ASM, "=r:w", "", std::tuple<uint64_t>>(std::tuple{arg})); \
   }
 
-#define ASM_INSN_WRAP_FUNC_R_RES_X_ARG(ASM)                                              \
-  [](__uint128_t arg) -> uint64_t {                                                      \
-    return std::get<0>(                                                                  \
-        berberis::InterpretArm<ASM, "=r:x", "", std::tuple<uint64_t>>(std::tuple{arg})); \
-  }
-
-#define ASM_INSN_WRAP_FUNC_R_RES_Y_ARG(ASM)                                              \
-  [](__uint128_t arg) -> uint64_t {                                                      \
-    return std::get<0>(                                                                  \
-        berberis::InterpretArm<ASM, "=r:y", "", std::tuple<uint64_t>>(std::tuple{arg})); \
+#define ASM_INSN_WRAP_FUNC_R_RES_W_ARG_CLOBBER(ASM, CLOBBERS)                                  \
+  [](__uint128_t arg) -> uint64_t {                                                            \
+    return std::get<0>(                                                                        \
+        berberis::InterpretArm<ASM, "=r:w", CLOBBERS, std::tuple<uint64_t>>(std::tuple{arg})); \
   }
 
 #define ASM_INSN_WRAP_FUNC_R_RES_WW_ARG(ASM)                                                      \
   [](__uint128_t arg1, __uint128_t arg2) -> uint64_t {                                            \
     return std::get<0>(                                                                           \
         berberis::InterpretArm<ASM, "=r:w:w", "", std::tuple<uint64_t>>(std::tuple{arg1, arg2})); \
+  }
+
+#define ASM_INSN_WRAP_FUNC_R_RES_WW_ARG_CLOBBER(ASM, CLOBBERS)                                \
+  [](__uint128_t arg1, __uint128_t arg2) -> uint64_t {                                        \
+    return std::get<0>(berberis::InterpretArm<ASM, "=r:w:w", CLOBBERS, std::tuple<uint64_t>>( \
+        std::tuple{arg1, arg2}));                                                             \
+  }
+
+#define ASM_INSN_WRAP_FUNC_W_RES_FWW_ARG(ASM)                                                     \
+  [](uint64_t nzcv, __uint128_t arg1, __uint128_t arg2) -> __uint128_t {                          \
+    return std::get<0>(                                                                           \
+        berberis::InterpretArm<"msr nzcv, %x1\n\t" ASM,                                           \
+                               "=w:+r:w:w",                                                       \
+                               "cc",                                                              \
+                               std::tuple<__uint128_t, uint64_t>>(std::tuple{nzcv, arg1, arg2})); \
   }
 
 // clang-format off
@@ -274,6 +274,15 @@
         berberis::InterpretArm<ASM, "=w", "", std::tuple<__uint128_t>>(std::tuple<>{})); \
   }
 
+#define ASM_INSN_WRAP_FUNC_W_RES_CLOBBER(ASM, CLOBBERS)                               \
+  []() -> __uint128_t {                                                               \
+    return std::get<0>(                                                               \
+        berberis::InterpretArm<ASM,                                                   \
+                               "=w",                                                  \
+                               berberis::JoinLiterals<ASM_INSN_EXPAND CLOBBERS>(':'), \
+                               std::tuple<__uint128_t>>(std::tuple<>{}));             \
+  }
+
 #define ASM_INSN_WRAP_FUNC_W_RES_0_ARG(ASM)                                                 \
   [](__uint128_t arg) -> __uint128_t {                                                      \
     return std::get<0>(                                                                     \
@@ -339,33 +348,9 @@
         berberis::InterpretArm<ASM, "=w:w", "", std::tuple<__uint128_t>>(std::tuple{arg})); \
   }
 
-#define ASM_INSN_WRAP_FUNC_W_RES_X_ARG(ASM)                                                 \
-  [](__uint128_t arg) -> __uint128_t {                                                      \
-    return std::get<0>(                                                                     \
-        berberis::InterpretArm<ASM, "=w:x", "", std::tuple<__uint128_t>>(std::tuple{arg})); \
-  }
-
-#define ASM_INSN_WRAP_FUNC_W_RES_Y_ARG(ASM)                                                 \
-  [](__uint128_t arg) -> __uint128_t {                                                      \
-    return std::get<0>(                                                                     \
-        berberis::InterpretArm<ASM, "=w:y", "", std::tuple<__uint128_t>>(std::tuple{arg})); \
-  }
-
 #define ASM_INSN_WRAP_FUNC_W_RES_W0_ARG(ASM)                                               \
   [](__uint128_t arg1, __uint128_t arg2) -> __uint128_t {                                  \
     return std::get<0>(berberis::InterpretArm<ASM, "=w:w:0", "", std::tuple<__uint128_t>>( \
-        std::tuple{arg1, arg2}));                                                          \
-  }
-
-#define ASM_INSN_WRAP_FUNC_W_RES_X0_ARG(ASM)                                               \
-  [](__uint128_t arg1, __uint128_t arg2) -> __uint128_t {                                  \
-    return std::get<0>(berberis::InterpretArm<ASM, "=w:x:0", "", std::tuple<__uint128_t>>( \
-        std::tuple{arg1, arg2}));                                                          \
-  }
-
-#define ASM_INSN_WRAP_FUNC_W_RES_Y0_ARG(ASM)                                               \
-  [](__uint128_t arg1, __uint128_t arg2) -> __uint128_t {                                  \
-    return std::get<0>(berberis::InterpretArm<ASM, "=w:y:0", "", std::tuple<__uint128_t>>( \
         std::tuple{arg1, arg2}));                                                          \
   }
 

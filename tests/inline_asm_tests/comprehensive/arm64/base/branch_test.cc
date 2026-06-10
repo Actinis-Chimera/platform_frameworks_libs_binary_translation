@@ -107,12 +107,13 @@ TEST(Arm64InsnTest, Bl_And_Ret) {
 // --- BR (Branch to Register) Tests ---
 
 TEST(Arm64InsnTest, Br) {
-  constexpr auto Br = ASM_INSN_WRAP_FUNC_R_RES(
+  constexpr auto Br = ASM_INSN_WRAP_FUNC_R_RES_CLOBBER(
       "mov %x0, #1\n\t"
       "adr x9, 2f\n\t"
       "br x9\n\t"
       "mov %x0, #2\n\t"
-      "2:\n\t");
+      "2:\n\t",
+      ("x9"));
   EXPECT_EQ(Br(), 1U);
 }
 

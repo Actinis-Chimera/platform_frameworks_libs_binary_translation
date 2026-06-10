@@ -362,6 +362,8 @@ TEST(Arm64InsnTest, AbdF64PreciseNaN) {
   ASSERT_EQ(AsmFabd(arg1, arg2), kDefaultNaN64AsInteger);
 }
 
+#ifndef VIXL_INCLUDE_SIMULATOR_AARCH64
+
 TEST(Arm64InsnTest, DivFp32FlushToZero) {
   constexpr auto AsmFdiv = ASM_INSN_WRAP_FUNC_W_RES_WWC_ARG("fdiv %s0, %s1, %s2");
 
@@ -439,5 +441,7 @@ TEST(Arm64InsnTest, AddFp64FpStatusUfe) {
   ASSERT_EQ(fpsr, kFpsrUfcBit | kFpsrIxcBit)
       << "UFE should be set upon underflow (as well as IXC).";
 }
+
+#endif
 
 }  // namespace

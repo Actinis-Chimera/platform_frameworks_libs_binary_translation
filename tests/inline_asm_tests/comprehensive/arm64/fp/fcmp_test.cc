@@ -26,21 +26,25 @@ namespace {
 
 // --- FCMP (Floating-point Compare) Tests ---
 
-constexpr auto Fcmp_s = ASM_INSN_WRAP_FUNC_R_RES_WW_ARG(
+constexpr auto Fcmp_s = ASM_INSN_WRAP_FUNC_R_RES_WW_ARG_CLOBBER(
     "fcmp %s1, %s2\n\t"
-    "mrs %x0, nzcv");
+    "mrs %x0, nzcv",
+    ("cc"));
 
-constexpr auto Fcmp_d = ASM_INSN_WRAP_FUNC_R_RES_WW_ARG(
+constexpr auto Fcmp_d = ASM_INSN_WRAP_FUNC_R_RES_WW_ARG_CLOBBER(
     "fcmp %d1, %d2\n\t"
-    "mrs %x0, nzcv");
+    "mrs %x0, nzcv",
+    ("cc"));
 
-constexpr auto Fcmp_s_zero = ASM_INSN_WRAP_FUNC_R_RES_W_ARG(
+constexpr auto Fcmp_s_zero = ASM_INSN_WRAP_FUNC_R_RES_W_ARG_CLOBBER(
     "fcmp %s1, #0.0\n\t"
-    "mrs %x0, nzcv");
+    "mrs %x0, nzcv",
+    ("cc"));
 
-constexpr auto Fcmp_d_zero = ASM_INSN_WRAP_FUNC_R_RES_W_ARG(
+constexpr auto Fcmp_d_zero = ASM_INSN_WRAP_FUNC_R_RES_W_ARG_CLOBBER(
     "fcmp %d1, #0.0\n\t"
-    "mrs %x0, nzcv");
+    "mrs %x0, nzcv",
+    ("cc"));
 
 // --- FCCMP (Floating-point Conditional Compare) Tests ---
 constexpr auto Fccmp_s_eq_5 = ASM_INSN_WRAP_FUNC_F_RES_WWF_ARG("fccmp %s1, %s2, #5, eq");
