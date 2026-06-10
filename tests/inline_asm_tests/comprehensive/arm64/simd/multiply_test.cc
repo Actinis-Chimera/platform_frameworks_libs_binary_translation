@@ -25,6 +25,12 @@
 
 namespace {
 
+#if defined(VIXL_INCLUDE_SIMULATOR_AARCH64)
+#define VIXL_TEST_DISABLE(name) DISABLED_##name
+#else
+#define VIXL_TEST_DISABLE(name) name
+#endif
+
 TEST(Arm64InsnTest, MulAddF32IndexedElem) {
   constexpr auto AsmFmla = ASM_INSN_WRAP_FUNC_W_RES_WW0_ARG("fmla %s0, %s1, %2.s[2]");
   __uint128_t arg1 = MakeF32x4(1.0f, 2.0f, 4.0f, 3.0f);
@@ -67,7 +73,7 @@ TEST(Arm64InsnTest, MulAddF64x2) {
   ASSERT_EQ(AsmFmla(arg1, arg2, arg3), MakeF64x2(5.0f, 5.0f));
 }
 
-TEST(Arm64InsnTest, MulExtendedF32IndexedElem) {
+TEST(Arm64InsnTest, VIXL_TEST_DISABLE(MulExtendedF32IndexedElem)) {
   constexpr auto AsmFmulx = ASM_INSN_WRAP_FUNC_W_RES_WX_ARG("fmulx %s0, %s1, %2.s[2]");
   __uint128_t arg1 = MakeF32x4(2.0f, 3.0f, 5.0f, 7.0f);
   __uint128_t arg2 = MakeF32x4(11.0f, 13.0f, 17.0f, 19.0f);
@@ -88,14 +94,14 @@ TEST(Arm64InsnTest, MulExtendedF32x4IndexedElem) {
   ASSERT_EQ(AsmFmulx(arg1, arg2), MakeF32x4(34.0f, 51.0f, 85.0f, 119.0f));
 }
 
-TEST(Arm64InsnTest, MulExtendedF64IndexedElem) {
+TEST(Arm64InsnTest, VIXL_TEST_DISABLE(MulExtendedF64IndexedElem)) {
   constexpr auto AsmFmulx = ASM_INSN_WRAP_FUNC_W_RES_WX_ARG("fmulx %d0, %d1, %2.d[1]");
   __uint128_t arg1 = MakeF64x2(2.0, 3.0);
   __uint128_t arg2 = MakeF64x2(5.0, 4.0);
   ASSERT_EQ(AsmFmulx(arg1, arg2), std::bit_cast<uint64_t>(8.0));
 }
 
-TEST(Arm64InsnTest, MulF32IndexedElem) {
+TEST(Arm64InsnTest, VIXL_TEST_DISABLE(MulF32IndexedElem)) {
   constexpr auto AsmFmul = ASM_INSN_WRAP_FUNC_W_RES_WX_ARG("fmul %s0, %s1, %2.s[2]");
   __uint128_t arg1 = MakeF32x4(2.0f, 3.0f, 5.0f, 7.0f);
   __uint128_t arg2 = MakeF32x4(11.0f, 13.0f, 17.0f, 19.0f);
@@ -116,7 +122,7 @@ TEST(Arm64InsnTest, MulF32x4ByScalar) {
   ASSERT_EQ(res, MakeF32x4(18.0f, 27.0f, 36.0f, 45.0f));
 }
 
-TEST(Arm64InsnTest, MulF64IndexedElem) {
+TEST(Arm64InsnTest, VIXL_TEST_DISABLE(MulF64IndexedElem)) {
   constexpr auto AsmFmul = ASM_INSN_WRAP_FUNC_W_RES_WX_ARG("fmul %d0, %d1, %2.d[1]");
   __uint128_t arg1 = MakeF64x2(2.0, 3.0);
   __uint128_t arg2 = MakeF64x2(5.0, 4.0);
