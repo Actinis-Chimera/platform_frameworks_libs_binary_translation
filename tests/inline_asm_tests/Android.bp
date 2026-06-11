@@ -111,6 +111,7 @@ filegroup {
         "comprehensive/arm64/simd/load_multiple_test.cc",
         "comprehensive/arm64/simd/logical_test.cc",
         "comprehensive/arm64/simd/min_max_test.cc",
+        "comprehensive/arm64/simd/move_test.cc",
         "comprehensive/arm64/simd/mvn_test.cc",
         "comprehensive/arm64/simd/multiply_test.cc",
         "comprehensive/arm64/simd/narrow_high_test.cc",
