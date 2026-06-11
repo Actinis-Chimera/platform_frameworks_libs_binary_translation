@@ -31,8 +31,6 @@ namespace {
 #define VIXL_TEST_DISABLE(name) name
 #endif
 
-#if !defined(BERBERIS_MAIN_ARM64_SHARD) || BERBERIS_MAIN_ARM64_SHARD == 1
-
 TEST(Arm64InsnTest, AbsF32) {
   uint32_t arg = 0xc127'3333U;  // -10.45 in float
   __uint128_t res = ASM_INSN_WRAP_FUNC_W_RES_W_ARG("fabs %s0, %s1")(arg);
@@ -96,22 +94,6 @@ TEST(Arm64InsnTest, AesMixColumns) {
   __uint128_t res = ASM_INSN_WRAP_FUNC_W_RES_W_ARG("aesmc %0.16b, %1.16b")(arg);
   ASSERT_EQ(res, MakeUInt128(0x7711'4422'dd33'aa44ULL, 0x3355'0066'9277'6d88ULL));
 }
-
-#endif  // !defined(BERBERIS_MAIN_ARM64_SHARD) || BERBERIS_MAIN_ARM64_SHARD == 1
-
-#if !defined(BERBERIS_MAIN_ARM64_SHARD) || BERBERIS_MAIN_ARM64_SHARD == 2
-
-#endif  // !defined(BERBERIS_MAIN_ARM64_SHARD) || BERBERIS_MAIN_ARM64_SHARD == 2
-
-#if !defined(BERBERIS_MAIN_ARM64_SHARD) || BERBERIS_MAIN_ARM64_SHARD == 3
-
-#endif  // !defined(BERBERIS_MAIN_ARM64_SHARD) || BERBERIS_MAIN_ARM64_SHARD == 3
-
-#if !defined(BERBERIS_MAIN_ARM64_SHARD) || BERBERIS_MAIN_ARM64_SHARD == 4
-
-#endif  // !defined(BERBERIS_MAIN_ARM64_SHARD) || BERBERIS_MAIN_ARM64_SHARD == 4
-
-#if !defined(BERBERIS_MAIN_ARM64_SHARD) || BERBERIS_MAIN_ARM64_SHARD == 5
 
 TEST(Arm64InsnTest, AsmRoundCurrentModeF32) {
   constexpr auto AsmFrinti = ASM_INSN_WRAP_FUNC_W_RES_WC_ARG("frinti %s0, %s1");
@@ -519,10 +501,6 @@ TEST(Arm64InsnTest, Cnt) {
   ASSERT_EQ(res, MakeUInt128(0x0304'0202'0503'0303ULL, 0x0502'0304'0206'0404ULL));
 }
 
-#endif  // !defined(BERBERIS_MAIN_ARM64_SHARD) || BERBERIS_MAIN_ARM64_SHARD == 5
-
-#if !defined(BERBERIS_MAIN_ARM64_SHARD) || BERBERIS_MAIN_ARM64_SHARD == 6
-
 TEST(Arm64InsnTest, CountLeadingSignBitsI8x8) {
   __uint128_t arg = MakeUInt128(0x8925'8923'5420'1995ULL, 0x6112'1290'2196'0864ULL);
   __uint128_t res = ASM_INSN_WRAP_FUNC_W_RES_W_ARG("cls %0.8b, %1.8b")(arg);
@@ -540,10 +518,6 @@ TEST(Arm64InsnTest, CountLeadingZerosI8x8) {
 
 #if !defined(VIXL_INCLUDE_SIMULATOR_AARCH64)
 #endif
-
-#endif  // !defined(BERBERIS_MAIN_ARM64_SHARD) || BERBERIS_MAIN_ARM64_SHARD == 6
-
-#if !defined(BERBERIS_MAIN_ARM64_SHARD) || BERBERIS_MAIN_ARM64_SHARD == 7
 
 TEST(Arm64InsnTest, VIXL_TEST_DISABLE(LdsmaxbZeroExtend)) {
   alignas(16) int8_t val = -128;  // 0x80
@@ -586,10 +560,6 @@ TEST(Arm64InsnTest, VIXL_TEST_DISABLE(LdsminhZeroExtend)) {
   ASSERT_EQ(val, -1);
 }
 
-#endif  // !defined(BERBERIS_MAIN_ARM64_SHARD) || BERBERIS_MAIN_ARM64_SHARD == 7
-
-#if !defined(BERBERIS_MAIN_ARM64_SHARD) || BERBERIS_MAIN_ARM64_SHARD == 8
-
 TEST(Arm64InsnTest, Lsr) {
   uint64_t arg = 0x3276'5618'0937'7344ULL;
   constexpr auto Lsr = ASM_INSN_WRAP_FUNC_R_RES_R_ARG("lsr %x0, %x1, #4");
@@ -604,10 +574,6 @@ TEST(Arm64InsnTest, VIXL_TEST_DISABLE(MovkZeroExtend)) {
   uint64_t res = Movk(0xffff'ffff'ffff'ffffULL);
   ASSERT_EQ(res, 0x0000'0000'beef'ffffULL);
 }
-
-#endif  // !defined(BERBERIS_MAIN_ARM64_SHARD) || BERBERIS_MAIN_ARM64_SHARD == 8
-
-#if !defined(BERBERIS_MAIN_ARM64_SHARD) || BERBERIS_MAIN_ARM64_SHARD == 9
 
 TEST(Arm64InsnTest, MulAddI64) {
   uint64_t arg1 = 12345;
@@ -660,14 +626,6 @@ TEST(Arm64InsnTest, NegateInt64x1) {
   ASSERT_EQ(AsmNeg(arg2), MakeUInt128(1ULL << 63, 0U));
 }
 
-#endif  // !defined(BERBERIS_MAIN_ARM64_SHARD) || BERBERIS_MAIN_ARM64_SHARD == 8
-
-#if !defined(BERBERIS_MAIN_ARM64_SHARD) || BERBERIS_MAIN_ARM64_SHARD == 10
-
-#endif  // !defined(BERBERIS_MAIN_ARM64_SHARD) || BERBERIS_MAIN_ARM64_SHARD == 10
-
-#if !defined(BERBERIS_MAIN_ARM64_SHARD) || BERBERIS_MAIN_ARM64_SHARD == 11
-
 TEST(Arm64InsnTest, SignedDivide64) {
   constexpr auto Sdiv64 = ASM_INSN_WRAP_FUNC_R_RES_RR_ARG("sdiv %x0, %x1, %x2");
   ASSERT_EQ(static_cast<int64_t>(Sdiv64(67802402LL, -1LL)), -67802402LL)
@@ -679,36 +637,12 @@ TEST(Arm64InsnTest, SignedDivide64) {
       << "Div of numeric_limits::min by -1 should result in numeric_limits::min.";
 }
 
-#endif  // !defined(BERBERIS_MAIN_ARM64_SHARD) || BERBERIS_MAIN_ARM64_SHARD == 11
-
-#if !defined(BERBERIS_MAIN_ARM64_SHARD) || BERBERIS_MAIN_ARM64_SHARD == 12
-
 TEST(Arm64InsnTest, SignedRoundingHalvingAddInt16x8) {
   __uint128_t arg1 = MakeUInt128(0x5871'4878'3989'0810ULL, 0x7429'5309'4106'0596ULL);
   __uint128_t arg2 = MakeUInt128(0x9443'1584'7753'9700ULL, 0x9439'8839'4914'4323ULL);
   __uint128_t res = ASM_INSN_WRAP_FUNC_W_RES_WW_ARG("srhadd %0.8h, %1.8h, %2.8h")(arg1, arg2);
   ASSERT_EQ(res, MakeUInt128(0xf65a'2efe'586e'cf88ULL, 0x0431'eda1'450d'245dULL));
 }
-
-#endif  // !defined(BERBERIS_MAIN_ARM64_SHARD) || BERBERIS_MAIN_ARM64_SHARD == 12
-
-#if !defined(BERBERIS_MAIN_ARM64_SHARD) || BERBERIS_MAIN_ARM64_SHARD == 12
-
-#endif  // !defined(BERBERIS_MAIN_ARM64_SHARD) || BERBERIS_MAIN_ARM64_SHARD == 12
-
-#if !defined(BERBERIS_MAIN_ARM64_SHARD) || BERBERIS_MAIN_ARM64_SHARD == 13
-
-#endif  // !defined(BERBERIS_MAIN_ARM64_SHARD) || BERBERIS_MAIN_ARM64_SHARD == 13
-
-#if !defined(BERBERIS_MAIN_ARM64_SHARD) || BERBERIS_MAIN_ARM64_SHARD == 14
-
-#endif  // !defined(BERBERIS_MAIN_ARM64_SHARD) || BERBERIS_MAIN_ARM64_SHARD == 14
-
-#if !defined(BERBERIS_MAIN_ARM64_SHARD) || BERBERIS_MAIN_ARM64_SHARD == 15
-
-#endif  // !defined(BERBERIS_MAIN_ARM64_SHARD) || BERBERIS_MAIN_ARM64_SHARD == 15
-
-#if !defined(BERBERIS_MAIN_ARM64_SHARD) || BERBERIS_MAIN_ARM64_SHARD == 16
 
 TEST(Arm64InsnTest, UnsignedCountBits8x8) {
   __uint128_t arg = MakeUInt128(0x1203'5780'ff00'55aaULL, 0ULL);
@@ -729,10 +663,6 @@ TEST(Arm64InsnTest, UnsignedRoundingHalvingAddInt16x8) {
   ASSERT_EQ(res, MakeUInt128(0x3058'6de1'8c45'446cULL, 0x536c'5fb9'64e6'512bULL));
 }
 
-#endif  // !defined(BERBERIS_MAIN_ARM64_SHARD) || BERBERIS_MAIN_ARM64_SHARD == 16
-
-#if !defined(BERBERIS_MAIN_ARM64_SHARD) || BERBERIS_MAIN_ARM64_SHARD == 17
-
 TEST(Arm64InsnTest, UseV31) {
   constexpr auto UseV31 = ASM_INSN_WRAP_FUNC_W_RES_CLOBBER(
       "movi v31.2d, #0xffffffffffffffff\n\t"
@@ -740,7 +670,5 @@ TEST(Arm64InsnTest, UseV31) {
       ("v31"));
   ASSERT_EQ(UseV31(), MakeUInt128(~0ULL, ~0ULL));
 }
-
-#endif  // !defined(BERBERIS_MAIN_ARM64_SHARD) || BERBERIS_MAIN_ARM64_SHARD == 17
 
 }  // namespace
