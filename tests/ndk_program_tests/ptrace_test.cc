@@ -17,12 +17,39 @@
 #include "gtest/gtest.h"
 
 #include <signal.h>
+#include <stdio.h>
 #include <sys/ptrace.h>
 #include <sys/types.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
 namespace {
+
+bool IsPtraceAllowed() {
+  pid_t child_pid = fork();
+  if (child_pid == 0) {
+    // Child.
+    if (ptrace(PTRACE_TRACEME, 0, 0, 0) != 0) {
+      exit(1);
+    }
+    raise(SIGSTOP);
+    exit(0);
+  }
+  if (child_pid < 0) {
+    return false;
+  }
+  int status;
+  if (waitpid(child_pid, &status, 0) < 0) {
+    return false;
+  }
+  if (!WIFEXITED(status)) {
+    kill(child_pid, SIGKILL);
+    int kill_status;
+    waitpid(child_pid, &kill_status, 0);  // Cleanup
+  }
+
+  return WIFSTOPPED(status) && WSTOPSIG(status) == SIGSTOP;
+}
 
 class ScopedSigKill {
  public:
@@ -37,7 +64,10 @@ pid_t PrepareTracee() {
   pid_t child_pid = fork();
   if (child_pid == 0) {
     // Child.
-    ptrace(PTRACE_TRACEME, 0, 0, 0);
+    if (ptrace(PTRACE_TRACEME, 0, 0, 0) != 0) {
+      perror("PTRACE_TRACEME failed");
+      exit(1);
+    }
     raise(SIGSTOP);
     exit(0);
   }
@@ -55,6 +85,9 @@ pid_t PrepareTracee() {
 }  // namespace
 
 TEST(Ptrace, PeekPokeData) {
+  if (!IsPtraceAllowed()) {
+    GTEST_SKIP() << "ptrace is not allowed";
+  }
   long data = 0xfeed;
   pid_t child_pid;
   ASSERT_NO_FATAL_FAILURE({ child_pid = PrepareTracee(); });
@@ -72,6 +105,9 @@ TEST(Ptrace, PeekPokeData) {
 }
 
 TEST(Ptrace, SetOptions) {
+  if (!IsPtraceAllowed()) {
+    GTEST_SKIP() << "ptrace is not allowed";
+  }
   pid_t child_pid;
   ASSERT_NO_FATAL_FAILURE({ child_pid = PrepareTracee(); });
   // Asserts may exit early, make sure we always kill the child.
