@@ -370,6 +370,13 @@
     return res;                                           \
   }
 
+#define ASM_INSN_WRAP_FUNC_W_RES_WW_ARG_CLOBBER(ASM, CLOBBERS)              \
+  [](__uint128_t arg1, __uint128_t arg2) -> __uint128_t {                   \
+    __uint128_t res;                                                        \
+    asm(ASM : "=w"(res) : "w"(arg1), "w"(arg2) : ASM_INSN_EXPAND CLOBBERS); \
+    return res;                                                             \
+  }
+
 #define ASM_INSN_WRAP_FUNC_W_RES_WX_ARG(ASM)              \
   [](__uint128_t arg1, __uint128_t arg2) -> __uint128_t { \
     __uint128_t res;                                      \

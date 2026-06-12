@@ -372,6 +372,15 @@
         std::tuple{arg1, arg2}));                                                          \
   }
 
+#define ASM_INSN_WRAP_FUNC_W_RES_WW_ARG_CLOBBER(ASM, CLOBBERS)                        \
+  [](__uint128_t arg1, __uint128_t arg2) -> __uint128_t {                             \
+    return std::get<0>(                                                               \
+        berberis::InterpretArm<ASM,                                                   \
+                               "=w:w:w",                                              \
+                               berberis::JoinLiterals<ASM_INSN_EXPAND CLOBBERS>(':'), \
+                               std::tuple<__uint128_t>>(std::tuple{arg1, arg2}));     \
+  }
+
 #define ASM_INSN_WRAP_FUNC_W_RES_WX_ARG(ASM)                                               \
   [](__uint128_t arg1, __uint128_t arg2) -> __uint128_t {                                  \
     return std::get<0>(berberis::InterpretArm<ASM, "=w:w:x", "", std::tuple<__uint128_t>>( \
