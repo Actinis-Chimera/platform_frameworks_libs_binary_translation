@@ -17,6 +17,8 @@
 #ifndef BERBERIS_CPU_EMULATION_VIXL_TESTS_UTILITY_EMU_IMPL_H_
 #define BERBERIS_CPU_EMULATION_VIXL_TESTS_UTILITY_EMU_IMPL_H_
 
+#include <climits>
+#include <optional>
 #include <print>
 #include <string_view>
 #include <tuple>
@@ -35,6 +37,13 @@
 #include "string_literal_processing.h"
 
 namespace berberis {
+
+namespace config {
+
+// Flag to enable systematic register allocation collisions in interpretive simulation testing.
+inline constexpr bool kStressTestRegisterCollisions = false;
+
+}  // namespace config
 
 // Base template for the VixlInstruction database. This database "forwards" from
 // the instruction name in assembler (as a string literal) to the class member
@@ -734,19 +743,38 @@ struct InterpretArmAllocations {
   static constexpr size_t kNumOperands = std::tuple_size_v<decltype(kSplitOperands)>;
 
  public:
-  InterpretArmAllocations() {
+  InterpretArmAllocations(std::optional<unsigned> requested_collisions_mask = std::nullopt,
+                          unsigned allocation_variant = 0) {
     HandleClobbers();
-    AllocateOperands();
+    AllocateOperands(requested_collisions_mask, allocation_variant);
+  }
+
+  static constexpr size_t GetNumOutputOperands() {
+    size_t num_outputs = 0;
+
+    TypesToValues::ForEach<ValuesToTypes::MetaValues<&kSplitOperands>>(
+        [&num_outputs]<typename Operand>() {
+          constexpr StringLiteral kOp = Operand::kValue;
+          if constexpr (kOp.value[0] == '=' && kOp.value[1] != '&') {
+            num_outputs++;
+          } else if constexpr (NumberAfterPrefix<kOp, unsigned>().has_value()) {
+            num_outputs--;
+          }
+        });
+
+    return num_outputs;
   }
 
   std::array<RegisterAllocation, kNumOperands>& allocations() { return allocations_; }
   std::array<RegState, 31>& x_registers() { return x_registers_; }
   std::array<RegState, 32>& v_registers() { return v_registers_; }
+  bool is_valid() const { return valid_; }
 
  private:
   std::array<RegisterAllocation, kNumOperands> allocations_ = {};
   std::array<RegState, 31> x_registers_ = {};
   std::array<RegState, 32> v_registers_ = {};
+  bool valid_ = true;
 
   void HandleClobbers() {
     // Parse kClobbers. Currently we only support “x<N>” and “v<N>” clobbers and also permit “cc”
@@ -774,30 +802,55 @@ struct InterpretArmAllocations {
     });
   }
 
-  void AllocateOperands() {
-    std::random_device random;
+  // Allocate operands, optionally driving systematic input/output register allocations
+  // to force intentional register collisions where requested by requested_collisions_mask.
+  void AllocateOperands(std::optional<unsigned> requested_collisions_mask,
+                        unsigned allocation_variant = 0) {
+    auto AllocateRegister = [this, allocation_variant](auto& registers,
+                                                       size_t num_candidates,
+                                                       auto permitted_states,
+                                                       auto requested_states) -> size_t {
+      (void)this;
+      (void)allocation_variant;
+      // Capacity is exactly the maximum number of architected candidate registers (32 for
+      // VRegisters).
+      constexpr size_t kMaxCandidates = 32;
+      std::array<std::pair<size_t, RegState>, kMaxCandidates> permitted_indices = {};
+      size_t num_matching = 0;
 
-    auto AllocateRegister =
-        [&random](
-            auto& registers, size_t num_candidates, auto permitted_states, auto requested_states) {
-          std::uniform_int_distribution<size_t> distribution(0, num_candidates - 1);
-          size_t start_index = distribution(random);
-          for (size_t count = 0; count < num_candidates; ++count) {
-            size_t index = (start_index + count) % num_candidates;
-            if (ValuesToValues::Any(ValuesToValues::Zip(permitted_states, requested_states),
-                                    [index, &registers](auto states_information) {
-                                      auto [permitted, requested] = states_information;
-                                      if (registers[index] == permitted) {
-                                        registers[index] = requested;
-                                        return true;
-                                      }
-                                      return false;
-                                    })) {
-              return index;
-            }
-          }
+      for (size_t index = 0; index < num_candidates; ++index) {
+        ValuesToValues::ForEach(
+            ValuesToValues::Zip(permitted_states, requested_states),
+            [index, &registers, &permitted_indices, &num_matching](auto states_information) {
+              auto [permitted, requested] = states_information;
+              if (registers.at(index) == permitted) {
+                permitted_indices.at(num_matching++) = {index, requested};
+              }
+            });
+      }
+
+      if (num_matching == 0) {
+        if constexpr (config::kStressTestRegisterCollisions) {
+          valid_ = false;
+          return 0UL;
+        } else {
           FATAL("Failed to allocate register");
-        };
+        }
+      }
+
+      size_t chosen_matching_idx = 0;
+      if constexpr (config::kStressTestRegisterCollisions) {
+        chosen_matching_idx = allocation_variant % num_matching;
+      } else {
+        std::random_device random;
+        std::uniform_int_distribution<size_t> distribution(0, num_matching - 1);
+        chosen_matching_idx = distribution(random);
+      }
+
+      auto [index, requested] = permitted_indices.at(chosen_matching_idx);
+      registers.at(index) = requested;
+      return index;
+    };
 
     auto AllocateScalarRegister = [this, &AllocateRegister](auto permitted_states,
                                                             auto requested_states) {
@@ -810,18 +863,17 @@ struct InterpretArmAllocations {
       return AllocateRegister(v_registers_, num_candidates, permitted_states, requested_states);
     };
 
-    auto NumCandidates = [](char constraint) -> size_t {
+    static constexpr auto NumCandidates = [](char constraint) -> size_t {
+      if (constraint == 'r') return 31;
+      if (constraint == 'w') return 32;
       if (constraint == 'x') return 16;
       if (constraint == 'y') return 8;
-      return 32;
+      FATAL("Internal error");
     };
 
     // 1. Allocate input registers (marked as kUse)
     TypesToValues::ForEach<TypesToTypes::Enumerate<ValuesToTypes::MetaValues<&kSplitOperands>>>(
-        [this,
-         &AllocateScalarRegister,
-         &AllocateVectorRegister,
-         &NumCandidates]<typename EnumeratedOperand> {
+        [this, &AllocateScalarRegister, &AllocateVectorRegister]<typename EnumeratedOperand> {
           constexpr size_t kOperandIdx = std::tuple_element_t<0, EnumeratedOperand>{};
           constexpr StringLiteral kOperand = std::tuple_element_t<1, EnumeratedOperand>::kValue;
           if constexpr (std::string_view{kOperand} == "r") {
@@ -840,10 +892,7 @@ struct InterpretArmAllocations {
 
     // 2. Allocate numbered and operands.
     TypesToValues::ForEach<TypesToTypes::Enumerate<ValuesToTypes::MetaValues<&kSplitOperands>>>(
-        [this,
-         &AllocateScalarRegister,
-         &AllocateVectorRegister,
-         &NumCandidates]<typename EnumeratedOperand> {
+        [this, &AllocateScalarRegister, &AllocateVectorRegister]<typename EnumeratedOperand> {
           constexpr size_t kOperandIdx = std::tuple_element_t<0, EnumeratedOperand>{};
           constexpr StringLiteral kOperand = std::tuple_element_t<1, EnumeratedOperand>::kValue;
           if constexpr (constexpr auto kOpIdx = NumberAfterPrefix<kOperand, unsigned>();
@@ -862,7 +911,7 @@ struct InterpretArmAllocations {
                                  std::string_view{kTargetOperand} == "=&x" ||
                                  std::string_view{kTargetOperand} == "=y" ||
                                  std::string_view{kTargetOperand} == "=&y") {
-              constexpr char constraint = kOperand.value[std::size(kOperand.value) - 2];
+              constexpr char constraint = kTargetOperand.value[std::size(kTargetOperand.value) - 2];
               allocations_[kOperandIdx] = allocations_[kOpIdx->value] = {
                   kVector,
                   AllocateVectorRegister(
@@ -885,28 +934,52 @@ struct InterpretArmAllocations {
         });
 
     // 3. Allocate remaining output operands. The ones allocated at step #2 are skipped.
+    size_t output_index = 0;
+    auto AllocateOutputOperand =
+        [this, &AllocateRegister, &output_index, requested_collisions_mask](
+            char constraint) mutable -> RegisterAllocation {
+      RegisterType reg_type = (constraint == 'r') ? kScalar : kVector;
+      size_t num_candidates = NumCandidates(constraint);
+
+      auto DoAlloc = [&](auto& registers) {
+        if (requested_collisions_mask.has_value()) {
+          bool request_collision = ((*requested_collisions_mask) & (1U << output_index++)) != 0;
+          return request_collision
+                     ? AllocateRegister(
+                           registers, num_candidates, std::array{kUse}, std::array{kUseDef})
+                     : AllocateRegister(
+                           registers, num_candidates, std::array{kFree}, std::array{kDef});
+        } else {
+          output_index++;
+          return AllocateRegister(
+              registers, num_candidates, std::array{kFree, kUse}, std::array{kDef, kUseDef});
+        }
+      };
+
+      if (reg_type == kScalar) {
+        return {kScalar, DoAlloc(x_registers_)};
+      } else {
+        return {kVector, DoAlloc(v_registers_)};
+      }
+    };
+
     TypesToValues::ForEach<TypesToTypes::Enumerate<ValuesToTypes::MetaValues<&kSplitOperands>>>(
         [this,
+         &AllocateOutputOperand,
          &AllocateScalarRegister,
-         &AllocateVectorRegister,
-         &NumCandidates]<typename EnumeratedOperand> {
+         &AllocateVectorRegister]<typename EnumeratedOperand> {
           constexpr size_t kOperandIdx = std::tuple_element_t<0, EnumeratedOperand>{};
           constexpr StringLiteral kOperand = std::tuple_element_t<1, EnumeratedOperand>::kValue;
 
           // If these are allocated in previous pass then don't allocate them here.
           if (allocations_[kOperandIdx].type == kUnknown) {
             if constexpr (std::string_view{kOperand} == "=r") {
-              allocations_[kOperandIdx] = {
-                  kScalar,
-                  AllocateScalarRegister(std::array{kFree, kUse}, std::array{kDef, kUseDef})};
+              allocations_[kOperandIdx] = AllocateOutputOperand('r');
             } else if constexpr (std::string_view{kOperand} == "=w" ||
                                  std::string_view{kOperand} == "=x" ||
                                  std::string_view{kOperand} == "=y") {
               constexpr char constraint = kOperand.value[1];
-              allocations_[kOperandIdx] = {kVector,
-                                           AllocateVectorRegister(NumCandidates(constraint),
-                                                                  std::array{kFree, kUse},
-                                                                  std::array{kDef, kUseDef})};
+              allocations_[kOperandIdx] = AllocateOutputOperand(constraint);
             } else if constexpr (std::string_view{kOperand} == "+r" ||
                                  std::string_view{kOperand} == "=&r") {
               allocations_[kOperandIdx] = {
@@ -1698,17 +1771,76 @@ template <StringLiteral kAsm,
           StringLiteral kClobbers,
           typename ResTuple,
           typename ArgTuple>
+ResTuple RunInterpretArmStressTest(const ArgTuple& args, const ResTuple& baseline_res) {
+  constexpr size_t kNumOutputs =
+      InterpretArmAllocations<kOperands, kClobbers>::GetNumOutputOperands();
+  static_assert(kNumOutputs < sizeof(unsigned) * CHAR_BIT,
+                "Number of output operands exceeds collision mask capacity");
+
+  ResTuple final_res = baseline_res;
+
+  for (unsigned requested_collisions_mask = 0; requested_collisions_mask < (1U << kNumOutputs);
+       ++requested_collisions_mask) {
+    for (unsigned allocation_variant = 0; allocation_variant < 6; ++allocation_variant) {
+      Aarch64Assembler as;
+      InterpretArmAllocations<kOperands, kClobbers> allocator(requested_collisions_mask,
+                                                              allocation_variant);
+      if (!allocator.is_valid()) {
+        continue;
+      }
+      std::array<vixl::aarch64::Label, kMaxLabels> labels;
+      vixl::aarch64::Decoder decoder;
+      vixl::aarch64::Simulator simulator(&decoder);
+      if (InterpretArmGenCode<kAsm, kOperands>(as,
+                                               allocator.allocations(),
+                                               allocator.x_registers(),
+                                               allocator.v_registers(),
+                                               labels)) {
+        auto args_copy = args;
+        ResTuple res = InterpretArmExecute<kOperands, ResTuple, decltype(args_copy)>(
+            as, allocator.allocations(), simulator, std::move(args_copy));
+        if (res != final_res) {
+          std::println(stderr,
+                       "Discrepancy in stress test mode! asm=\"{}\" mask={} variant={}",
+                       kAsm.value,
+                       requested_collisions_mask,
+                       allocation_variant);
+          final_res = res;
+        }
+      }
+    }
+  }
+  return final_res;
+}
+
+// InterpretArm is a pure replacement for `asm`. It does NOT include clever logic.
+// It parses the `kAsm` string at compile time, matching instruction names against
+// the `VixlInstruction` database. It uses `kInputs` and `kOutputs` to determine
+// the register mapping order, maintaining the same order as the original `asm` call:
+// first in-out arguments, then input arguments.
+template <StringLiteral kAsm,
+          StringLiteral kOperands,
+          StringLiteral kClobbers,
+          typename ResTuple,
+          typename ArgTuple>
 ResTuple InterpretArm(ArgTuple&& args) {
   Aarch64Assembler as;
   InterpretArmAllocations<kOperands, kClobbers> allocator;
+  if (!allocator.is_valid()) {
+    return {};
+  }
   std::array<vixl::aarch64::Label, kMaxLabels> labels;
   vixl::aarch64::Decoder decoder;
   vixl::aarch64::Simulator simulator(&decoder);
 
   if (InterpretArmGenCode<kAsm, kOperands>(
           as, allocator.allocations(), allocator.x_registers(), allocator.v_registers(), labels)) {
-    return InterpretArmExecute<kOperands, ResTuple, ArgTuple>(
-        as, allocator.allocations(), simulator, std::move(args));
+    ResTuple res = InterpretArmExecute<kOperands, ResTuple, ArgTuple>(
+        as, allocator.allocations(), simulator, std::forward<ArgTuple>(args));
+    if constexpr (config::kStressTestRegisterCollisions) {
+      res = RunInterpretArmStressTest<kAsm, kOperands, kClobbers, ResTuple, ArgTuple>(args, res);
+    }
+    return res;
   } else {
     return {};
   }
