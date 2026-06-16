@@ -1,0 +1,53 @@
+/*
+ * Copyright (C) 2026 The Android Open Source Project
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+#include "gtest/gtest.h"
+
+#include <cstdint>
+
+#include "utility.h"
+
+namespace {
+
+// --- AESD (AES single round decryption) Tests ---
+
+constexpr auto Aesd16b = ASM_INSN_WRAP_FUNC_W_RES_W0_ARG("aesd %0.16b, %1.16b");
+
+TEST(Arm64InsnTest, Aesd16b_AllZeros) {
+  EXPECT_EQ(Aesd16b(MakeUInt128(0x0000'0000'0000'0000ULL, 0x0000'0000'0000'0000ULL),
+                    MakeUInt128(0x0000'0000'0000'0000ULL, 0x0000'0000'0000'0000ULL)),
+            MakeUInt128(0x5252'5252'5252'5252ULL, 0x5252'5252'5252'5252ULL));
+}
+
+TEST(Arm64InsnTest, Aesd16b_AllOnes) {
+  EXPECT_EQ(Aesd16b(MakeUInt128(0xffff'ffff'ffff'ffffULL, 0xffff'ffff'ffff'ffffULL),
+                    MakeUInt128(0xffff'ffff'ffff'ffffULL, 0xffff'ffff'ffff'ffffULL)),
+            MakeUInt128(0x5252'5252'5252'5252ULL, 0x5252'5252'5252'5252ULL));
+}
+
+TEST(Arm64InsnTest, Aesd16b_Randomish1) {
+  EXPECT_EQ(Aesd16b(MakeUInt128(0x7766'5544'3322'1100ULL, 0xffee'ddcc'bbaa'9988ULL),
+                    MakeUInt128(0x8899'aabb'ccdd'eeffULL, 0x0011'2233'4455'6677ULL)),
+            MakeUInt128(0x7d7d'7d7d'7d7d'7d7dULL, 0x7d7d'7d7d'7d7d'7d7dULL));
+}
+
+TEST(Arm64InsnTest, Aesd16b_Randomish2) {
+  EXPECT_EQ(Aesd16b(MakeUInt128(0x5a5a'5a5a'5a5a'5a5aULL, 0xa5a5'a5a5'a5a5'a5a5ULL),
+                    MakeUInt128(0x0fed'cba9'8765'4321ULL, 0x1234'5678'9abc'def0ULL)),
+            MakeUInt128(0x25ac'8e7e'ed8e'7e03ULL, 0xc920'03c9'2025'acedULL));
+}
+
+}  // namespace
