@@ -101,6 +101,7 @@ filegroup {
         "comprehensive/arm64/simd/aese_test.cc",
         "comprehensive/arm64/simd/aesimc_test.cc",
         "comprehensive/arm64/simd/aesmc_test.cc",
+        "comprehensive/arm64/simd/bit_count_test.cc",
         "comprehensive/arm64/simd/bitwise_test.cc",
         "comprehensive/arm64/simd/compare_test.cc",
         "comprehensive/arm64/simd/dup_test.cc",
