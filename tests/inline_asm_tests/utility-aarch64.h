@@ -560,6 +560,35 @@
         : "w"(arg1), "x"(arg2), "0"(arg3));                                                       \
     return {res, fpsr};                                                                           \
   }
+
+#define ASM_INSN_WRAP_FUNC_FCMP_WW_ARG(ASM)                                     \
+  [](__uint128_t arg1, __uint128_t arg2) -> std::tuple<uint64_t, uint32_t> {    \
+    uint64_t nzcv;                                                              \
+    uint64_t fpsr;                                                              \
+    asm("msr fpsr, xzr\n\t"                                                     \
+        ASM "\n\t"                                                              \
+        "mrs %x0, nzcv\n\t"                                                     \
+        "mrs %x1, fpsr"                                                         \
+        : "=r"(nzcv), "=r"(fpsr)                                                \
+        : "w"(arg1), "w"(arg2)                                                  \
+        : "cc");                                                                \
+    return {nzcv, static_cast<uint32_t>(fpsr)};                                 \
+  }
+
+#define ASM_INSN_WRAP_FUNC_FCCMP_WWF_ARG(ASM)                                               \
+  [](__uint128_t arg1, __uint128_t arg2, uint64_t nzcv_in) -> std::tuple<uint64_t, uint32_t> { \
+    uint64_t nzcv_out;                                                                      \
+    uint64_t fpsr;                                                                          \
+    asm("msr nzcv, %x2\n\t"                                                                 \
+        "msr fpsr, xzr\n\t"                                                                 \
+        ASM "\n\t"                                                                          \
+        "mrs %x0, nzcv\n\t"                                                                 \
+        "mrs %x1, fpsr"                                                                     \
+        : "=r"(nzcv_out), "=r"(fpsr)                                                        \
+        : "r"(nzcv_in), "w"(arg1), "w"(arg2)                                                \
+        : "cc");                                                                            \
+    return {nzcv_out, static_cast<uint32_t>(fpsr)};                                         \
+  }
 // clang-format on
 
 #define ASM_INSN_WRAP_FUNC_WR_INOUT_CLOBBER(ASM, CLOBBERS)                        \
