@@ -28,17 +28,19 @@ cc_library {
     host_supported: true,
     srcs: [
         "byte_input_stream.cc",
-        "dwarf_info.cc",
         "dwarf_abbrev.cc",
+        "dwarf_info.cc",
         "elf_reader.cc",
         "leb128.cc",
+        "type_info.cc",
     ],
     header_libs: [
         "libberberis_base_headers",
     ],
     static_libs: [
-        "libberberis_base",
         "libbase",
+        "libberberis_base",
+        "libjsoncpp",
         "liblog",
         "libzstd",
     ],
