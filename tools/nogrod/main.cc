@@ -43,6 +43,7 @@ constexpr const char* kKindConst = "const";
 constexpr const char* kKindClass = "class";
 constexpr const char* kKindFunction = "function";
 constexpr const char* kKindIncomplete = "incomplete";
+constexpr const char* kKindLabel = "label";
 constexpr const char* kKindRestrict = "restrict";
 constexpr const char* kKindStruct = "struct";
 constexpr const char* kKindUnion = "union";
@@ -265,6 +266,24 @@ class TypeInfoVoid : public TypeInfoIncomplete {
  public:
   TypeInfoVoid() : TypeInfoIncomplete(0, "void", "void") {}
   virtual ~TypeInfoVoid() {}
+};
+
+class TypeInfoLabel : public TypeInfo {
+ public:
+  TypeInfoLabel(uint64_t id, const std::string& name, const std::string& base_name)
+      : TypeInfo(id, kKindLabel, name, 0), base_name_(base_name) {}
+  virtual ~TypeInfoLabel() {}
+
+  virtual JsonNameValue GetJson() const override {
+    Json::Value obj(Json::objectValue);
+    obj["kind"] = kind_;
+    return JsonNameValue(name_, obj);
+  }
+
+  virtual const std::string& base_name() const override { return base_name_; }
+
+ private:
+  std::string base_name_;
 };
 
 class TypeInfoBase : public TypeInfo {
@@ -819,6 +838,25 @@ const TypeInfo* ParseClass(const char* kind,
   return type_info;
 }
 
+const TypeInfo* ParseLabel(const nogrod::DwarfDie* die,
+                           const nogrod::DwarfInfo* /*dwarf_info*/,
+                           std::unordered_map<uint64_t, std::unique_ptr<TypeInfo>>* types) {
+  auto die_name = GetDieName(die);
+  if (!die_name) {
+    error("Couldn't resolve name for label die at offset=0x%" PRIx64, die->offset());
+  }
+
+  std::string label_name = die_name.value();
+  std::string name = StringPrintf("label %s", label_name.c_str());
+
+  std::unique_ptr<TypeInfoLabel> type_info_holder(
+      new TypeInfoLabel(die->offset(), name, label_name));
+  const TypeInfo* result = type_info_holder.get();
+  (*types)[die->offset()] = std::move(type_info_holder);
+
+  return result;
+}
+
 const TypeInfo* ParseFunction(const nogrod::DwarfDie* die,
                               const nogrod::DwarfInfo* dwarf_info,
                               std::unordered_map<uint64_t, std::unique_ptr<TypeInfo>>* types) {
@@ -996,8 +1034,9 @@ const TypeInfo* ParseDie(const nogrod::DwarfDie* die,
   switch (die->tag()) {
     case DW_TAG_subprogram:
     case DW_TAG_subroutine_type:
-    case DW_TAG_label:
       return ParseFunction(die, dwarf_info, types);
+    case DW_TAG_label:
+      return ParseLabel(die, dwarf_info, types);
     case DW_TAG_pointer_type:
     case DW_TAG_ptr_to_member_type:
       type_info = ParseReference(ReferenceType::pointer, die, dwarf_info, types);

@@ -446,6 +446,10 @@ const AbbrevDescriptor kAtGnuLocviews = {0x2137, {DwarfClass::kLoclistsptr}, "DW
 
 const AbbrevDescriptor kAtGnuEntryView = {0x2138, {DwarfClass::kConstant}, "DW_AT_GNU_entry_view"};
 
+const AbbrevDescriptor kAtLlvmAllocType = {0x3e0e,
+                                           {DwarfClass::kReference},
+                                           "DW_AT_LLVM_alloc_type"};
+
 const AbbrevDescriptor* GetNameDescriptor(uint32_t name) {
   switch (name) {
     case DW_AT_GNU_vector:
@@ -470,6 +474,8 @@ const AbbrevDescriptor* GetNameDescriptor(uint32_t name) {
       return &kAtGnuLocviews;
     case DW_AT_GNU_entry_view:
       return &kAtGnuEntryView;
+    case DW_AT_LLVM_alloc_type:
+      return &kAtLlvmAllocType;
   }
 
   // DW_AT_linkage_name should have replaced all instances of DW_AT_MIPS_linkage_name. However,
