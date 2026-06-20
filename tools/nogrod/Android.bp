@@ -30,6 +30,7 @@ cc_library {
         "byte_input_stream.cc",
         "dwarf_abbrev.cc",
         "dwarf_info.cc",
+        "dwarf_parser.cc",
         "elf_reader.cc",
         "leb128.cc",
         "type_info.cc",
