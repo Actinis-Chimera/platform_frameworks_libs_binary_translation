@@ -17,30 +17,23 @@
 #ifndef NOGROD_DWARF_PARSER_H_
 #define NOGROD_DWARF_PARSER_H_
 
+#include <map>
 #include <memory>
 #include <string>
-#include <unordered_map>
+#include <vector>
+
+#include <json/json.h>
 
 #include "dwarf_info.h"
 #include "type_info.h"
 
 namespace nogrod {
 
-const DwarfDie* FindBestDie(const DwarfInfo* dwarf_info, const std::string& name);
-
-const TypeInfo* ParseDie(const DwarfDie* die,
-                         const DwarfDie* referenced_by,
-                         const DwarfInfo* dwarf_info,
-                         std::unordered_map<uint64_t, std::unique_ptr<TypeInfo>>* types);
-
-const DwarfDie* GetAtTypeDie(const DwarfDie* die, const DwarfInfo* info);
-
-bool IsModifierType(const TypeInfo* type);
-bool IsArrayType(const TypeInfo* type);
-
-__attribute__((__noreturn__)) void error_unsuccessful_dedup(
-    const std::string& type_name,
-    const std::vector<const TypeInfo*>& types);
+// Process DWARF info and return JSON representation of types.
+// If filter_filename is not empty, it is used to filter types.
+void ProcessDwarf(const std::string& elf_filename,
+                  const std::string& filter_filename,
+                  Json::Value* root);
 
 }  // namespace nogrod
 

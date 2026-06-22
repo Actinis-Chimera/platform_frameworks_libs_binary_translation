@@ -16,22 +16,28 @@
 
 #include "dwarf_parser.h"
 
-#include <stdarg.h>
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
+#include <elf.h>
 #include <sys/param.h>
 
+#include <algorithm>
 #include <fstream>
+#include <iostream>
+#include <map>
+#include <memory>
+#include <optional>
+#include <queue>
 #include <string>
+#include <unordered_map>
 #include <vector>
-
-#include "dwarf_constants.h"
-#include "dwarf_info.h"
-#include "type_info.h"
 
 #include <berberis/base/algorithm.h>
 #include <berberis/base/stringprintf.h>
+#include <json/json.h>
+
+#include "dwarf_constants.h"
+#include "dwarf_info.h"
+#include "elf_reader.h"
+#include "type_info.h"
 
 namespace nogrod {
 
@@ -39,6 +45,9 @@ namespace {
 
 using berberis::StringPrintf;
 
+// We use local error/warning functions to match original main.cc behavior.
+// In a library, we might want to return errors differently, but for refactoring
+// we keep it close to original.
 __attribute__((__noreturn__)) void error(const char* fmt, ...) {
   va_list ap;
   va_start(ap, fmt);
@@ -72,8 +81,36 @@ std::string GenerateGlobalAnonName() {
 }
 
 // Returns nullptr for 'void'
+const DwarfDie* GetAtTypeDie(const DwarfDie* die, const DwarfInfo* info) {
+  auto offset = die->GetUint64Attribute(DW_AT_type);
+  if (offset) {
+    auto target_die = info->GetDieByOffset(offset.value());
+    if (target_die == nullptr) {
+      error("Couldn't find die for type of die at offset 0x%" PRIx64 " (DW_AT_type=0x%" PRIx64 ")",
+            die->offset(),
+            offset.value());
+    }
+    return target_die;
+  }
 
-std::unique_ptr<TypeInfo> ParseBaseType(const nogrod::DwarfDie* die) {
+  // If there is no DW_AT_type check DW_AT_specification
+  auto specification_offset = die->GetUint64Attribute(DW_AT_specification);
+  if (!specification_offset) {  // this is 'void'
+    return nullptr;
+  }
+
+  auto specification_die = info->GetDieByOffset(specification_offset.value());
+  if (specification_die == nullptr) {
+    error("Couldn't find die for specification of die at offset 0x%" PRIx64
+          " (DW_AT_specification=0x%" PRIx64 ")",
+          die->offset(),
+          specification_offset.value());
+  }
+
+  return GetAtTypeDie(specification_die, info);
+}
+
+std::unique_ptr<TypeInfo> ParseBaseType(const DwarfDie* die) {
   auto encoding_attr = die->GetUint64Attribute(DW_AT_encoding);
   if (!encoding_attr) {
     error("Couldn't find DW_AT_encoding for DW_TAG_base_type at offset 0x%" PRIx64, die->offset());
@@ -155,7 +192,7 @@ std::unique_ptr<TypeInfo> ParseBaseType(const nogrod::DwarfDie* die) {
   return std::make_unique<TypeInfoBase>(die->offset(), name, size * CHAR_BIT, kind, is_signed);
 }
 
-std::unique_ptr<TypeInfo> ParseEnumType(const nogrod::DwarfDie* die) {
+std::unique_ptr<TypeInfo> ParseEnumType(const DwarfDie* die) {
   auto size_attr = die->GetUint64Attribute(DW_AT_byte_size);
   if (!size_attr) {
     error("Couldn't find DW_AT_byte_size for DW_TAG_base_type at offset 0x%" PRIx64, die->offset());
@@ -168,13 +205,11 @@ std::unique_ptr<TypeInfo> ParseEnumType(const nogrod::DwarfDie* die) {
   return std::make_unique<TypeInfoBase>(die->offset(), name, size, "int", false);
 }
 
-std::optional<std::string> GetDieName(const nogrod::DwarfDie* die) {
+std::optional<std::string> GetDieName(const DwarfDie* die) {
   auto die_name = die->GetStringAttribute(DW_AT_linkage_name);
-
   if (!die_name) {
     die_name = die->GetStringAttribute(DW_AT_name);
   }
-
   return die_name;
 }
 
@@ -202,10 +237,15 @@ std::string UpdateName(std::string original, bool is_first, std::string base_nam
   return original;
 }
 
+const TypeInfo* ParseDie(const DwarfDie* start,
+                         const DwarfDie* referenced_by,
+                         const DwarfInfo* dwarf_info,
+                         std::unordered_map<uint64_t, std::unique_ptr<TypeInfo>>* types);
+
 void GenerateClassTemplateParameter(std::string& template_params,
-                                    const nogrod::DwarfDie* child,
-                                    const nogrod::DwarfDie* die,
-                                    const nogrod::DwarfInfo* dwarf_info,
+                                    const DwarfDie* child,
+                                    const DwarfDie* die,
+                                    const DwarfInfo* dwarf_info,
                                     std::unordered_map<uint64_t, std::unique_ptr<TypeInfo>>* types,
                                     bool is_first_template_parameter) {
   auto child_type_die = GetAtTypeDie(child, dwarf_info);
@@ -247,8 +287,8 @@ void GenerateClassTemplateParameter(std::string& template_params,
 
 std::string GenerateClassName(const std::vector<const DwarfDie*>& children,
                               std::string class_name,
-                              const nogrod::DwarfDie* die,
-                              const nogrod::DwarfInfo* dwarf_info,
+                              const DwarfDie* die,
+                              const DwarfInfo* dwarf_info,
                               std::unordered_map<uint64_t, std::unique_ptr<TypeInfo>>* types) {
   std::string template_params = "";
   for (size_t i = 0; i < children.size(); ++i) {
@@ -274,9 +314,9 @@ std::string GenerateClassName(const std::vector<const DwarfDie*>& children,
 }
 
 const TypeInfo* ParseClass(const char* kind,
-                           const nogrod::DwarfDie* die,
-                           const nogrod::DwarfDie* referenced_by,
-                           const nogrod::DwarfInfo* dwarf_info,
+                           const DwarfDie* die,
+                           const DwarfDie* referenced_by,
+                           const DwarfInfo* dwarf_info,
                            std::unordered_map<uint64_t, std::unique_ptr<TypeInfo>>* types) {
   auto die_name = GetDieName(die);
   auto die_tag = die->tag();
@@ -340,7 +380,7 @@ const TypeInfo* ParseClass(const char* kind,
     // An incomplete struct - find other dies by name and parse them too.
     // This should solve the case where actual type is declared in another
     // compilation unit. We could get some false positives - this is ok.
-    std::vector<const nogrod::DwarfDie*> dies = dwarf_info->FindDiesByName(class_name);
+    std::vector<const DwarfDie*> dies = dwarf_info->FindDiesByName(class_name);
     if (dies.empty()) {
       warning(
           "Couldn't find dies by name \"%s\" for incomplete type at the offset 0x%x (likely "
@@ -360,7 +400,6 @@ const TypeInfo* ParseClass(const char* kind,
   }
 
   auto size = die->GetUint64Attribute(DW_AT_byte_size);
-
   if (!size) {
     error("No DW_AT_byte_size specified for type at offset 0x%" PRIx64, die->offset());
   }
@@ -423,7 +462,6 @@ const TypeInfo* ParseClass(const char* kind,
     auto member_type_info = ParseDie(member_die, die, dwarf_info, types);
 
     auto name = child->GetStringAttribute(DW_AT_name);
-
     // Nested unions and structs may not have a name.
     if (!name && member_die->tag() != DW_TAG_union_type &&
         member_die->tag() != DW_TAG_structure_type) {
@@ -442,8 +480,8 @@ const TypeInfo* ParseClass(const char* kind,
   return type_info;
 }
 
-const TypeInfo* ParseLabel(const nogrod::DwarfDie* die,
-                           const nogrod::DwarfInfo* /*dwarf_info*/,
+const TypeInfo* ParseLabel(const DwarfDie* die,
+                           const DwarfInfo* /*dwarf_info*/,
                            std::unordered_map<uint64_t, std::unique_ptr<TypeInfo>>* types) {
   auto die_name = GetDieName(die);
   if (!die_name) {
@@ -460,8 +498,8 @@ const TypeInfo* ParseLabel(const nogrod::DwarfDie* die,
   return result;
 }
 
-const TypeInfo* ParseFunction(const nogrod::DwarfDie* die,
-                              const nogrod::DwarfInfo* dwarf_info,
+const TypeInfo* ParseFunction(const DwarfDie* die,
+                              const DwarfInfo* dwarf_info,
                               std::unordered_map<uint64_t, std::unique_ptr<TypeInfo>>* types) {
   auto die_name = GetDieName(die);
   if (!die_name && die->tag() != DW_TAG_subroutine_type) {
@@ -469,7 +507,6 @@ const TypeInfo* ParseFunction(const nogrod::DwarfDie* die,
   }
 
   std::string function_name = die_name ? die_name.value() : GenerateGlobalAnonName();
-
   std::string name = StringPrintf("func %s", function_name.c_str());
 
   auto type_info_holder = std::make_unique<TypeInfoFunction>(die->offset(), name, function_name);
@@ -504,8 +541,8 @@ const TypeInfo* ParseFunction(const nogrod::DwarfDie* die,
 
 std::unique_ptr<TypeInfo> ParseReference(
     const ReferenceType reference_type,
-    const nogrod::DwarfDie* die,
-    const nogrod::DwarfInfo* dwarf_info,
+    const DwarfDie* die,
+    const DwarfInfo* dwarf_info,
     std::unordered_map<uint64_t, std::unique_ptr<TypeInfo>>* types) {
   auto referenced_die = GetAtTypeDie(die, dwarf_info);
   std::string referenced_type_name = ParseDie(referenced_die, die, dwarf_info, types)->name();
@@ -537,8 +574,8 @@ std::unique_ptr<TypeInfo> ParseReference(
 
 std::unique_ptr<TypeInfo> ParseModifier(
     const char* kind,
-    const nogrod::DwarfDie* die,
-    const nogrod::DwarfInfo* dwarf_info,
+    const DwarfDie* die,
+    const DwarfInfo* dwarf_info,
     std::unordered_map<uint64_t, std::unique_ptr<TypeInfo>>* types) {
   // The only field we need is base_type
   auto base_die = GetAtTypeDie(die, dwarf_info);
@@ -553,8 +590,8 @@ std::unique_ptr<TypeInfo> ParseModifier(
 }
 
 std::unique_ptr<TypeInfo> ParseArray(
-    const nogrod::DwarfDie* die,
-    const nogrod::DwarfInfo* dwarf_info,
+    const DwarfDie* die,
+    const DwarfInfo* dwarf_info,
     std::unordered_map<uint64_t, std::unique_ptr<TypeInfo>>* types) {
   uint64_t count = 0;
 
@@ -564,9 +601,6 @@ std::unique_ptr<TypeInfo> ParseArray(
   }
 
   auto element_type = ParseDie(element_die, die, dwarf_info, types);
-
-  auto children = die->children();
-
   std::string name = element_type->name();
 
   for (auto child : die->children()) {
@@ -592,7 +626,7 @@ std::unique_ptr<TypeInfo> ParseArray(
       die->offset(), name, count * element_type->size(), element_type->name());
 }
 
-std::unique_ptr<TypeInfo> ParseUnspecifiedType(const nogrod::DwarfDie* die) {
+std::unique_ptr<TypeInfo> ParseUnspecifiedType(const DwarfDie* die) {
   // The only unspecified_type we support is nullptr_t
   auto die_name = GetDieName(die);
   if (!die_name) {
@@ -610,53 +644,9 @@ std::unique_ptr<TypeInfo> ParseUnspecifiedType(const nogrod::DwarfDie* die) {
   return std::make_unique<TypeInfoBase>(die->offset(), die_name.value(), 32, "nullptr_t", false);
 }
 
-void warning_too_many_dies(const std::string& symbol_name,
-                           const std::vector<const nogrod::DwarfDie*>& dies) {
-  std::string offsets;
-  for (auto die : dies) {
-    offsets += StringPrintf("0x%" PRIx64 " ", die->offset());
-  }
-
-  warning("Too many DIEs for %s - offsets=[ %s] - will consider only the first one",
-          symbol_name.c_str(),
-          offsets.c_str());
-}
-
-}  // namespace
-
-const nogrod::DwarfDie* GetAtTypeDie(const nogrod::DwarfDie* die, const nogrod::DwarfInfo* info) {
-  auto offset = die->GetUint64Attribute(DW_AT_type);
-  if (offset) {
-    auto target_die = info->GetDieByOffset(offset.value());
-    if (target_die == nullptr) {
-      error("Couldn't find die for type of die at offset 0x%" PRIx64 " (DW_AT_type=0x%" PRIx64 ")",
-            die->offset(),
-            offset.value());
-    }
-
-    return target_die;
-  }
-
-  // If there is no DW_AT_type check DW_AT_specification
-  auto specification_offset = die->GetUint64Attribute(DW_AT_specification);
-  if (!specification_offset) {  // this is 'void'
-    return nullptr;
-  }
-
-  auto specification_die = info->GetDieByOffset(specification_offset.value());
-  if (specification_die == nullptr) {
-    error("Couldn't find die for specification of die at offset 0x%" PRIx64
-          " (DW_AT_type=0x%" PRIx64 ")",
-          die->offset(),
-          specification_offset.value());
-  }
-
-  return GetAtTypeDie(specification_die, info);
-}
-
-const TypeInfo* ParseDie(const nogrod::DwarfDie* die,
-                         const nogrod::DwarfDie* referenced_by,
-                         const nogrod::DwarfInfo* dwarf_info,
+const TypeInfo* ParseDie(const DwarfDie* die,
+                         const DwarfDie* referenced_by,
+                         const DwarfInfo* dwarf_info,
                          std::unordered_map<uint64_t, std::unique_ptr<TypeInfo>>* types) {
   if (die == nullptr) {
     auto it = types->find(0);
@@ -747,6 +737,17 @@ bool IsArrayType(const TypeInfo* type) {
   return type->kind() == kKindArray;
 }
 
+void warning_too_many_dies(const std::string& symbol_name,
+                           const std::vector<const DwarfDie*>& dies) {
+  std::string offsets;
+  for (auto die : dies) {
+    offsets += StringPrintf("0x%" PRIx64 " ", die->offset());
+  }
+  warning("Too many DIEs for %s - offsets=[ %s] - will consider only the first one",
+          symbol_name.c_str(),
+          offsets.c_str());
+}
+
 __attribute__((__noreturn__)) void error_unsuccessful_dedup(
     const std::string& type_name,
     const std::vector<const TypeInfo*>& types) {
@@ -758,22 +759,21 @@ __attribute__((__noreturn__)) void error_unsuccessful_dedup(
                                type->name().c_str(),
                                type->size());
   }
-
   error("Unsuccessful dedup for %s, number of types left=%d, type_infos=[%s]",
         type_name.c_str(),
-        types.size(),
+        static_cast<int>(types.size()),
         type_infos.c_str());
 }
 
-const nogrod::DwarfDie* FindBestDie(const nogrod::DwarfInfo* dwarf_info, const std::string& name) {
-  std::vector<const nogrod::DwarfDie*> dies = dwarf_info->FindDiesByName(name);
+const DwarfDie* FindBestDie(const DwarfInfo* dwarf_info, const std::string& name) {
+  std::vector<const DwarfDie*> dies = dwarf_info->FindDiesByName(name);
   if (dies.empty()) {
     return nullptr;
   }
 
-  const nogrod::DwarfDie* variable_die = nullptr;
-  const nogrod::DwarfDie* subprogram_die = nullptr;
-  const nogrod::DwarfDie* label_die = nullptr;
+  const DwarfDie* variable_die = nullptr;
+  const DwarfDie* subprogram_die = nullptr;
+  const DwarfDie* label_die = nullptr;
 
   for (const auto die : dies) {
     if (die->tag() == DW_TAG_variable) {
@@ -811,6 +811,136 @@ const nogrod::DwarfDie* FindBestDie(const nogrod::DwarfInfo* dwarf_info, const s
     warning_too_many_dies(name, dies);
   }
   return dies[0];
+}
+
+bool ReadFileToStringVector(const char* name, std::vector<std::string>* lines) {
+  std::ifstream fs(name);
+  if (!fs.is_open()) {
+    return false;
+  }
+  std::string line;
+  while (std::getline(fs, line)) {
+    lines->push_back(line);
+  }
+  return true;
+}
+
+}  // namespace
+
+void ProcessDwarf(const std::string& elf_filename,
+                  const std::string& filter_filename,
+                  Json::Value* root) {
+  std::string error_msg;
+  std::unique_ptr<ElfFile> elf_file = ElfFile::Load(elf_filename.c_str(), &error_msg);
+  if (!elf_file) {
+    error("Error loading elf-file \"%s\": %s", elf_filename.c_str(), error_msg.c_str());
+  }
+
+  std::vector<std::string> names;
+  if (!filter_filename.empty()) {
+    if (!ReadFileToStringVector(filter_filename.c_str(), &names)) {
+      error("Error reading symbols from \"%s\"", filter_filename.c_str());
+    }
+  } else {
+    if (!elf_file->ReadExportedSymbols(&names, &error_msg)) {
+      error("Error reading exported symbols from \"%s\": %s",
+            elf_filename.c_str(),
+            error_msg.c_str());
+    }
+  }
+
+  std::unique_ptr<DwarfInfo> dwarf_info = elf_file->ReadDwarfInfo(&error_msg);
+  if (!dwarf_info) {
+    error("Error loading dwarf_info from \"%s\": %s", elf_filename.c_str(), error_msg.c_str());
+  }
+
+  // map: type id (offset) -> type
+  std::unordered_map<uint64_t, std::unique_ptr<TypeInfo>> types;
+
+  // map: symbol name -> type id (offset)
+  std::map<std::string, uint64_t> symbols;
+
+  for (const auto& name : names) {
+    const DwarfDie* die = FindBestDie(dwarf_info.get(), name);
+    if (die == nullptr) {
+      warning("Couldn't find compatible DIE for %s - skipping...", name.c_str());
+      continue;
+    }
+
+    if (die->tag() == DW_TAG_subprogram || die->tag() == DW_TAG_label) {
+      const TypeInfo* subprogram_type = ParseDie(die, nullptr, dwarf_info.get(), &types);
+      symbols[name] = subprogram_type->id();
+    } else if (die->tag() == DW_TAG_variable) {
+      auto variable_type_die = GetAtTypeDie(die, dwarf_info.get());
+      const TypeInfo* variable_type = ParseDie(variable_type_die, die, dwarf_info.get(), &types);
+      symbols[name] = variable_type->id();
+    } else {  // Something else
+      // TODO(random-googler): parse something else meaningfully...
+      ParseDie(die, nullptr, dwarf_info.get(), &types);
+    }
+  }
+
+  Json::Value symbols_json(Json::objectValue);
+  for (const auto& symbol : symbols) {
+    auto& type_name = types[symbol.second]->name();
+    symbols_json[symbol.first]["type"] = type_name;
+  }
+
+  // Sort types by name.
+  std::map<std::string, std::vector<const TypeInfo*>> types_by_name;
+  for (auto& elem : types) {
+    const TypeInfo* type_info = elem.second.get();
+    const std::string& name = type_info->name();
+    std::vector<const TypeInfo*>& types_list = types_by_name[name];
+    // Remove duplicate types.
+    bool type_info_exists = berberis::ContainsIf(
+        types_list, [type_info](const TypeInfo* element) { return element->EqualsTo(type_info); });
+    if (!type_info_exists) {
+      types_list.push_back(type_info);
+    }
+  }
+
+  // Second pass
+  for (auto& entry : types_by_name) {
+    auto& types_list = entry.second;
+    if (types_list.size() == 1) {
+      continue;
+    }
+
+    // Remove incomplete types
+    // TODO: Improve this by removing all types referencing the incomplete type.
+    // Once it is done the next step (removing modifiers and arrays with size=0)
+    // can be removed as well.
+    types_list.erase(
+        std::remove_if(types_list.begin(),
+                       types_list.end(),
+                       [](const TypeInfo* element) { return element->kind() == kKindIncomplete; }),
+        types_list.end());
+
+    // Remove modifier and array types with size = 0
+    // TODO: This is mostly correct, see TODO above for details.
+    types_list.erase(std::remove_if(types_list.begin(),
+                                    types_list.end(),
+                                    [](const TypeInfo* element) {
+                                      return (IsModifierType(element) || IsArrayType(element)) &&
+                                             element->size() == 0;
+                                    }),
+                     types_list.end());
+
+    if (types_list.size() != 1) {
+      error_unsuccessful_dedup(entry.first, types_list);
+    }
+  }
+
+  Json::Value types_json(Json::objectValue);
+  for (const auto& type : types_by_name) {
+    auto json_with_name = type.second[0]->GetJson();
+    types_json[json_with_name.name()] = json_with_name.value();
+  }
+
+  *root = Json::Value(Json::objectValue);
+  (*root)["symbols"] = symbols_json;
+  (*root)["types"] = types_json;
 }
 
 }  // namespace nogrod
