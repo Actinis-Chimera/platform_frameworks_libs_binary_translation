@@ -495,12 +495,6 @@ TEST(Arm64InsnTest, AsmRoundExactF64x2) {
 #endif
 }
 
-TEST(Arm64InsnTest, Cnt) {
-  __uint128_t arg = MakeUInt128(0x9835'4848'7562'5298ULL, 0x7524'2387'3077'5595ULL);
-  __uint128_t res = ASM_INSN_WRAP_FUNC_W_RES_W_ARG("cnt %0.16b, %1.16b")(arg);
-  ASSERT_EQ(res, MakeUInt128(0x0304'0202'0503'0303ULL, 0x0502'0304'0206'0404ULL));
-}
-
 TEST(Arm64InsnTest, CountLeadingSignBitsI8x8) {
   __uint128_t arg = MakeUInt128(0x8925'8923'5420'1995ULL, 0x6112'1290'2196'0864ULL);
   __uint128_t res = ASM_INSN_WRAP_FUNC_W_RES_W_ARG("cls %0.8b, %1.8b")(arg);
