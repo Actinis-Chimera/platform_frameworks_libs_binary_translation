@@ -1,0 +1,49 @@
+/*
+ * Copyright (C) 2026 The Android Open Source Project
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+#include "gtest/gtest.h"
+
+#include <cstdint>
+
+#include "utility.h"
+
+namespace {
+
+// --- AESIMC (AES inverse mix columns) Tests ---
+
+constexpr auto Aesimc16b = ASM_INSN_WRAP_FUNC_W_RES_W_ARG("aesimc %0.16b, %1.16b");
+
+TEST(Arm64InsnTest, Aesimc16b_AllZeros) {
+  EXPECT_EQ(Aesimc16b(MakeUInt128(0x0000'0000'0000'0000ULL, 0x0000'0000'0000'0000ULL)),
+            MakeUInt128(0x0000'0000'0000'0000ULL, 0x0000'0000'0000'0000ULL));
+}
+
+TEST(Arm64InsnTest, Aesimc16b_AllOnes) {
+  EXPECT_EQ(Aesimc16b(MakeUInt128(0xffff'ffff'ffff'ffffULL, 0xffff'ffff'ffff'ffffULL)),
+            MakeUInt128(0xffff'ffff'ffff'ffffULL, 0xffff'ffff'ffff'ffffULL));
+}
+
+TEST(Arm64InsnTest, Aesimc16b_Randomish1) {
+  EXPECT_EQ(Aesimc16b(MakeUInt128(0x8899'aabb'ccdd'eeffULL, 0x0011'2233'4455'6677ULL)),
+            MakeUInt128(0x6633'4411'2277'0055ULL, 0xeebb'cc99'aaff'88ddULL));
+}
+
+TEST(Arm64InsnTest, Aesimc16b_Randomish2) {
+  EXPECT_EQ(Aesimc16b(MakeUInt128(0x0fed'cba9'8765'4321ULL, 0x1234'5678'9abc'def0ULL)),
+            MakeUInt128(0x89d5'568a'015d'de02ULL, 0x851b'd147'0d93'59cfULL));
+}
+
+}  // namespace
