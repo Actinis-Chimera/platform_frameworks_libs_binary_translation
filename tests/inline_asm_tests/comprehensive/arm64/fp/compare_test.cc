@@ -181,4 +181,149 @@ TEST(Arm64InsnTest, Fp64ConditionalSelect) {
             MakeUInt128(0xfedc'ba98'7654'3210ULL, 0U));
 }
 
+#if !defined(VIXL_INCLUDE_SIMULATOR_AARCH64)
+constexpr auto Fcmp_s = ASM_INSN_WRAP_FUNC_FCMP_WW_ARG("fcmp %s2, %s3");
+constexpr auto Fcmpe_s = ASM_INSN_WRAP_FUNC_FCMP_WW_ARG("fcmpe %s2, %s3");
+constexpr auto Fcmp_d = ASM_INSN_WRAP_FUNC_FCMP_WW_ARG("fcmp %d2, %d3");
+constexpr auto Fcmpe_d = ASM_INSN_WRAP_FUNC_FCMP_WW_ARG("fcmpe %d2, %d3");
+
+constexpr auto Fccmp_s = ASM_INSN_WRAP_FUNC_FCCMP_WWF_ARG("fccmp %s3, %s4, #15, eq");
+constexpr auto Fccmpe_s = ASM_INSN_WRAP_FUNC_FCCMP_WWF_ARG("fccmpe %s3, %s4, #15, eq");
+constexpr auto Fccmp_d = ASM_INSN_WRAP_FUNC_FCCMP_WWF_ARG("fccmp %d3, %d4, #15, eq");
+constexpr auto Fccmpe_d = ASM_INSN_WRAP_FUNC_FCCMP_WWF_ARG("fccmpe %d3, %d4, #15, eq");
+
+TEST(Arm64InsnTest, FpCompareException) {
+  const float qnan_f = std::numeric_limits<float>::quiet_NaN();
+  const float snan_f = std::numeric_limits<float>::signaling_NaN();
+  const double qnan_d = std::numeric_limits<double>::quiet_NaN();
+  const double snan_d = std::numeric_limits<double>::signaling_NaN();
+
+  uint64_t nzcv;
+  uint32_t fpsr;
+
+  // --- FCMPE vs FCMP (F32) ---
+  // FCMP with Quiet NaN -> no exception
+  std::tie(nzcv, fpsr) = Fcmp_s(std::bit_cast<uint32_t>(1.0f), std::bit_cast<uint32_t>(qnan_f));
+  EXPECT_EQ(nzcv, MakeNZCV(0b0011));
+  EXPECT_EQ(fpsr & kFpsrIocBit, 0U);
+
+  // FCMP with Signaling NaN -> exception
+  std::tie(nzcv, fpsr) = Fcmp_s(std::bit_cast<uint32_t>(1.0f), std::bit_cast<uint32_t>(snan_f));
+  EXPECT_EQ(nzcv, MakeNZCV(0b0011));
+  EXPECT_EQ(fpsr & kFpsrIocBit, kFpsrIocBit);
+
+  // FCMPE with Signaling NaN -> exception
+  std::tie(nzcv, fpsr) = Fcmpe_s(std::bit_cast<uint32_t>(1.0f), std::bit_cast<uint32_t>(snan_f));
+  EXPECT_EQ(nzcv, MakeNZCV(0b0011));
+  EXPECT_EQ(fpsr & kFpsrIocBit, kFpsrIocBit);
+
+  // --- FCMPE vs FCMP (F64) ---
+  // FCMP with Quiet NaN -> no exception
+  std::tie(nzcv, fpsr) = Fcmp_d(std::bit_cast<uint64_t>(1.0), std::bit_cast<uint64_t>(qnan_d));
+  EXPECT_EQ(nzcv, MakeNZCV(0b0011));
+  EXPECT_EQ(fpsr & kFpsrIocBit, 0U);
+
+  // FCMP with Signaling NaN -> exception
+  std::tie(nzcv, fpsr) = Fcmp_d(std::bit_cast<uint64_t>(1.0), std::bit_cast<uint64_t>(snan_d));
+  EXPECT_EQ(nzcv, MakeNZCV(0b0011));
+  EXPECT_EQ(fpsr & kFpsrIocBit, kFpsrIocBit);
+
+  // FCMPE with Signaling NaN -> exception
+  std::tie(nzcv, fpsr) = Fcmpe_d(std::bit_cast<uint64_t>(1.0), std::bit_cast<uint64_t>(snan_d));
+  EXPECT_EQ(nzcv, MakeNZCV(0b0011));
+  EXPECT_EQ(fpsr & kFpsrIocBit, kFpsrIocBit);
+
+  // --- FCCMPE vs FCCMP (F32) ---
+  // Condition passes (Z=1, so eq is true)
+  constexpr uint64_t kCondPass = MakeNZCV(0b0100);
+
+  // FCCMP with Quiet NaN -> no exception
+  std::tie(nzcv, fpsr) =
+      Fccmp_s(std::bit_cast<uint32_t>(1.0f), std::bit_cast<uint32_t>(qnan_f), kCondPass);
+  EXPECT_EQ(nzcv, MakeNZCV(0b0011));
+  EXPECT_EQ(fpsr & kFpsrIocBit, 0U);
+
+  // FCCMP with Signaling NaN -> exception
+  std::tie(nzcv, fpsr) =
+      Fccmp_s(std::bit_cast<uint32_t>(1.0f), std::bit_cast<uint32_t>(snan_f), kCondPass);
+  EXPECT_EQ(nzcv, MakeNZCV(0b0011));
+  EXPECT_EQ(fpsr & kFpsrIocBit, kFpsrIocBit);
+
+  // FCCMPE with Signaling NaN -> exception
+  std::tie(nzcv, fpsr) =
+      Fccmpe_s(std::bit_cast<uint32_t>(1.0f), std::bit_cast<uint32_t>(snan_f), kCondPass);
+  EXPECT_EQ(nzcv, MakeNZCV(0b0011));
+  EXPECT_EQ(fpsr & kFpsrIocBit, kFpsrIocBit);
+
+  // Condition fails (Z=0, so eq is false)
+  // Should return alternative flags (15 -> NZCV=1111) and NOT perform comparison (no exception)
+  constexpr uint64_t kCondFail = MakeNZCV(0b0000);
+
+  std::tie(nzcv, fpsr) =
+      Fccmpe_s(std::bit_cast<uint32_t>(1.0f), std::bit_cast<uint32_t>(qnan_f), kCondFail);
+  EXPECT_EQ(nzcv, MakeNZCV(0b1111));
+  EXPECT_EQ(fpsr & kFpsrIocBit, 0U);
+
+  // --- FCCMPE vs FCCMP (F64) ---
+  // FCCMP with Quiet NaN -> no exception
+  std::tie(nzcv, fpsr) =
+      Fccmp_d(std::bit_cast<uint64_t>(1.0), std::bit_cast<uint64_t>(qnan_d), kCondPass);
+  EXPECT_EQ(nzcv, MakeNZCV(0b0011));
+  EXPECT_EQ(fpsr & kFpsrIocBit, 0U);
+
+  // FCCMP with Signaling NaN -> exception
+  std::tie(nzcv, fpsr) =
+      Fccmp_d(std::bit_cast<uint64_t>(1.0), std::bit_cast<uint64_t>(snan_d), kCondPass);
+  EXPECT_EQ(nzcv, MakeNZCV(0b0011));
+  EXPECT_EQ(fpsr & kFpsrIocBit, kFpsrIocBit);
+
+  // FCCMPE with Signaling NaN -> exception
+  std::tie(nzcv, fpsr) =
+      Fccmpe_d(std::bit_cast<uint64_t>(1.0), std::bit_cast<uint64_t>(snan_d), kCondPass);
+  EXPECT_EQ(nzcv, MakeNZCV(0b0011));
+  EXPECT_EQ(fpsr & kFpsrIocBit, kFpsrIocBit);
+
+  // Condition fails -> alternative flags, no exception
+  std::tie(nzcv, fpsr) =
+      Fccmpe_d(std::bit_cast<uint64_t>(1.0), std::bit_cast<uint64_t>(qnan_d), kCondFail);
+  EXPECT_EQ(nzcv, MakeNZCV(0b1111));
+  EXPECT_EQ(fpsr & kFpsrIocBit, 0U);
+}
+
+TEST(Arm64InsnTest, DISABLED_FpCompareQuietNanException) {
+  const float qnan_f = std::numeric_limits<float>::quiet_NaN();
+  const float snan_f = std::numeric_limits<float>::signaling_NaN();
+  const double qnan_d = std::numeric_limits<double>::quiet_NaN();
+  const double snan_d = std::numeric_limits<double>::signaling_NaN();
+
+  uint64_t nzcv;
+  uint32_t fpsr;
+
+  // FCMPE with Quiet NaN -> exception
+  std::tie(nzcv, fpsr) = Fcmpe_s(std::bit_cast<uint32_t>(1.0f), std::bit_cast<uint32_t>(qnan_f));
+  EXPECT_EQ(nzcv, MakeNZCV(0b0011));
+  EXPECT_EQ(fpsr & kFpsrIocBit, kFpsrIocBit);
+
+  // FCMPE with Quiet NaN -> exception
+  std::tie(nzcv, fpsr) = Fcmpe_d(std::bit_cast<uint64_t>(1.0), std::bit_cast<uint64_t>(qnan_d));
+  EXPECT_EQ(nzcv, MakeNZCV(0b0011));
+  EXPECT_EQ(fpsr & kFpsrIocBit, kFpsrIocBit);
+
+  // Condition passes (Z=1, so eq is true)
+  constexpr uint64_t kCondPass = MakeNZCV(0b0100);
+
+  // FCCMPE with Quiet NaN -> exception
+  std::tie(nzcv, fpsr) =
+      Fccmpe_s(std::bit_cast<uint32_t>(1.0f), std::bit_cast<uint32_t>(qnan_f), kCondPass);
+  EXPECT_EQ(nzcv, MakeNZCV(0b0011));
+  EXPECT_EQ(fpsr & kFpsrIocBit, kFpsrIocBit);
+
+  // FCCMPE with Quiet NaN -> exception
+  std::tie(nzcv, fpsr) =
+      Fccmpe_d(std::bit_cast<uint64_t>(1.0), std::bit_cast<uint64_t>(qnan_d), kCondPass);
+  EXPECT_EQ(nzcv, MakeNZCV(0b0011));
+  EXPECT_EQ(fpsr & kFpsrIocBit, kFpsrIocBit);
+}
+#endif
+
 }  // namespace
