@@ -329,4 +329,134 @@ TEST(Arm64InsnTest, RoundUpFp64) {
   ASSERT_EQ(res, MakeUInt128(0x4008'0000'0000'0000ULL, 0U));  // 3.0 in double
 }
 
+#ifndef VIXL_INCLUDE_SIMULATOR_AARCH64
+TEST(Arm64InsnTest, RoundToIntUsingFPCRFp32) {
+  constexpr auto AsmFrinti = ASM_INSN_WRAP_FUNC_W_RES_WC_ARG("frinti %s0, %s1");
+
+  // TieEven
+  ASSERT_EQ(AsmFrinti(std::bit_cast<uint32_t>(-7.50f), kFpcrRModeTieEven),
+            std::bit_cast<uint32_t>(-8.00f));
+  ASSERT_EQ(AsmFrinti(std::bit_cast<uint32_t>(-6.50f), kFpcrRModeTieEven),
+            std::bit_cast<uint32_t>(-6.00f));
+  ASSERT_EQ(AsmFrinti(std::bit_cast<uint32_t>(6.50f), kFpcrRModeTieEven),
+            std::bit_cast<uint32_t>(6.00f));
+  ASSERT_EQ(AsmFrinti(std::bit_cast<uint32_t>(7.50f), kFpcrRModeTieEven),
+            std::bit_cast<uint32_t>(8.00f));
+
+  // NegInf
+  ASSERT_EQ(AsmFrinti(std::bit_cast<uint32_t>(-7.50f), kFpcrRModeNegInf),
+            std::bit_cast<uint32_t>(-8.00f));
+  ASSERT_EQ(AsmFrinti(std::bit_cast<uint32_t>(6.50f), kFpcrRModeNegInf),
+            std::bit_cast<uint32_t>(6.00f));
+
+  // PosInf
+  ASSERT_EQ(AsmFrinti(std::bit_cast<uint32_t>(-7.50f), kFpcrRModePosInf),
+            std::bit_cast<uint32_t>(-7.00f));
+  ASSERT_EQ(AsmFrinti(std::bit_cast<uint32_t>(6.50f), kFpcrRModePosInf),
+            std::bit_cast<uint32_t>(7.00f));
+
+  // Zero
+  ASSERT_EQ(AsmFrinti(std::bit_cast<uint32_t>(-7.50f), kFpcrRModeZero),
+            std::bit_cast<uint32_t>(-7.00f));
+  ASSERT_EQ(AsmFrinti(std::bit_cast<uint32_t>(6.50f), kFpcrRModeZero),
+            std::bit_cast<uint32_t>(6.00f));
+}
+
+TEST(Arm64InsnTest, RoundToIntUsingFPCRFp64) {
+  constexpr auto AsmFrinti = ASM_INSN_WRAP_FUNC_W_RES_WC_ARG("frinti %d0, %d1");
+
+  // TieEven
+  ASSERT_EQ(AsmFrinti(std::bit_cast<uint64_t>(-7.50), kFpcrRModeTieEven),
+            std::bit_cast<uint64_t>(-8.00));
+  ASSERT_EQ(AsmFrinti(std::bit_cast<uint64_t>(-6.50), kFpcrRModeTieEven),
+            std::bit_cast<uint64_t>(-6.00));
+  ASSERT_EQ(AsmFrinti(std::bit_cast<uint64_t>(6.50), kFpcrRModeTieEven),
+            std::bit_cast<uint64_t>(6.00));
+  ASSERT_EQ(AsmFrinti(std::bit_cast<uint64_t>(7.50), kFpcrRModeTieEven),
+            std::bit_cast<uint64_t>(8.00));
+
+  // NegInf
+  ASSERT_EQ(AsmFrinti(std::bit_cast<uint64_t>(-7.50), kFpcrRModeNegInf),
+            std::bit_cast<uint64_t>(-8.00));
+  ASSERT_EQ(AsmFrinti(std::bit_cast<uint64_t>(6.50), kFpcrRModeNegInf),
+            std::bit_cast<uint64_t>(6.00));
+
+  // PosInf
+  ASSERT_EQ(AsmFrinti(std::bit_cast<uint64_t>(-7.50), kFpcrRModePosInf),
+            std::bit_cast<uint64_t>(-7.00));
+  ASSERT_EQ(AsmFrinti(std::bit_cast<uint64_t>(6.50), kFpcrRModePosInf),
+            std::bit_cast<uint64_t>(7.00));
+
+  // Zero
+  ASSERT_EQ(AsmFrinti(std::bit_cast<uint64_t>(-7.50), kFpcrRModeZero),
+            std::bit_cast<uint64_t>(-7.00));
+  ASSERT_EQ(AsmFrinti(std::bit_cast<uint64_t>(6.50), kFpcrRModeZero),
+            std::bit_cast<uint64_t>(6.00));
+}
+
+TEST(Arm64InsnTest, RoundToIntExactUsingFPCRFp32) {
+  constexpr auto AsmFrintx = ASM_INSN_WRAP_FUNC_W_RES_WC_ARG("frintx %s0, %s1");
+
+  // TieEven
+  ASSERT_EQ(AsmFrintx(std::bit_cast<uint32_t>(-7.50f), kFpcrRModeTieEven),
+            std::bit_cast<uint32_t>(-8.00f));
+  ASSERT_EQ(AsmFrintx(std::bit_cast<uint32_t>(-6.50f), kFpcrRModeTieEven),
+            std::bit_cast<uint32_t>(-6.00f));
+  ASSERT_EQ(AsmFrintx(std::bit_cast<uint32_t>(6.50f), kFpcrRModeTieEven),
+            std::bit_cast<uint32_t>(6.00f));
+  ASSERT_EQ(AsmFrintx(std::bit_cast<uint32_t>(7.50f), kFpcrRModeTieEven),
+            std::bit_cast<uint32_t>(8.00f));
+
+  // NegInf
+  ASSERT_EQ(AsmFrintx(std::bit_cast<uint32_t>(-7.50f), kFpcrRModeNegInf),
+            std::bit_cast<uint32_t>(-8.00f));
+  ASSERT_EQ(AsmFrintx(std::bit_cast<uint32_t>(6.50f), kFpcrRModeNegInf),
+            std::bit_cast<uint32_t>(6.00f));
+
+  // PosInf
+  ASSERT_EQ(AsmFrintx(std::bit_cast<uint32_t>(-7.50f), kFpcrRModePosInf),
+            std::bit_cast<uint32_t>(-7.00f));
+  ASSERT_EQ(AsmFrintx(std::bit_cast<uint32_t>(6.50f), kFpcrRModePosInf),
+            std::bit_cast<uint32_t>(7.00f));
+
+  // Zero
+  ASSERT_EQ(AsmFrintx(std::bit_cast<uint32_t>(-7.50f), kFpcrRModeZero),
+            std::bit_cast<uint32_t>(-7.00f));
+  ASSERT_EQ(AsmFrintx(std::bit_cast<uint32_t>(6.50f), kFpcrRModeZero),
+            std::bit_cast<uint32_t>(6.00f));
+}
+
+TEST(Arm64InsnTest, RoundToIntExactUsingFPCRFp64) {
+  constexpr auto AsmFrintx = ASM_INSN_WRAP_FUNC_W_RES_WC_ARG("frintx %d0, %d1");
+
+  // TieEven
+  ASSERT_EQ(AsmFrintx(std::bit_cast<uint64_t>(-7.50), kFpcrRModeTieEven),
+            std::bit_cast<uint64_t>(-8.00));
+  ASSERT_EQ(AsmFrintx(std::bit_cast<uint64_t>(-6.50), kFpcrRModeTieEven),
+            std::bit_cast<uint64_t>(-6.00));
+  ASSERT_EQ(AsmFrintx(std::bit_cast<uint64_t>(6.50), kFpcrRModeTieEven),
+            std::bit_cast<uint64_t>(6.00));
+  ASSERT_EQ(AsmFrintx(std::bit_cast<uint64_t>(7.50), kFpcrRModeTieEven),
+            std::bit_cast<uint64_t>(8.00));
+
+  // NegInf
+  ASSERT_EQ(AsmFrintx(std::bit_cast<uint64_t>(-7.50), kFpcrRModeNegInf),
+            std::bit_cast<uint64_t>(-8.00));
+  ASSERT_EQ(AsmFrintx(std::bit_cast<uint64_t>(6.50), kFpcrRModeNegInf),
+            std::bit_cast<uint64_t>(6.00));
+
+  // PosInf
+  ASSERT_EQ(AsmFrintx(std::bit_cast<uint64_t>(-7.50), kFpcrRModePosInf),
+            std::bit_cast<uint64_t>(-7.00));
+  ASSERT_EQ(AsmFrintx(std::bit_cast<uint64_t>(6.50), kFpcrRModePosInf),
+            std::bit_cast<uint64_t>(7.00));
+
+  // Zero
+  ASSERT_EQ(AsmFrintx(std::bit_cast<uint64_t>(-7.50), kFpcrRModeZero),
+            std::bit_cast<uint64_t>(-7.00));
+  ASSERT_EQ(AsmFrintx(std::bit_cast<uint64_t>(6.50), kFpcrRModeZero),
+            std::bit_cast<uint64_t>(6.00));
+}
+#endif
+
 }  // namespace
