@@ -393,6 +393,23 @@ SUPPORT_INSTRUCTION(xtn2, Xtn2);
 SUPPORT_INSTRUCTION(zip1, Zip1);
 SUPPORT_INSTRUCTION(zip2, Zip2);
 
+SUPPORT_INSTRUCTION(casb, casb);
+SUPPORT_INSTRUCTION(casab, casab);
+SUPPORT_INSTRUCTION(caslb, caslb);
+SUPPORT_INSTRUCTION(casalb, casalb);
+SUPPORT_INSTRUCTION(cash, cash);
+SUPPORT_INSTRUCTION(casah, casah);
+SUPPORT_INSTRUCTION(caslh, caslh);
+SUPPORT_INSTRUCTION(casalh, casalh);
+SUPPORT_INSTRUCTION(cas, cas);
+SUPPORT_INSTRUCTION(casa, casa);
+SUPPORT_INSTRUCTION(casl, casl);
+SUPPORT_INSTRUCTION(casal, casal);
+SUPPORT_INSTRUCTION(casp, casp);
+SUPPORT_INSTRUCTION(caspa, caspa);
+SUPPORT_INSTRUCTION(caspl, caspl);
+SUPPORT_INSTRUCTION(caspal, caspal);
+
 #define SUPPORT_ARITH_INSTRUCTION(AsmName, VixlName)                                \
   template <>                                                                       \
   class VixlInstruction<#AsmName> {                                                 \

@@ -656,6 +656,36 @@
     asm volatile(ASM : "+r"(ptr) : "w"(val1), "w"(val2) : "memory"); \
   }
 
+#define ASM_INSN_WRAP_FUNC_R_INOUT_RR_ARG_MEMORY(ASM)              \
+  [](auto initial, auto arg, auto* ptr) {                          \
+    using T = std::decay_t<decltype(initial)>;                     \
+    T res = initial;                                               \
+    asm volatile(ASM : "+r"(res) : "r"(arg), "r"(ptr) : "memory"); \
+    return res;                                                    \
+  }
+
+#define ASM_INSN_WRAP_FUNC_R_RES_RR_ARG_MEMORY(ASM)                    \
+  [](auto arg, auto* ptr) {                                            \
+    using T = std::remove_pointer_t<std::decay_t<decltype(ptr)>>;      \
+    T old_val;                                                         \
+    asm volatile(ASM : "=r"(old_val) : "r"(arg), "r"(ptr) : "memory"); \
+    return old_val;                                                    \
+  }
+
+#define ASM_INSN_WRAP_FUNC_RR_RES_RRRRR_ARG_CLOBBER(ASM, CLOBBERS)                \
+  [](auto arg1, auto arg2, auto arg3, auto arg4, auto* ptr)                       \
+      -> std::tuple<std::decay_t<decltype(arg1)>, std::decay_t<decltype(arg2)>> { \
+    using T1 = std::decay_t<decltype(arg1)>;                                      \
+    using T2 = std::decay_t<decltype(arg2)>;                                      \
+    T1 res1;                                                                      \
+    T2 res2;                                                                      \
+    asm volatile(ASM                                                              \
+                 : "=r"(res1), "=r"(res2)                                         \
+                 : "r"(arg1), "r"(arg2), "r"(arg3), "r"(arg4), "r"(ptr)           \
+                 : ASM_INSN_EXPAND CLOBBERS);                                     \
+    return {res1, res2};                                                          \
+  }
+
 // Some emulators may not support the FPSR.QC (Q) bit.
 // We define IsQcBitSet and these macros in utility-aarch64.h so that they
 // can be overridden in emulator-specific utility headers (e.g., utility-emu.h)
