@@ -80,6 +80,7 @@ filegroup {
         "comprehensive/arm64/base/bitfield_test.cc",
         "comprehensive/arm64/base/branch_test.cc",
         "comprehensive/arm64/base/cas_test.cc",
+        "comprehensive/arm64/base/cls_clz_test.cc",
         "comprehensive/arm64/base/conditional_test.cc",
         "comprehensive/arm64/fp/arithmetic_test.cc",
         "comprehensive/arm64/fp/compare_test.cc",
