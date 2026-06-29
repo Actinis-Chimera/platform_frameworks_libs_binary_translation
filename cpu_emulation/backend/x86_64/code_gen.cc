@@ -39,7 +39,6 @@
 namespace berberis::x86_64 {
 
 void GenCode(MachineIR* machine_ir, MachineCode* machine_code, const GenCodeParams& params) {
-  LowerSSAInstructions(machine_ir);
   CHECK_EQ(CheckMachineIR(*machine_ir), kMachineIRCheckSuccess);
 
   if (IsConfigFlagSet(kVerboseTranslation) || IsConfigFlagSet(kPrintIRs)) {
@@ -65,6 +64,8 @@ void GenCode(MachineIR* machine_ir, MachineCode* machine_code, const GenCodePara
     }
     ClearLiveInLiveOut(machine_ir);
   }
+
+  LowerSSAInstructions(machine_ir);
 
   if (!IsConfigFlagSet(kDisableHeavyOptimizations)) {
     MoveColdBlocksToEnd(machine_ir);
