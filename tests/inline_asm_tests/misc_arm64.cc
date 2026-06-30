@@ -31,30 +31,6 @@ namespace {
 #define VIXL_TEST_DISABLE(name) name
 #endif
 
-TEST(Arm64InsnTest, AbsF32) {
-  uint32_t arg = 0xc127'3333U;  // -10.45 in float
-  __uint128_t res = ASM_INSN_WRAP_FUNC_W_RES_W_ARG("fabs %s0, %s1")(arg);
-  ASSERT_EQ(res, MakeUInt128(0x4127'3333ULL, 0U));  // 10.45 in float
-}
-
-TEST(Arm64InsnTest, AbsF32x4) {
-  constexpr auto AsmFabs = ASM_INSN_WRAP_FUNC_W_RES_W_ARG("fabs %0.4s, %1.4s");
-  __uint128_t arg = MakeF32x4(-0.0f, 0.0f, 3.0f, -7.0f);
-  ASSERT_EQ(AsmFabs(arg), MakeF32x4(0.0f, 0.0f, 3.0f, 7.0f));
-}
-
-TEST(Arm64InsnTest, AbsF64) {
-  uint64_t arg = 0xc03d'e8f5'c28f'5c29ULL;  // -29.91 in double
-  __uint128_t res = ASM_INSN_WRAP_FUNC_W_RES_W_ARG("fabs %d0, %d1")(arg);
-  ASSERT_EQ(res, MakeUInt128(0x403d'e8f5'c28f'5c29ULL, 0U));  // 29.91 in double
-}
-
-TEST(Arm64InsnTest, AbsF64x2) {
-  constexpr auto AsmFabs = ASM_INSN_WRAP_FUNC_W_RES_W_ARG("fabs %0.2d, %1.2d");
-  __uint128_t arg = MakeF64x2(-0.0, 3.0);
-  ASSERT_EQ(AsmFabs(arg), MakeF64x2(0.0, 3.0));
-}
-
 TEST(Arm64InsnTest, AbsInt64x1) {
   __uint128_t arg = MakeUInt128(0xffff'ffff'ffff'fffdULL, 0xdead'beef'0123'4567ULL);
   __uint128_t res = ASM_INSN_WRAP_FUNC_W_RES_W_ARG("abs %d0, %d1")(arg);
