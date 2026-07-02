@@ -107,6 +107,8 @@ LoopTree BuildLoopTree(MachineIR* ir);
 
 MachineBasicBlockList FindNonloopNodes(MachineIR* ir);
 MachineBasicBlockList GetReversePostOrderBBList(MachineIR* ir);
+void BuildLiveInsLiveOuts(MachineIR* ir);
+void ClearLiveInLiveOut(MachineIR* ir);
 
 }  // namespace berberis::x86_64
 

@@ -23,6 +23,7 @@
 #include "berberis/backend/x86_64/insn_folding.h"
 #include "berberis/backend/x86_64/loop_guest_context_optimizer.h"
 #include "berberis/backend/x86_64/machine_ir.h"
+#include "berberis/backend/x86_64/machine_ir_analysis.h"
 #include "berberis/backend/x86_64/machine_ir_check.h"
 #include "berberis/backend/x86_64/machine_ir_opt.h"
 #include "berberis/backend/x86_64/merge_basic_blocks.h"
@@ -40,6 +41,7 @@ namespace berberis::x86_64 {
 void GenCode(MachineIR* machine_ir, MachineCode* machine_code, const GenCodeParams& params) {
   LowerSSAInstructions(machine_ir);
   CHECK_EQ(CheckMachineIR(*machine_ir), kMachineIRCheckSuccess);
+
   if (IsConfigFlagSet(kVerboseTranslation) || IsConfigFlagSet(kPrintIRs)) {
     TRACE("MachineIR before optimizations {\n");
     TRACE("%s", machine_ir->GetDebugString().c_str());
@@ -53,6 +55,16 @@ void GenCode(MachineIR* machine_ir, MachineCode* machine_code, const GenCodePara
 
   // Required unconditionally by RenameVRegs.
   RemoveCriticalEdges(machine_ir);
+
+  if (IsConfigFlagSet(kUseGlobalSSA)) {
+    BuildLiveInsLiveOuts(machine_ir);
+    if (IsConfigFlagSet(kVerboseTranslation) || IsConfigFlagSet(kPrintIRs)) {
+      TRACE("MachineIR in SSA {\n");
+      TRACE("%s", machine_ir->GetDebugString().c_str());
+      TRACE("}\n\n");
+    }
+    ClearLiveInLiveOut(machine_ir);
+  }
 
   if (!IsConfigFlagSet(kDisableHeavyOptimizations)) {
     MoveColdBlocksToEnd(machine_ir);
