@@ -152,8 +152,7 @@ std::unique_ptr<TypeInfo> ParseBaseType(const nogrod::DwarfDie* die) {
     name = StringPrintf("%s%" PRId64, prefix, size * CHAR_BIT);
   }
 
-  return std::unique_ptr<TypeInfoBase>(
-      new TypeInfoBase(die->offset(), name, size * CHAR_BIT, kind, is_signed));
+  return std::make_unique<TypeInfoBase>(die->offset(), name, size * CHAR_BIT, kind, is_signed);
 }
 
 std::unique_ptr<TypeInfo> ParseEnumType(const nogrod::DwarfDie* die) {
@@ -166,7 +165,7 @@ std::unique_ptr<TypeInfo> ParseEnumType(const nogrod::DwarfDie* die) {
 
   std::string name = StringPrintf("%s%" PRId64, "unsigned int", size);
 
-  return std::unique_ptr<TypeInfoBase>(new TypeInfoBase(die->offset(), name, size, "int", false));
+  return std::make_unique<TypeInfoBase>(die->offset(), name, size, "int", false);
 }
 
 std::optional<std::string> GetDieName(const nogrod::DwarfDie* die) {
@@ -334,8 +333,8 @@ const TypeInfo* ParseClass(const char* kind,
               referenced_by != nullptr ? referenced_by->offset() : 0);
     }
 
-    std::unique_ptr<TypeInfoIncomplete> incomplete_type_holder(
-        new TypeInfoIncomplete(die->offset(), name, class_name));
+    auto incomplete_type_holder =
+        std::make_unique<TypeInfoIncomplete>(die->offset(), name, class_name);
     TypeInfoIncomplete* result = incomplete_type_holder.get();
     (*types)[die->offset()] = std::move(incomplete_type_holder);
     // An incomplete struct - find other dies by name and parse them too.
@@ -366,8 +365,8 @@ const TypeInfo* ParseClass(const char* kind,
     error("No DW_AT_byte_size specified for type at offset 0x%" PRIx64, die->offset());
   }
 
-  std::unique_ptr<TypeInfoClass> type_info_holder(
-      new TypeInfoClass(die->offset(), kind, name, size.value() * CHAR_BIT, class_name));
+  auto type_info_holder = std::make_unique<TypeInfoClass>(
+      die->offset(), kind, name, size.value() * CHAR_BIT, class_name);
   TypeInfoClass* type_info = type_info_holder.get();
   (*types)[die->offset()] = std::move(type_info_holder);
 
@@ -454,8 +453,7 @@ const TypeInfo* ParseLabel(const nogrod::DwarfDie* die,
   std::string label_name = die_name.value();
   std::string name = StringPrintf("label %s", label_name.c_str());
 
-  std::unique_ptr<TypeInfoLabel> type_info_holder(
-      new TypeInfoLabel(die->offset(), name, label_name));
+  auto type_info_holder = std::make_unique<TypeInfoLabel>(die->offset(), name, label_name);
   const TypeInfo* result = type_info_holder.get();
   (*types)[die->offset()] = std::move(type_info_holder);
 
@@ -474,8 +472,7 @@ const TypeInfo* ParseFunction(const nogrod::DwarfDie* die,
 
   std::string name = StringPrintf("func %s", function_name.c_str());
 
-  std::unique_ptr<TypeInfoFunction> type_info_holder(
-      new TypeInfoFunction(die->offset(), name, function_name));
+  auto type_info_holder = std::make_unique<TypeInfoFunction>(die->offset(), name, function_name);
   TypeInfoFunction* type_info = type_info_holder.get();
   (*types)[die->offset()] = std::move(type_info_holder);
 
@@ -666,7 +663,7 @@ const TypeInfo* ParseDie(const nogrod::DwarfDie* die,
     if (it != types->end()) {
       return it->second.get();
     } else {
-      std::unique_ptr<TypeInfo> void_type(new TypeInfoVoid());
+      std::unique_ptr<TypeInfo> void_type = std::make_unique<TypeInfoVoid>();
       TypeInfo* result = void_type.get();
       (*types)[0] = std::move(void_type);
       return result;
