@@ -95,6 +95,7 @@ filegroup {
         "comprehensive/arm64/base/ldumax_test.cc",
         "comprehensive/arm64/base/ldumin_test.cc",
         "comprehensive/arm64/base/lsl_lsr_test.cc",
+        "comprehensive/arm64/base/madd_mneg_msub_test.cc",
         "comprehensive/arm64/fp/arithmetic_test.cc",
         "comprehensive/arm64/fp/compare_test.cc",
         "comprehensive/arm64/fp/convert_test_fp32.cc",
