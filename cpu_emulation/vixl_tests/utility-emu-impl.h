@@ -199,9 +199,6 @@ SUPPORT_INSTRUCTION(ld4r, Ld4r);
 SUPPORT_INSTRUCTION(ldnp, Ldnp);
 SUPPORT_INSTRUCTION(ldp, Ldp);
 SUPPORT_INSTRUCTION(ldr, Ldr);
-SUPPORT_INSTRUCTION(ldsmaxb, Ldsmaxb);
-SUPPORT_INSTRUCTION(ldsminb, Ldsminb);
-SUPPORT_INSTRUCTION(ldsminh, Ldsminh);
 SUPPORT_INSTRUCTION(ldur, ldur);
 SUPPORT_INSTRUCTION(lsr, Lsr);
 SUPPORT_INSTRUCTION(madd, Madd);
@@ -462,6 +459,58 @@ SUPPORT_INSTRUCTION(ldset, ldset);
 SUPPORT_INSTRUCTION(ldseta, ldseta);
 SUPPORT_INSTRUCTION(ldsetl, ldsetl);
 SUPPORT_INSTRUCTION(ldsetal, ldsetal);
+
+SUPPORT_INSTRUCTION(ldsmaxb, ldsmaxb);
+SUPPORT_INSTRUCTION(ldsmaxab, ldsmaxab);
+SUPPORT_INSTRUCTION(ldsmaxlb, ldsmaxlb);
+SUPPORT_INSTRUCTION(ldsmaxalb, ldsmaxalb);
+SUPPORT_INSTRUCTION(ldsmaxh, ldsmaxh);
+SUPPORT_INSTRUCTION(ldsmaxah, ldsmaxah);
+SUPPORT_INSTRUCTION(ldsmaxlh, ldsmaxlh);
+SUPPORT_INSTRUCTION(ldsmaxalh, ldsmaxalh);
+SUPPORT_INSTRUCTION(ldsmax, ldsmax);
+SUPPORT_INSTRUCTION(ldsmaxa, ldsmaxa);
+SUPPORT_INSTRUCTION(ldsmaxl, ldsmaxl);
+SUPPORT_INSTRUCTION(ldsmaxal, ldsmaxal);
+
+SUPPORT_INSTRUCTION(ldsminb, ldsminb);
+SUPPORT_INSTRUCTION(ldsminab, ldsminab);
+SUPPORT_INSTRUCTION(ldsminlb, ldsminlb);
+SUPPORT_INSTRUCTION(ldsminalb, ldsminalb);
+SUPPORT_INSTRUCTION(ldsminh, ldsminh);
+SUPPORT_INSTRUCTION(ldsminah, ldsminah);
+SUPPORT_INSTRUCTION(ldsminlh, ldsminlh);
+SUPPORT_INSTRUCTION(ldsminalh, ldsminalh);
+SUPPORT_INSTRUCTION(ldsmin, ldsmin);
+SUPPORT_INSTRUCTION(ldsmina, ldsmina);
+SUPPORT_INSTRUCTION(ldsminl, ldsminl);
+SUPPORT_INSTRUCTION(ldsminal, ldsminal);
+
+SUPPORT_INSTRUCTION(ldumaxb, ldumaxb);
+SUPPORT_INSTRUCTION(ldumaxab, ldumaxab);
+SUPPORT_INSTRUCTION(ldumaxlb, ldumaxlb);
+SUPPORT_INSTRUCTION(ldumaxalb, ldumaxalb);
+SUPPORT_INSTRUCTION(ldumaxh, ldumaxh);
+SUPPORT_INSTRUCTION(ldumaxah, ldumaxah);
+SUPPORT_INSTRUCTION(ldumaxlh, ldumaxlh);
+SUPPORT_INSTRUCTION(ldumaxalh, ldumaxalh);
+SUPPORT_INSTRUCTION(ldumax, ldumax);
+SUPPORT_INSTRUCTION(ldumaxa, ldumaxa);
+SUPPORT_INSTRUCTION(ldumaxl, ldumaxl);
+SUPPORT_INSTRUCTION(ldumaxal, ldumaxal);
+
+SUPPORT_INSTRUCTION(lduminb, lduminb);
+SUPPORT_INSTRUCTION(lduminab, lduminab);
+SUPPORT_INSTRUCTION(lduminlb, lduminlb);
+SUPPORT_INSTRUCTION(lduminalb, lduminalb);
+SUPPORT_INSTRUCTION(lduminh, lduminh);
+SUPPORT_INSTRUCTION(lduminah, lduminah);
+SUPPORT_INSTRUCTION(lduminlh, lduminlh);
+SUPPORT_INSTRUCTION(lduminalh, lduminalh);
+SUPPORT_INSTRUCTION(ldumin, ldumin);
+SUPPORT_INSTRUCTION(ldumina, ldumina);
+SUPPORT_INSTRUCTION(lduminl, lduminl);
+SUPPORT_INSTRUCTION(lduminal, lduminal);
 
 #define SUPPORT_ARITH_INSTRUCTION(AsmName, VixlName)                                \
   template <>                                                                       \
