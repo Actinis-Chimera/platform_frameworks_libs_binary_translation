@@ -437,6 +437,32 @@ SUPPORT_INSTRUCTION(ldclra, ldclra);
 SUPPORT_INSTRUCTION(ldclrl, ldclrl);
 SUPPORT_INSTRUCTION(ldclral, ldclral);
 
+SUPPORT_INSTRUCTION(ldeorb, ldeorb);
+SUPPORT_INSTRUCTION(ldeorab, ldeorab);
+SUPPORT_INSTRUCTION(ldeorlb, ldeorlb);
+SUPPORT_INSTRUCTION(ldeoralb, ldeoralb);
+SUPPORT_INSTRUCTION(ldeorh, ldeorh);
+SUPPORT_INSTRUCTION(ldeorah, ldeorah);
+SUPPORT_INSTRUCTION(ldeorlh, ldeorlh);
+SUPPORT_INSTRUCTION(ldeoralh, ldeoralh);
+SUPPORT_INSTRUCTION(ldeor, ldeor);
+SUPPORT_INSTRUCTION(ldeora, ldeora);
+SUPPORT_INSTRUCTION(ldeorl, ldeorl);
+SUPPORT_INSTRUCTION(ldeoral, ldeoral);
+
+SUPPORT_INSTRUCTION(ldsetb, ldsetb);
+SUPPORT_INSTRUCTION(ldsetab, ldsetab);
+SUPPORT_INSTRUCTION(ldsetlb, ldsetlb);
+SUPPORT_INSTRUCTION(ldsetalb, ldsetalb);
+SUPPORT_INSTRUCTION(ldseth, ldseth);
+SUPPORT_INSTRUCTION(ldsetah, ldsetah);
+SUPPORT_INSTRUCTION(ldsetlh, ldsetlh);
+SUPPORT_INSTRUCTION(ldsetalh, ldsetalh);
+SUPPORT_INSTRUCTION(ldset, ldset);
+SUPPORT_INSTRUCTION(ldseta, ldseta);
+SUPPORT_INSTRUCTION(ldsetl, ldsetl);
+SUPPORT_INSTRUCTION(ldsetal, ldsetal);
+
 #define SUPPORT_ARITH_INSTRUCTION(AsmName, VixlName)                                \
   template <>                                                                       \
   class VixlInstruction<#AsmName> {                                                 \
