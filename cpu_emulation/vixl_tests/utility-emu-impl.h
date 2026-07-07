@@ -424,6 +424,19 @@ SUPPORT_INSTRUCTION(ldadda, ldadda);
 SUPPORT_INSTRUCTION(ldaddl, ldaddl);
 SUPPORT_INSTRUCTION(ldaddal, ldaddal);
 
+SUPPORT_INSTRUCTION(ldclrb, ldclrb);
+SUPPORT_INSTRUCTION(ldclrab, ldclrab);
+SUPPORT_INSTRUCTION(ldclrlb, ldclrlb);
+SUPPORT_INSTRUCTION(ldclralb, ldclralb);
+SUPPORT_INSTRUCTION(ldclrh, ldclrh);
+SUPPORT_INSTRUCTION(ldclrah, ldclrah);
+SUPPORT_INSTRUCTION(ldclrlh, ldclrlh);
+SUPPORT_INSTRUCTION(ldclralh, ldclralh);
+SUPPORT_INSTRUCTION(ldclr, ldclr);
+SUPPORT_INSTRUCTION(ldclra, ldclra);
+SUPPORT_INSTRUCTION(ldclrl, ldclrl);
+SUPPORT_INSTRUCTION(ldclral, ldclral);
+
 #define SUPPORT_ARITH_INSTRUCTION(AsmName, VixlName)                                \
   template <>                                                                       \
   class VixlInstruction<#AsmName> {                                                 \
