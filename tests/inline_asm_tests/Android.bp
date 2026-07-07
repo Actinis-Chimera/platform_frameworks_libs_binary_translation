@@ -86,6 +86,7 @@ filegroup {
         "comprehensive/arm64/base/crc32_test.cc",
         "comprehensive/arm64/base/eon_test.cc",
         "comprehensive/arm64/base/extr_test.cc",
+        "comprehensive/arm64/base/ldadd_test.cc",
         "comprehensive/arm64/fp/arithmetic_test.cc",
         "comprehensive/arm64/fp/compare_test.cc",
         "comprehensive/arm64/fp/convert_test_fp32.cc",
