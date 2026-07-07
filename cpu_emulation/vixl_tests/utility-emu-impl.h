@@ -728,6 +728,38 @@ class VixlInstruction<"movk"> {
   }
 };
 
+template <>
+class VixlInstruction<"movn"> {
+ public:
+  static decltype(auto) operator()(auto&& assembler,
+                                   const auto& rd,
+                                   uint64_t imm,
+                                   vixl::aarch64::Shift shift,
+                                   unsigned amount) {
+    VIXL_ASSERT(shift == vixl::aarch64::LSL);
+    return assembler.movn(rd, imm, amount);
+  }
+  static decltype(auto) operator()(auto&& assembler, const auto& rd, uint64_t imm) {
+    return assembler.movn(rd, imm);
+  }
+};
+
+template <>
+class VixlInstruction<"movz"> {
+ public:
+  static decltype(auto) operator()(auto&& assembler,
+                                   const auto& rd,
+                                   uint64_t imm,
+                                   vixl::aarch64::Shift shift,
+                                   unsigned amount) {
+    VIXL_ASSERT(shift == vixl::aarch64::LSL);
+    return assembler.movz(rd, imm, amount);
+  }
+  static decltype(auto) operator()(auto&& assembler, const auto& rd, uint64_t imm) {
+    return assembler.movz(rd, imm);
+  }
+};
+
 enum UnsupportedSystemRegister { kUnsupportedFPSR };
 
 template <>
