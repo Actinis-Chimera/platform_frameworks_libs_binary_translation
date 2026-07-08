@@ -377,11 +377,25 @@ SUPPORT_INSTRUCTION(smaxv, Smaxv);
 SUPPORT_INSTRUCTION(smin, Smin);
 SUPPORT_INSTRUCTION(sminp, Sminp);
 SUPPORT_INSTRUCTION(sminv, Sminv);
+SUPPORT_INSTRUCTION(smaddl, Smaddl);
 SUPPORT_INSTRUCTION(smlal, Smlal);
 SUPPORT_INSTRUCTION(smlal2, Smlal2);
 SUPPORT_INSTRUCTION(smlsl, Smlsl);
 SUPPORT_INSTRUCTION(smlsl2, Smlsl2);
+template <>
+class VixlInstruction<"smnegl"> {
+ public:
+  static decltype(auto) operator()(auto&& assembler,
+                                   const vixl::aarch64::Register& rd,
+                                   const vixl::aarch64::Register& rn,
+                                   const vixl::aarch64::Register& rm) {
+    vixl::aarch64::SingleEmissionCheckScope guard(&assembler);
+    assembler.smsubl(rd, rn, rm, vixl::aarch64::xzr);
+  }
+};
 SUPPORT_INSTRUCTION(smov, Smov);
+SUPPORT_INSTRUCTION(smsubl, Smsubl);
+SUPPORT_INSTRUCTION(smulh, Smulh);
 SUPPORT_INSTRUCTION(smull, Smull);
 SUPPORT_INSTRUCTION(smull2, Smull2);
 SUPPORT_INSTRUCTION(sqabs, Sqabs);
