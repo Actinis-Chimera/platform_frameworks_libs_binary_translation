@@ -682,6 +682,12 @@
         std::tuple{arg, reinterpret_cast<uint64_t>(ptr)}));                            \
   }
 
+#define ASM_INSN_WRAP_VOID_RR_ARG_MEMORY(ASM)                   \
+  [](auto arg, auto* ptr) {                                     \
+    berberis::InterpretArm<ASM, "r:r", "memory", std::tuple<>>( \
+        std::tuple{arg, reinterpret_cast<uint64_t>(ptr)});      \
+  }
+
 #define ASM_INSN_WRAP_FUNC_RR_RES_RRRRR_ARG_CLOBBER(ASM, CLOBBERS)                       \
   [](auto arg1, auto arg2, auto arg3, auto arg4, auto* ptr)                              \
       -> std::tuple<std::decay_t<decltype(arg1)>, std::decay_t<decltype(arg2)>> {        \
