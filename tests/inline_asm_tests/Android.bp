@@ -101,6 +101,7 @@ filegroup {
         "comprehensive/arm64/base/rev_ror_test.cc",
         "comprehensive/arm64/base/sbc_test.cc",
         "comprehensive/arm64/base/sbfm_test.cc",
+        "comprehensive/arm64/base/sdiv_udiv_test.cc",
         "comprehensive/arm64/fp/arithmetic_test.cc",
         "comprehensive/arm64/fp/compare_test.cc",
         "comprehensive/arm64/fp/convert_test_fp32.cc",
