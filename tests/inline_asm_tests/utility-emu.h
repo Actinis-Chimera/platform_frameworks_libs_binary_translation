@@ -668,4 +668,30 @@
     ptr = reinterpret_cast<std::remove_reference_t<std::decay_t<decltype(ptr)>>>(res_addr);  \
   }
 
+#define ASM_INSN_WRAP_FUNC_R_INOUT_RR_ARG_MEMORY(ASM)                                  \
+  [](auto initial, auto arg, auto* ptr) {                                              \
+    using T = std::decay_t<decltype(initial)>;                                         \
+    return std::get<0>(berberis::InterpretArm<ASM, "+r:r:r", "memory", std::tuple<T>>( \
+        std::tuple{initial, arg, reinterpret_cast<uint64_t>(ptr)}));                   \
+  }
+
+#define ASM_INSN_WRAP_FUNC_R_RES_RR_ARG_MEMORY(ASM)                                    \
+  [](auto arg, auto* ptr) {                                                            \
+    using T = std::remove_pointer_t<std::decay_t<decltype(ptr)>>;                      \
+    return std::get<0>(berberis::InterpretArm<ASM, "=r:r:r", "memory", std::tuple<T>>( \
+        std::tuple{arg, reinterpret_cast<uint64_t>(ptr)}));                            \
+  }
+
+#define ASM_INSN_WRAP_FUNC_RR_RES_RRRRR_ARG_CLOBBER(ASM, CLOBBERS)                       \
+  [](auto arg1, auto arg2, auto arg3, auto arg4, auto* ptr)                              \
+      -> std::tuple<std::decay_t<decltype(arg1)>, std::decay_t<decltype(arg2)>> {        \
+    using T1 = std::decay_t<decltype(arg1)>;                                             \
+    using T2 = std::decay_t<decltype(arg2)>;                                             \
+    return berberis::InterpretArm<ASM,                                                   \
+                                  "=r:=r:r:r:r:r:r",                                     \
+                                  berberis::JoinLiterals<ASM_INSN_EXPAND CLOBBERS>(':'), \
+                                  std::tuple<T1, T2>>(                                   \
+        std::tuple{arg1, arg2, arg3, arg4, reinterpret_cast<uint64_t>(ptr)});            \
+  }
+
 #endif  // BERBERIS_TESTS_INLINE_ASM_TESTS_UTILITY_AARCH64_H_
