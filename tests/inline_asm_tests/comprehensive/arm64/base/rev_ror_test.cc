@@ -25,55 +25,55 @@ namespace {
 // --- REV (Byte Reverse) Tests ---
 
 TEST(Arm64InsnTest, Rev_64) {
-  constexpr auto impl = ASM_INSN_WRAP_FUNC_R_RES_R_ARG("rev %x0, %x1");
+  constexpr auto rev_64 = ASM_INSN_WRAP_FUNC_R_RES_R_ARG("rev %x0, %x1");
 
   // Reverses all 8 bytes.
-  EXPECT_EQ(impl(0x1234'5678'9abc'def0ULL), 0xf0de'bc9a'7856'3412ULL);
+  EXPECT_EQ(rev_64(0x1234'5678'9abc'def0ULL), 0xf0de'bc9a'7856'3412ULL);
 }
 
 TEST(Arm64InsnTest, Rev_32) {
-  constexpr auto impl = ASM_INSN_WRAP_FUNC_R_RES_R_ARG("rev %w0, %w1");
+  constexpr auto rev_32 = ASM_INSN_WRAP_FUNC_R_RES_R_ARG("rev %w0, %w1");
 
   // Reverses all 4 bytes.
-  EXPECT_EQ(static_cast<uint32_t>(impl(0x1234'5678U)), 0x7856'3412U);
+  EXPECT_EQ(static_cast<uint32_t>(rev_32(0x1234'5678U)), 0x7856'3412U);
 }
 
 // --- ROR (Rotate Right Immediate) Tests ---
 
 TEST(Arm64InsnTest, Ror_Imm64) {
-  constexpr auto impl = ASM_INSN_WRAP_FUNC_R_RES_R_ARG("ror %x0, %x1, #16");
+  constexpr auto ror_imm_64 = ASM_INSN_WRAP_FUNC_R_RES_R_ARG("ror %x0, %x1, #16");
 
   // Rotate right 64-bit value by 16 bits.
-  EXPECT_EQ(impl(0x1234'5678'9abc'def0ULL), 0xdef0'1234'5678'9abcULL);
+  EXPECT_EQ(ror_imm_64(0x1234'5678'9abc'def0ULL), 0xdef0'1234'5678'9abcULL);
 }
 
 TEST(Arm64InsnTest, Ror_Imm32) {
-  constexpr auto impl = ASM_INSN_WRAP_FUNC_R_RES_R_ARG("ror %w0, %w1, #8");
+  constexpr auto ror_imm_32 = ASM_INSN_WRAP_FUNC_R_RES_R_ARG("ror %w0, %w1, #8");
 
   // Rotate right 32-bit value by 8 bits.
-  EXPECT_EQ(static_cast<uint32_t>(impl(0x1234'5678U)), 0x7812'3456U);
+  EXPECT_EQ(static_cast<uint32_t>(ror_imm_32(0x1234'5678U)), 0x7812'3456U);
 }
 
 // --- RORV (Rotate Right Variable) Tests ---
 
 TEST(Arm64InsnTest, Rorv_64) {
-  constexpr auto impl = ASM_INSN_WRAP_FUNC_R_RES_RR_ARG("rorv %x0, %x1, %x2");
+  constexpr auto rorv_64 = ASM_INSN_WRAP_FUNC_R_RES_RR_ARG("rorv %x0, %x1, %x2");
 
   // Rotate right 64-bit value by 16 bits.
-  EXPECT_EQ(impl(0x1234'5678'9abc'def0ULL, 16ULL), 0xdef0'1234'5678'9abcULL);
+  EXPECT_EQ(rorv_64(0x1234'5678'9abc'def0ULL, 16ULL), 0xdef0'1234'5678'9abcULL);
 
   // Rotation amount modulo 64 (80 % 64 = 16).
-  EXPECT_EQ(impl(0x1234'5678'9abc'def0ULL, 80ULL), 0xdef0'1234'5678'9abcULL);
+  EXPECT_EQ(rorv_64(0x1234'5678'9abc'def0ULL, 80ULL), 0xdef0'1234'5678'9abcULL);
 }
 
 TEST(Arm64InsnTest, Rorv_32) {
-  constexpr auto impl = ASM_INSN_WRAP_FUNC_R_RES_RR_ARG("rorv %w0, %w1, %w2");
+  constexpr auto rorv_32 = ASM_INSN_WRAP_FUNC_R_RES_RR_ARG("rorv %w0, %w1, %w2");
 
   // Rotate right 32-bit value by 8 bits.
-  EXPECT_EQ(static_cast<uint32_t>(impl(0x1234'5678U, 8U)), 0x7812'3456U);
+  EXPECT_EQ(static_cast<uint32_t>(rorv_32(0x1234'5678U, 8U)), 0x7812'3456U);
 
   // Rotation amount modulo 32 (40 % 32 = 8).
-  EXPECT_EQ(static_cast<uint32_t>(impl(0x1234'5678U, 40U)), 0x7812'3456U);
+  EXPECT_EQ(static_cast<uint32_t>(rorv_32(0x1234'5678U, 40U)), 0x7812'3456U);
 }
 
 }  // namespace
