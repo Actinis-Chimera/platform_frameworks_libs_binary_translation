@@ -99,6 +99,22 @@ SUPPORT_INSTRUCTION(br, Br);
 SUPPORT_INSTRUCTION(bsl, Bsl);
 SUPPORT_INSTRUCTION(cbnz, Cbnz);
 SUPPORT_INSTRUCTION(cbz, Cbz);
+SUPPORT_INSTRUCTION(cas, Cas);
+SUPPORT_INSTRUCTION(casa, Casa);
+SUPPORT_INSTRUCTION(casab, Casab);
+SUPPORT_INSTRUCTION(casah, Casah);
+SUPPORT_INSTRUCTION(casal, Casal);
+SUPPORT_INSTRUCTION(casalb, Casalb);
+SUPPORT_INSTRUCTION(casalh, Casalh);
+SUPPORT_INSTRUCTION(casb, Casb);
+SUPPORT_INSTRUCTION(cash, Cash);
+SUPPORT_INSTRUCTION(casl, Casl);
+SUPPORT_INSTRUCTION(caslb, Caslb);
+SUPPORT_INSTRUCTION(caslh, Caslh);
+SUPPORT_INSTRUCTION(casp, Casp);
+SUPPORT_INSTRUCTION(caspa, Caspa);
+SUPPORT_INSTRUCTION(caspal, Caspal);
+SUPPORT_INSTRUCTION(caspl, Caspl);
 SUPPORT_INSTRUCTION(cls, Cls);
 SUPPORT_INSTRUCTION(clz, Clz);
 SUPPORT_INSTRUCTION(cmeq, Cmeq);
@@ -199,10 +215,110 @@ SUPPORT_INSTRUCTION(ld4r, Ld4r);
 SUPPORT_INSTRUCTION(ldnp, Ldnp);
 SUPPORT_INSTRUCTION(ldp, Ldp);
 SUPPORT_INSTRUCTION(ldr, Ldr);
+SUPPORT_INSTRUCTION(ldadd, Ldadd);
+SUPPORT_INSTRUCTION(ldadda, Ldadda);
+SUPPORT_INSTRUCTION(ldaddab, Ldaddab);
+SUPPORT_INSTRUCTION(ldaddah, Ldaddah);
+SUPPORT_INSTRUCTION(ldaddal, Ldaddal);
+SUPPORT_INSTRUCTION(ldaddalb, Ldaddalb);
+SUPPORT_INSTRUCTION(ldaddalh, Ldaddalh);
+SUPPORT_INSTRUCTION(ldaddb, Ldaddb);
+SUPPORT_INSTRUCTION(ldaddh, Ldaddh);
+SUPPORT_INSTRUCTION(ldaddl, Ldaddl);
+SUPPORT_INSTRUCTION(ldaddlb, Ldaddlb);
+SUPPORT_INSTRUCTION(ldaddlh, Ldaddlh);
+SUPPORT_INSTRUCTION(ldclr, Ldclr);
+SUPPORT_INSTRUCTION(ldclra, Ldclra);
+SUPPORT_INSTRUCTION(ldclrab, Ldclrab);
+SUPPORT_INSTRUCTION(ldclrah, Ldclrah);
+SUPPORT_INSTRUCTION(ldclral, Ldclral);
+SUPPORT_INSTRUCTION(ldclralb, Ldclralb);
+SUPPORT_INSTRUCTION(ldclralh, Ldclralh);
+SUPPORT_INSTRUCTION(ldclrb, Ldclrb);
+SUPPORT_INSTRUCTION(ldclrh, Ldclrh);
+SUPPORT_INSTRUCTION(ldclrl, Ldclrl);
+SUPPORT_INSTRUCTION(ldclrlb, Ldclrlb);
+SUPPORT_INSTRUCTION(ldclrlh, Ldclrlh);
+SUPPORT_INSTRUCTION(ldeor, Ldeor);
+SUPPORT_INSTRUCTION(ldeora, Ldeora);
+SUPPORT_INSTRUCTION(ldeorab, Ldeorab);
+SUPPORT_INSTRUCTION(ldeorah, Ldeorah);
+SUPPORT_INSTRUCTION(ldeoral, Ldeoral);
+SUPPORT_INSTRUCTION(ldeoralb, Ldeoralb);
+SUPPORT_INSTRUCTION(ldeoralh, Ldeoralh);
+SUPPORT_INSTRUCTION(ldeorb, Ldeorb);
+SUPPORT_INSTRUCTION(ldeorh, Ldeorh);
+SUPPORT_INSTRUCTION(ldeorl, Ldeorl);
+SUPPORT_INSTRUCTION(ldeorlb, Ldeorlb);
+SUPPORT_INSTRUCTION(ldeorlh, Ldeorlh);
+SUPPORT_INSTRUCTION(ldset, Ldset);
+SUPPORT_INSTRUCTION(ldseta, Ldseta);
+SUPPORT_INSTRUCTION(ldsetab, Ldsetab);
+SUPPORT_INSTRUCTION(ldsetah, Ldsetah);
+SUPPORT_INSTRUCTION(ldsetal, Ldsetal);
+SUPPORT_INSTRUCTION(ldsetalb, Ldsetalb);
+SUPPORT_INSTRUCTION(ldsetalh, Ldsetalh);
+SUPPORT_INSTRUCTION(ldsetb, Ldsetb);
+SUPPORT_INSTRUCTION(ldseth, Ldseth);
+SUPPORT_INSTRUCTION(ldsetl, Ldsetl);
+SUPPORT_INSTRUCTION(ldsetlb, Ldsetlb);
+SUPPORT_INSTRUCTION(ldsetlh, Ldsetlh);
+SUPPORT_INSTRUCTION(ldsmax, Ldsmax);
+SUPPORT_INSTRUCTION(ldsmaxa, Ldsmaxa);
+SUPPORT_INSTRUCTION(ldsmaxab, Ldsmaxab);
+SUPPORT_INSTRUCTION(ldsmaxah, Ldsmaxah);
+SUPPORT_INSTRUCTION(ldsmaxal, Ldsmaxal);
+SUPPORT_INSTRUCTION(ldsmaxalb, Ldsmaxalb);
+SUPPORT_INSTRUCTION(ldsmaxalh, Ldsmaxalh);
+SUPPORT_INSTRUCTION(ldsmaxb, Ldsmaxb);
+SUPPORT_INSTRUCTION(ldsmaxh, Ldsmaxh);
+SUPPORT_INSTRUCTION(ldsmaxl, Ldsmaxl);
+SUPPORT_INSTRUCTION(ldsmaxlb, Ldsmaxlb);
+SUPPORT_INSTRUCTION(ldsmaxlh, Ldsmaxlh);
+SUPPORT_INSTRUCTION(ldsmin, Ldsmin);
+SUPPORT_INSTRUCTION(ldsmina, Ldsmina);
+SUPPORT_INSTRUCTION(ldsminab, Ldsminab);
+SUPPORT_INSTRUCTION(ldsminah, Ldsminah);
+SUPPORT_INSTRUCTION(ldsminal, Ldsminal);
+SUPPORT_INSTRUCTION(ldsminalb, Ldsminalb);
+SUPPORT_INSTRUCTION(ldsminalh, Ldsminalh);
+SUPPORT_INSTRUCTION(ldsminb, Ldsminb);
+SUPPORT_INSTRUCTION(ldsminh, Ldsminh);
+SUPPORT_INSTRUCTION(ldsminl, Ldsminl);
+SUPPORT_INSTRUCTION(ldsminlb, Ldsminlb);
+SUPPORT_INSTRUCTION(ldsminlh, Ldsminlh);
+SUPPORT_INSTRUCTION(ldumax, Ldumax);
+SUPPORT_INSTRUCTION(ldumaxa, Ldumaxa);
+SUPPORT_INSTRUCTION(ldumaxab, Ldumaxab);
+SUPPORT_INSTRUCTION(ldumaxah, Ldumaxah);
+SUPPORT_INSTRUCTION(ldumaxal, Ldumaxal);
+SUPPORT_INSTRUCTION(ldumaxalb, Ldumaxalb);
+SUPPORT_INSTRUCTION(ldumaxalh, Ldumaxalh);
+SUPPORT_INSTRUCTION(ldumaxb, Ldumaxb);
+SUPPORT_INSTRUCTION(ldumaxh, Ldumaxh);
+SUPPORT_INSTRUCTION(ldumaxl, Ldumaxl);
+SUPPORT_INSTRUCTION(ldumaxlb, Ldumaxlb);
+SUPPORT_INSTRUCTION(ldumaxlh, Ldumaxlh);
+SUPPORT_INSTRUCTION(ldumin, Ldumin);
+SUPPORT_INSTRUCTION(ldumina, Ldumina);
+SUPPORT_INSTRUCTION(lduminab, Lduminab);
+SUPPORT_INSTRUCTION(lduminah, Lduminah);
+SUPPORT_INSTRUCTION(lduminal, Lduminal);
+SUPPORT_INSTRUCTION(lduminalb, Lduminalb);
+SUPPORT_INSTRUCTION(lduminalh, Lduminalh);
+SUPPORT_INSTRUCTION(lduminb, Lduminb);
+SUPPORT_INSTRUCTION(lduminh, Lduminh);
+SUPPORT_INSTRUCTION(lduminl, Lduminl);
+SUPPORT_INSTRUCTION(lduminlb, Lduminlb);
+SUPPORT_INSTRUCTION(lduminlh, Lduminlh);
 SUPPORT_INSTRUCTION(ldur, ldur);
+SUPPORT_INSTRUCTION(lsl, Lsl);
+SUPPORT_INSTRUCTION(lslv, Lsl);
 SUPPORT_INSTRUCTION(lsr, Lsr);
+SUPPORT_INSTRUCTION(lsrv, Lsr);
 SUPPORT_INSTRUCTION(madd, Madd);
 SUPPORT_INSTRUCTION(mla, Mla);
+SUPPORT_INSTRUCTION(mneg, Mneg);
 SUPPORT_INSTRUCTION(mls, Mls);
 SUPPORT_INSTRUCTION(mov, Mov);
 SUPPORT_INSTRUCTION(movi, Movi);
@@ -219,9 +335,12 @@ SUPPORT_INSTRUCTION(raddhn, Raddhn);
 SUPPORT_INSTRUCTION(raddhn2, Raddhn2);
 SUPPORT_INSTRUCTION(rbit, Rbit);
 SUPPORT_INSTRUCTION(ret, Ret);
+SUPPORT_INSTRUCTION(rev, Rev);
 SUPPORT_INSTRUCTION(rev16, Rev16);
 SUPPORT_INSTRUCTION(rev32, Rev32);
 SUPPORT_INSTRUCTION(rev64, Rev64);
+SUPPORT_INSTRUCTION(ror, Ror);
+SUPPORT_INSTRUCTION(rorv, Ror);
 SUPPORT_INSTRUCTION(rshrn, Rshrn);
 SUPPORT_INSTRUCTION(rshrn2, Rshrn2);
 SUPPORT_INSTRUCTION(rsubhn, Rsubhn);
@@ -239,6 +358,9 @@ SUPPORT_INSTRUCTION(saddlp, Saddlp);
 SUPPORT_INSTRUCTION(saddlv, Saddlv);
 SUPPORT_INSTRUCTION(saddw, Saddw);
 SUPPORT_INSTRUCTION(saddw2, Saddw2);
+SUPPORT_INSTRUCTION(sbfiz, Sbfiz);
+SUPPORT_INSTRUCTION(sbfm, Sbfm);
+SUPPORT_INSTRUCTION(sbfx, Sbfx);
 SUPPORT_INSTRUCTION(scvtf, Scvtf);
 SUPPORT_INSTRUCTION(sdiv, Sdiv);
 SUPPORT_INSTRUCTION(shadd, Shadd);
@@ -390,127 +512,6 @@ SUPPORT_INSTRUCTION(xtn, Xtn);
 SUPPORT_INSTRUCTION(xtn2, Xtn2);
 SUPPORT_INSTRUCTION(zip1, Zip1);
 SUPPORT_INSTRUCTION(zip2, Zip2);
-
-SUPPORT_INSTRUCTION(casb, casb);
-SUPPORT_INSTRUCTION(casab, casab);
-SUPPORT_INSTRUCTION(caslb, caslb);
-SUPPORT_INSTRUCTION(casalb, casalb);
-SUPPORT_INSTRUCTION(cash, cash);
-SUPPORT_INSTRUCTION(casah, casah);
-SUPPORT_INSTRUCTION(caslh, caslh);
-SUPPORT_INSTRUCTION(casalh, casalh);
-SUPPORT_INSTRUCTION(cas, cas);
-SUPPORT_INSTRUCTION(casa, casa);
-SUPPORT_INSTRUCTION(casl, casl);
-SUPPORT_INSTRUCTION(casal, casal);
-SUPPORT_INSTRUCTION(casp, casp);
-SUPPORT_INSTRUCTION(caspa, caspa);
-SUPPORT_INSTRUCTION(caspl, caspl);
-SUPPORT_INSTRUCTION(caspal, caspal);
-
-SUPPORT_INSTRUCTION(ldaddb, ldaddb);
-SUPPORT_INSTRUCTION(ldaddab, ldaddab);
-SUPPORT_INSTRUCTION(ldaddlb, ldaddlb);
-SUPPORT_INSTRUCTION(ldaddalb, ldaddalb);
-SUPPORT_INSTRUCTION(ldaddh, ldaddh);
-SUPPORT_INSTRUCTION(ldaddah, ldaddah);
-SUPPORT_INSTRUCTION(ldaddlh, ldaddlh);
-SUPPORT_INSTRUCTION(ldaddalh, ldaddalh);
-SUPPORT_INSTRUCTION(ldadd, ldadd);
-SUPPORT_INSTRUCTION(ldadda, ldadda);
-SUPPORT_INSTRUCTION(ldaddl, ldaddl);
-SUPPORT_INSTRUCTION(ldaddal, ldaddal);
-
-SUPPORT_INSTRUCTION(ldclrb, ldclrb);
-SUPPORT_INSTRUCTION(ldclrab, ldclrab);
-SUPPORT_INSTRUCTION(ldclrlb, ldclrlb);
-SUPPORT_INSTRUCTION(ldclralb, ldclralb);
-SUPPORT_INSTRUCTION(ldclrh, ldclrh);
-SUPPORT_INSTRUCTION(ldclrah, ldclrah);
-SUPPORT_INSTRUCTION(ldclrlh, ldclrlh);
-SUPPORT_INSTRUCTION(ldclralh, ldclralh);
-SUPPORT_INSTRUCTION(ldclr, ldclr);
-SUPPORT_INSTRUCTION(ldclra, ldclra);
-SUPPORT_INSTRUCTION(ldclrl, ldclrl);
-SUPPORT_INSTRUCTION(ldclral, ldclral);
-
-SUPPORT_INSTRUCTION(ldeorb, ldeorb);
-SUPPORT_INSTRUCTION(ldeorab, ldeorab);
-SUPPORT_INSTRUCTION(ldeorlb, ldeorlb);
-SUPPORT_INSTRUCTION(ldeoralb, ldeoralb);
-SUPPORT_INSTRUCTION(ldeorh, ldeorh);
-SUPPORT_INSTRUCTION(ldeorah, ldeorah);
-SUPPORT_INSTRUCTION(ldeorlh, ldeorlh);
-SUPPORT_INSTRUCTION(ldeoralh, ldeoralh);
-SUPPORT_INSTRUCTION(ldeor, ldeor);
-SUPPORT_INSTRUCTION(ldeora, ldeora);
-SUPPORT_INSTRUCTION(ldeorl, ldeorl);
-SUPPORT_INSTRUCTION(ldeoral, ldeoral);
-
-SUPPORT_INSTRUCTION(ldsetb, ldsetb);
-SUPPORT_INSTRUCTION(ldsetab, ldsetab);
-SUPPORT_INSTRUCTION(ldsetlb, ldsetlb);
-SUPPORT_INSTRUCTION(ldsetalb, ldsetalb);
-SUPPORT_INSTRUCTION(ldseth, ldseth);
-SUPPORT_INSTRUCTION(ldsetah, ldsetah);
-SUPPORT_INSTRUCTION(ldsetlh, ldsetlh);
-SUPPORT_INSTRUCTION(ldsetalh, ldsetalh);
-SUPPORT_INSTRUCTION(ldset, ldset);
-SUPPORT_INSTRUCTION(ldseta, ldseta);
-SUPPORT_INSTRUCTION(ldsetl, ldsetl);
-SUPPORT_INSTRUCTION(ldsetal, ldsetal);
-
-SUPPORT_INSTRUCTION(ldsmaxb, ldsmaxb);
-SUPPORT_INSTRUCTION(ldsmaxab, ldsmaxab);
-SUPPORT_INSTRUCTION(ldsmaxlb, ldsmaxlb);
-SUPPORT_INSTRUCTION(ldsmaxalb, ldsmaxalb);
-SUPPORT_INSTRUCTION(ldsmaxh, ldsmaxh);
-SUPPORT_INSTRUCTION(ldsmaxah, ldsmaxah);
-SUPPORT_INSTRUCTION(ldsmaxlh, ldsmaxlh);
-SUPPORT_INSTRUCTION(ldsmaxalh, ldsmaxalh);
-SUPPORT_INSTRUCTION(ldsmax, ldsmax);
-SUPPORT_INSTRUCTION(ldsmaxa, ldsmaxa);
-SUPPORT_INSTRUCTION(ldsmaxl, ldsmaxl);
-SUPPORT_INSTRUCTION(ldsmaxal, ldsmaxal);
-
-SUPPORT_INSTRUCTION(ldsminb, ldsminb);
-SUPPORT_INSTRUCTION(ldsminab, ldsminab);
-SUPPORT_INSTRUCTION(ldsminlb, ldsminlb);
-SUPPORT_INSTRUCTION(ldsminalb, ldsminalb);
-SUPPORT_INSTRUCTION(ldsminh, ldsminh);
-SUPPORT_INSTRUCTION(ldsminah, ldsminah);
-SUPPORT_INSTRUCTION(ldsminlh, ldsminlh);
-SUPPORT_INSTRUCTION(ldsminalh, ldsminalh);
-SUPPORT_INSTRUCTION(ldsmin, ldsmin);
-SUPPORT_INSTRUCTION(ldsmina, ldsmina);
-SUPPORT_INSTRUCTION(ldsminl, ldsminl);
-SUPPORT_INSTRUCTION(ldsminal, ldsminal);
-
-SUPPORT_INSTRUCTION(ldumaxb, ldumaxb);
-SUPPORT_INSTRUCTION(ldumaxab, ldumaxab);
-SUPPORT_INSTRUCTION(ldumaxlb, ldumaxlb);
-SUPPORT_INSTRUCTION(ldumaxalb, ldumaxalb);
-SUPPORT_INSTRUCTION(ldumaxh, ldumaxh);
-SUPPORT_INSTRUCTION(ldumaxah, ldumaxah);
-SUPPORT_INSTRUCTION(ldumaxlh, ldumaxlh);
-SUPPORT_INSTRUCTION(ldumaxalh, ldumaxalh);
-SUPPORT_INSTRUCTION(ldumax, ldumax);
-SUPPORT_INSTRUCTION(ldumaxa, ldumaxa);
-SUPPORT_INSTRUCTION(ldumaxl, ldumaxl);
-SUPPORT_INSTRUCTION(ldumaxal, ldumaxal);
-
-SUPPORT_INSTRUCTION(lduminb, lduminb);
-SUPPORT_INSTRUCTION(lduminab, lduminab);
-SUPPORT_INSTRUCTION(lduminlb, lduminlb);
-SUPPORT_INSTRUCTION(lduminalb, lduminalb);
-SUPPORT_INSTRUCTION(lduminh, lduminh);
-SUPPORT_INSTRUCTION(lduminah, lduminah);
-SUPPORT_INSTRUCTION(lduminlh, lduminlh);
-SUPPORT_INSTRUCTION(lduminalh, lduminalh);
-SUPPORT_INSTRUCTION(ldumin, ldumin);
-SUPPORT_INSTRUCTION(ldumina, ldumina);
-SUPPORT_INSTRUCTION(lduminl, lduminl);
-SUPPORT_INSTRUCTION(lduminal, lduminal);
 
 #define SUPPORT_ARITH_INSTRUCTION(AsmName, VixlName)                                \
   template <>                                                                       \
@@ -730,6 +731,38 @@ class VixlInstruction<"movk"> {
   }
   static decltype(auto) operator()(auto&& assembler, const auto& rd, uint64_t imm) {
     return assembler.Movk(rd, imm);
+  }
+};
+
+template <>
+class VixlInstruction<"movn"> {
+ public:
+  static decltype(auto) operator()(auto&& assembler,
+                                   const auto& rd,
+                                   uint64_t imm,
+                                   vixl::aarch64::Shift shift,
+                                   unsigned amount) {
+    VIXL_ASSERT(shift == vixl::aarch64::LSL);
+    return assembler.movn(rd, imm, amount);
+  }
+  static decltype(auto) operator()(auto&& assembler, const auto& rd, uint64_t imm) {
+    return assembler.movn(rd, imm);
+  }
+};
+
+template <>
+class VixlInstruction<"movz"> {
+ public:
+  static decltype(auto) operator()(auto&& assembler,
+                                   const auto& rd,
+                                   uint64_t imm,
+                                   vixl::aarch64::Shift shift,
+                                   unsigned amount) {
+    VIXL_ASSERT(shift == vixl::aarch64::LSL);
+    return assembler.movz(rd, imm, amount);
+  }
+  static decltype(auto) operator()(auto&& assembler, const auto& rd, uint64_t imm) {
+    return assembler.movz(rd, imm);
   }
 };
 
