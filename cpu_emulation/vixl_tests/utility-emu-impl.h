@@ -527,6 +527,7 @@ SUPPORT_INSTRUCTION(ucvtf, Ucvtf);
 SUPPORT_INSTRUCTION(udiv, Udiv);
 SUPPORT_INSTRUCTION(uhadd, Uhadd);
 SUPPORT_INSTRUCTION(uhsub, Uhsub);
+SUPPORT_INSTRUCTION(umaddl, Umaddl);
 SUPPORT_INSTRUCTION(umax, Umax);
 SUPPORT_INSTRUCTION(umaxp, Umaxp);
 SUPPORT_INSTRUCTION(umaxv, Umaxv);
@@ -537,7 +538,20 @@ SUPPORT_INSTRUCTION(umlal, Umlal);
 SUPPORT_INSTRUCTION(umlal2, Umlal2);
 SUPPORT_INSTRUCTION(umlsl, Umlsl);
 SUPPORT_INSTRUCTION(umlsl2, Umlsl2);
+template <>
+class VixlInstruction<"umnegl"> {
+ public:
+  static decltype(auto) operator()(auto&& assembler,
+                                   const vixl::aarch64::Register& rd,
+                                   const vixl::aarch64::Register& rn,
+                                   const vixl::aarch64::Register& rm) {
+    vixl::aarch64::SingleEmissionCheckScope guard(&assembler);
+    assembler.umsubl(rd, rn, rm, vixl::aarch64::xzr);
+  }
+};
 SUPPORT_INSTRUCTION(umov, Umov);
+SUPPORT_INSTRUCTION(umsubl, Umsubl);
+SUPPORT_INSTRUCTION(umulh, Umulh);
 SUPPORT_INSTRUCTION(umull, Umull);
 SUPPORT_INSTRUCTION(umull2, Umull2);
 SUPPORT_INSTRUCTION(uqadd, Uqadd);

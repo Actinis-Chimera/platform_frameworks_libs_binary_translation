@@ -106,6 +106,7 @@ filegroup {
         "comprehensive/arm64/base/stadd_test.cc",
         "comprehensive/arm64/base/stclr_steor_stset_test.cc",
         "comprehensive/arm64/base/stmax_stmin_test.cc",
+        "comprehensive/arm64/base/umaddl_umnegl_umsubl_umulh_test.cc",
         "comprehensive/arm64/fp/arithmetic_test.cc",
         "comprehensive/arm64/fp/compare_test.cc",
         "comprehensive/arm64/fp/convert_test_fp32.cc",
