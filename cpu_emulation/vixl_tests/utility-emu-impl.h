@@ -649,6 +649,7 @@ SUPPORT_COMPAR_INSTRUCTION(neg, Neg);
 SUPPORT_COMPAR_INSTRUCTION(negs, Negs);
 SUPPORT_COMPAR_INSTRUCTION(ngc, Ngc);
 SUPPORT_COMPAR_INSTRUCTION(ngcs, Ngcs);
+SUPPORT_COMPAR_INSTRUCTION(tst, Tst);
 
 #define SUPPORT_COND_BRANCH(CondName, VixlCond)                                       \
   template <>                                                                         \
