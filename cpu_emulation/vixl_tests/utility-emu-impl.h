@@ -377,11 +377,25 @@ SUPPORT_INSTRUCTION(smaxv, Smaxv);
 SUPPORT_INSTRUCTION(smin, Smin);
 SUPPORT_INSTRUCTION(sminp, Sminp);
 SUPPORT_INSTRUCTION(sminv, Sminv);
+SUPPORT_INSTRUCTION(smaddl, Smaddl);
 SUPPORT_INSTRUCTION(smlal, Smlal);
 SUPPORT_INSTRUCTION(smlal2, Smlal2);
 SUPPORT_INSTRUCTION(smlsl, Smlsl);
 SUPPORT_INSTRUCTION(smlsl2, Smlsl2);
+template <>
+class VixlInstruction<"smnegl"> {
+ public:
+  static decltype(auto) operator()(auto&& assembler,
+                                   const vixl::aarch64::Register& rd,
+                                   const vixl::aarch64::Register& rn,
+                                   const vixl::aarch64::Register& rm) {
+    vixl::aarch64::SingleEmissionCheckScope guard(&assembler);
+    assembler.smsubl(rd, rn, rm, vixl::aarch64::xzr);
+  }
+};
 SUPPORT_INSTRUCTION(smov, Smov);
+SUPPORT_INSTRUCTION(smsubl, Smsubl);
+SUPPORT_INSTRUCTION(smulh, Smulh);
 SUPPORT_INSTRUCTION(smull, Smull);
 SUPPORT_INSTRUCTION(smull2, Smull2);
 SUPPORT_INSTRUCTION(sqabs, Sqabs);
@@ -429,9 +443,33 @@ SUPPORT_INSTRUCTION(st1, St1);
 SUPPORT_INSTRUCTION(st2, St2);
 SUPPORT_INSTRUCTION(st3, St3);
 SUPPORT_INSTRUCTION(st4, St4);
+SUPPORT_INSTRUCTION(stadd, Stadd);
+SUPPORT_INSTRUCTION(staddb, Staddb);
+SUPPORT_INSTRUCTION(staddh, Staddh);
+SUPPORT_INSTRUCTION(staddl, Staddl);
+SUPPORT_INSTRUCTION(staddlb, Staddlb);
+SUPPORT_INSTRUCTION(staddlh, Staddlh);
+SUPPORT_INSTRUCTION(stclr, Stclr);
+SUPPORT_INSTRUCTION(stclrb, Stclrb);
+SUPPORT_INSTRUCTION(stclrh, Stclrh);
+SUPPORT_INSTRUCTION(stclrl, Stclrl);
+SUPPORT_INSTRUCTION(stclrlb, Stclrlb);
+SUPPORT_INSTRUCTION(stclrlh, Stclrlh);
+SUPPORT_INSTRUCTION(steor, Steor);
+SUPPORT_INSTRUCTION(steorb, Steorb);
+SUPPORT_INSTRUCTION(steorh, Steorh);
+SUPPORT_INSTRUCTION(steorl, Steorl);
+SUPPORT_INSTRUCTION(steorlb, Steorlb);
+SUPPORT_INSTRUCTION(steorlh, Steorlh);
 SUPPORT_INSTRUCTION(stnp, Stnp);
 SUPPORT_INSTRUCTION(stp, Stp);
 SUPPORT_INSTRUCTION(str, Str);
+SUPPORT_INSTRUCTION(stset, Stset);
+SUPPORT_INSTRUCTION(stsetb, Stsetb);
+SUPPORT_INSTRUCTION(stseth, Stseth);
+SUPPORT_INSTRUCTION(stsetl, Stsetl);
+SUPPORT_INSTRUCTION(stsetlb, Stsetlb);
+SUPPORT_INSTRUCTION(stsetlh, Stsetlh);
 SUPPORT_INSTRUCTION(stur, stur);
 SUPPORT_INSTRUCTION(subhn, Subhn);
 SUPPORT_INSTRUCTION(subhn2, Subhn2);
