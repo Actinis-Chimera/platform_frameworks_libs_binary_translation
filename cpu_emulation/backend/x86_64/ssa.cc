@@ -300,6 +300,8 @@ void PropagateRegClass(MachineBasicBlock* start_bb,
 
 }  // namespace
 
+// Build global SSA form where Phi functions across block boundaries are implicitly
+// represented via basic block arguments (matching live_in and live_out vectors).
 void BuildSSA(MachineIR* machine_ir) {
   // Pass 1: Count how many basic blocks define each virtual register (skipping kFLAGS).
   // If a register is defined in at most one basic block (defined_registers <= 1), it already
@@ -393,9 +395,46 @@ void BuildSSA(MachineIR* machine_ir) {
   }
 }
 
+// Converts SSA form with block arguments into directly emittable non-SSA form.
+// For every basic block with a single outgoing edge, whenever live_out and successor live_in
+// specify different registers, we insert a Copy in the predecessor block right before the branch.
+void ConvertSSAToNonSSA(MachineIR* machine_ir) {
+  for (auto* bb : machine_ir->bb_list()) {
+    // Because critical edges were eliminated, basic blocks with multiple outgoing edges (splits)
+    // only jump to single-predecessor blocks where live_out and live_in already match.
+    if (bb->out_edges().size() != 1) {
+      continue;
+    }
+    for (auto* edge : bb->out_edges()) {
+      auto* succ_bb = edge->dst();
+      const auto& live_out = bb->live_out();
+      const auto& live_in = succ_bb->live_in();
+      const auto& reg_classes = succ_bb->live_in_reg_classes();
+
+      CHECK_EQ(live_out.size(), live_in.size());
+
+      for (size_t i = 0; i < live_out.size(); ++i) {
+        MachineReg pred_vreg = live_out.at(i);
+        MachineReg succ_vreg = live_in.at(i);
+        CHECK(pred_vreg.IsVReg());
+        if (succ_vreg != pred_vreg) {
+          CHECK(succ_bb->IsLiveInPhi(i));
+          const MachineRegClass* reg_class = reg_classes.at(i);
+          CHECK_NE(reg_class, &x86_64::kFLAGS);
+
+          Copy* copy = machine_ir->NewInsn<Copy>(succ_vreg, pred_vreg, reg_class);
+          CHECK(!bb->insn_list().empty());
+          CHECK_EQ(bb->insn_list().back()->opcode(), Branch::kOpcode);
+          bb->insn_list().insert(--bb->insn_list().end(), copy);
+        }
+      }
+    }
+  }
+  ClearLiveInLiveOut(machine_ir);
+}
 void LowerSSAInstructions(MachineIR* machine_ir) {
   if (!IsConfigFlagSet(kOptimizedInterRegionABI)) {
-    if (!CheckSSA(machine_ir, false)) {
+    if (!CheckSSA(machine_ir, IsConfigFlagSet(kUseGlobalSSA))) {
       FATAL("Incorrect IR:\n%s", machine_ir->GetDebugString().c_str());
     }
   }
@@ -410,6 +449,9 @@ void LowerSSAInstructions(MachineIR* machine_ir) {
       insn_it = insn_list.erase(insn_it);
       insn_list.splice(insn_it, std::move(new_insns));
     }
+  }
+  if (IsConfigFlagSet(kUseGlobalSSA)) {
+    ConvertSSAToNonSSA(machine_ir);
   }
 }
 
