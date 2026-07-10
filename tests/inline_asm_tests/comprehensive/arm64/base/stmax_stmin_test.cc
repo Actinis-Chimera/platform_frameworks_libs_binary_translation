@@ -62,54 +62,53 @@ constexpr auto Stuminl32 = ASM_INSN_WRAP_VOID_RR_ARG_MEMORY("stuminl %w0, [%x1]"
 constexpr auto Stumin64 = ASM_INSN_WRAP_VOID_RR_ARG_MEMORY("stumin %x0, [%x1]");
 constexpr auto Stuminl64 = ASM_INSN_WRAP_VOID_RR_ARG_MEMORY("stuminl %x0, [%x1]");
 
-#define TEST_STMINMAX_MACRO(                                                \
-    TestName, FuncName, Type, InitialVal, Arg1, Expected1, Arg2, Expected2) \
-  TEST(Arm64InsnTest, TestName) {                                           \
-    Type val = InitialVal;                                                  \
-    FuncName(Type(Arg1), &val);                                             \
-    EXPECT_EQ(val, Type(Expected1));                                        \
-    FuncName(Type(Arg2), &val);                                             \
-    EXPECT_EQ(val, Type(Expected2));                                        \
+#define TEST_STMINMAX_MACRO(FuncName, Type, InitialVal, Arg1, Arg2, ExpectedVal) \
+  TEST(Arm64InsnTest, FuncName) {                                                \
+    Type val = InitialVal;                                                       \
+    FuncName(Type(Arg1), &val);                                                  \
+    EXPECT_EQ(val, Type(Arg1));                                                  \
+    FuncName(Type(Arg2), &val);                                                  \
+    EXPECT_EQ(val, Type(ExpectedVal));                                           \
   }
 
 // --- STSMAX Tests ---
-TEST_STMINMAX_MACRO(Stsmax8, Stsmax8, int8_t, -10, 5, 5, -20, 5)
-TEST_STMINMAX_MACRO(Stsmaxl8, Stsmaxl8, int8_t, -10, 5, 5, -20, 5)
-TEST_STMINMAX_MACRO(Stsmax16, Stsmax16, int16_t, -10, 5, 5, -20, 5)
-TEST_STMINMAX_MACRO(Stsmaxl16, Stsmaxl16, int16_t, -10, 5, 5, -20, 5)
-TEST_STMINMAX_MACRO(Stsmax32, Stsmax32, int32_t, -10, 5, 5, -20, 5)
-TEST_STMINMAX_MACRO(Stsmaxl32, Stsmaxl32, int32_t, -10, 5, 5, -20, 5)
-TEST_STMINMAX_MACRO(Stsmax64, Stsmax64, int64_t, -10, 5, 5, -20, 5)
-TEST_STMINMAX_MACRO(Stsmaxl64, Stsmaxl64, int64_t, -10, 5, 5, -20, 5)
+TEST_STMINMAX_MACRO(Stsmax8, int8_t, -10, 5, -20, 5)
+TEST_STMINMAX_MACRO(Stsmaxl8, int8_t, -10, 5, -20, 5)
+TEST_STMINMAX_MACRO(Stsmax16, int16_t, -10, 5, -20, 5)
+TEST_STMINMAX_MACRO(Stsmaxl16, int16_t, -10, 5, -20, 5)
+TEST_STMINMAX_MACRO(Stsmax32, int32_t, -10, 5, -20, 5)
+TEST_STMINMAX_MACRO(Stsmaxl32, int32_t, -10, 5, -20, 5)
+TEST_STMINMAX_MACRO(Stsmax64, int64_t, -10, 5, -20, 5)
+TEST_STMINMAX_MACRO(Stsmaxl64, int64_t, -10, 5, -20, 5)
 
 // --- STSMIN Tests ---
-TEST_STMINMAX_MACRO(Stsmin8, Stsmin8, int8_t, 10, 5, 5, 20, 5)
-TEST_STMINMAX_MACRO(Stsminl8, Stsminl8, int8_t, 10, 5, 5, 20, 5)
-TEST_STMINMAX_MACRO(Stsmin16, Stsmin16, int16_t, 10, 5, 5, 20, 5)
-TEST_STMINMAX_MACRO(Stsminl16, Stsminl16, int16_t, 10, 5, 5, 20, 5)
-TEST_STMINMAX_MACRO(Stsmin32, Stsmin32, int32_t, 10, 5, 5, 20, 5)
-TEST_STMINMAX_MACRO(Stsminl32, Stsminl32, int32_t, 10, 5, 5, 20, 5)
-TEST_STMINMAX_MACRO(Stsmin64, Stsmin64, int64_t, 10, 5, 5, 20, 5)
-TEST_STMINMAX_MACRO(Stsminl64, Stsminl64, int64_t, 10, 5, 5, 20, 5)
+TEST_STMINMAX_MACRO(Stsmin8, int8_t, 10, 5, 20, 5)
+TEST_STMINMAX_MACRO(Stsminl8, int8_t, 10, 5, 20, 5)
+TEST_STMINMAX_MACRO(Stsmin16, int16_t, 10, 5, 20, 5)
+TEST_STMINMAX_MACRO(Stsminl16, int16_t, 10, 5, 20, 5)
+TEST_STMINMAX_MACRO(Stsmin32, int32_t, 10, 5, 20, 5)
+TEST_STMINMAX_MACRO(Stsminl32, int32_t, 10, 5, 20, 5)
+TEST_STMINMAX_MACRO(Stsmin64, int64_t, 10, 5, 20, 5)
+TEST_STMINMAX_MACRO(Stsminl64, int64_t, 10, 5, 20, 5)
 
 // --- STUMAX Tests ---
-TEST_STMINMAX_MACRO(Stumax8, Stumax8, uint8_t, 10U, 20U, 20U, 5U, 20U)
-TEST_STMINMAX_MACRO(Stumaxl8, Stumaxl8, uint8_t, 10U, 20U, 20U, 5U, 20U)
-TEST_STMINMAX_MACRO(Stumax16, Stumax16, uint16_t, 10U, 20U, 20U, 5U, 20U)
-TEST_STMINMAX_MACRO(Stumaxl16, Stumaxl16, uint16_t, 10U, 20U, 20U, 5U, 20U)
-TEST_STMINMAX_MACRO(Stumax32, Stumax32, uint32_t, 10U, 20U, 20U, 5U, 20U)
-TEST_STMINMAX_MACRO(Stumaxl32, Stumaxl32, uint32_t, 10U, 20U, 20U, 5U, 20U)
-TEST_STMINMAX_MACRO(Stumax64, Stumax64, uint64_t, 10ULL, 20ULL, 20ULL, 5ULL, 20ULL)
-TEST_STMINMAX_MACRO(Stumaxl64, Stumaxl64, uint64_t, 10ULL, 20ULL, 20ULL, 5ULL, 20ULL)
+TEST_STMINMAX_MACRO(Stumax8, uint8_t, 10U, 20U, 5U, 20U)
+TEST_STMINMAX_MACRO(Stumaxl8, uint8_t, 10U, 20U, 5U, 20U)
+TEST_STMINMAX_MACRO(Stumax16, uint16_t, 10U, 20U, 5U, 20U)
+TEST_STMINMAX_MACRO(Stumaxl16, uint16_t, 10U, 20U, 5U, 20U)
+TEST_STMINMAX_MACRO(Stumax32, uint32_t, 10U, 20U, 5U, 20U)
+TEST_STMINMAX_MACRO(Stumaxl32, uint32_t, 10U, 20U, 5U, 20U)
+TEST_STMINMAX_MACRO(Stumax64, uint64_t, 10ULL, 20ULL, 5ULL, 20ULL)
+TEST_STMINMAX_MACRO(Stumaxl64, uint64_t, 10ULL, 20ULL, 5ULL, 20ULL)
 
 // --- STUMIN Tests ---
-TEST_STMINMAX_MACRO(Stumin8, Stumin8, uint8_t, 20U, 10U, 10U, 30U, 10U)
-TEST_STMINMAX_MACRO(Stuminl8, Stuminl8, uint8_t, 20U, 10U, 10U, 30U, 10U)
-TEST_STMINMAX_MACRO(Stumin16, Stumin16, uint16_t, 20U, 10U, 10U, 30U, 10U)
-TEST_STMINMAX_MACRO(Stuminl16, Stuminl16, uint16_t, 20U, 10U, 10U, 30U, 10U)
-TEST_STMINMAX_MACRO(Stumin32, Stumin32, uint32_t, 20U, 10U, 10U, 30U, 10U)
-TEST_STMINMAX_MACRO(Stuminl32, Stuminl32, uint32_t, 20U, 10U, 10U, 30U, 10U)
-TEST_STMINMAX_MACRO(Stumin64, Stumin64, uint64_t, 20ULL, 10ULL, 10ULL, 30ULL, 10ULL)
-TEST_STMINMAX_MACRO(Stuminl64, Stuminl64, uint64_t, 20ULL, 10ULL, 10ULL, 30ULL, 10ULL)
+TEST_STMINMAX_MACRO(Stumin8, uint8_t, 20U, 10U, 30U, 10U)
+TEST_STMINMAX_MACRO(Stuminl8, uint8_t, 20U, 10U, 30U, 10U)
+TEST_STMINMAX_MACRO(Stumin16, uint16_t, 20U, 10U, 30U, 10U)
+TEST_STMINMAX_MACRO(Stuminl16, uint16_t, 20U, 10U, 30U, 10U)
+TEST_STMINMAX_MACRO(Stumin32, uint32_t, 20U, 10U, 30U, 10U)
+TEST_STMINMAX_MACRO(Stuminl32, uint32_t, 20U, 10U, 30U, 10U)
+TEST_STMINMAX_MACRO(Stumin64, uint64_t, 20ULL, 10ULL, 30ULL, 10ULL)
+TEST_STMINMAX_MACRO(Stuminl64, uint64_t, 20ULL, 10ULL, 30ULL, 10ULL)
 
 }  // namespace
