@@ -219,6 +219,7 @@ filegroup {
         "x86_64/rename_copy_uses_test.cc",
         "x86_64/rename_vregs_test.cc",
         "x86_64/ssa_test.cc",
+        "x86_64/two_vector_queue_test.cc",
     ],
 }
 
