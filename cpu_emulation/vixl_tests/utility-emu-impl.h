@@ -522,11 +522,14 @@ SUPPORT_INSTRUCTION(uaddlp, Uaddlp);
 SUPPORT_INSTRUCTION(uaddlv, Uaddlv);
 SUPPORT_INSTRUCTION(uaddw, Uaddw);
 SUPPORT_INSTRUCTION(uaddw2, Uaddw2);
+SUPPORT_INSTRUCTION(ubfiz, Ubfiz);
 SUPPORT_INSTRUCTION(ubfm, Ubfm);
+SUPPORT_INSTRUCTION(ubfx, Ubfx);
 SUPPORT_INSTRUCTION(ucvtf, Ucvtf);
 SUPPORT_INSTRUCTION(udiv, Udiv);
 SUPPORT_INSTRUCTION(uhadd, Uhadd);
 SUPPORT_INSTRUCTION(uhsub, Uhsub);
+SUPPORT_INSTRUCTION(umaddl, Umaddl);
 SUPPORT_INSTRUCTION(umax, Umax);
 SUPPORT_INSTRUCTION(umaxp, Umaxp);
 SUPPORT_INSTRUCTION(umaxv, Umaxv);
@@ -537,7 +540,20 @@ SUPPORT_INSTRUCTION(umlal, Umlal);
 SUPPORT_INSTRUCTION(umlal2, Umlal2);
 SUPPORT_INSTRUCTION(umlsl, Umlsl);
 SUPPORT_INSTRUCTION(umlsl2, Umlsl2);
+template <>
+class VixlInstruction<"umnegl"> {
+ public:
+  static decltype(auto) operator()(auto&& assembler,
+                                   const vixl::aarch64::Register& rd,
+                                   const vixl::aarch64::Register& rn,
+                                   const vixl::aarch64::Register& rm) {
+    vixl::aarch64::SingleEmissionCheckScope guard(&assembler);
+    assembler.umsubl(rd, rn, rm, vixl::aarch64::xzr);
+  }
+};
 SUPPORT_INSTRUCTION(umov, Umov);
+SUPPORT_INSTRUCTION(umsubl, Umsubl);
+SUPPORT_INSTRUCTION(umulh, Umulh);
 SUPPORT_INSTRUCTION(umull, Umull);
 SUPPORT_INSTRUCTION(umull2, Umull2);
 SUPPORT_INSTRUCTION(uqadd, Uqadd);
@@ -566,6 +582,8 @@ SUPPORT_INSTRUCTION(usubl, Usubl);
 SUPPORT_INSTRUCTION(usubl2, Usubl2);
 SUPPORT_INSTRUCTION(usubw, Usubw);
 SUPPORT_INSTRUCTION(usubw2, Usubw2);
+SUPPORT_INSTRUCTION(uxtb, Uxtb);
+SUPPORT_INSTRUCTION(uxth, Uxth);
 SUPPORT_INSTRUCTION(uxtl, Uxtl);
 SUPPORT_INSTRUCTION(uxtl2, Uxtl2);
 SUPPORT_INSTRUCTION(uzp1, Uzp1);
@@ -631,6 +649,7 @@ SUPPORT_COMPAR_INSTRUCTION(neg, Neg);
 SUPPORT_COMPAR_INSTRUCTION(negs, Negs);
 SUPPORT_COMPAR_INSTRUCTION(ngc, Ngc);
 SUPPORT_COMPAR_INSTRUCTION(ngcs, Ngcs);
+SUPPORT_COMPAR_INSTRUCTION(tst, Tst);
 
 #define SUPPORT_COND_BRANCH(CondName, VixlCond)                                       \
   template <>                                                                         \
