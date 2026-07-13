@@ -672,6 +672,8 @@
     return old_val;                                                    \
   }
 
+#define ASM_INSN_WRAP_VOID_R_ARG(ASM) [](auto arg) { asm volatile(ASM : : "r"(arg) : "memory"); }
+
 #define ASM_INSN_WRAP_VOID_RR_ARG_MEMORY(ASM) \
   [](auto arg, auto* ptr) { asm volatile(ASM : : "r"(arg), "r"(ptr) : "memory"); }
 

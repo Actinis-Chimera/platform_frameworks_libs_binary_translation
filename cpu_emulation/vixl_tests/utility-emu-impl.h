@@ -354,7 +354,6 @@ SUPPORT_INSTRUCTION(mls, Mls);
 SUPPORT_INSTRUCTION(mov, Mov);
 SUPPORT_INSTRUCTION(movi, Movi);
 SUPPORT_INSTRUCTION(mul, Mul);
-SUPPORT_INSTRUCTION(mvn, Mvn);
 SUPPORT_INSTRUCTION(mvni, Mvni);
 SUPPORT_INSTRUCTION(nop, Nop);
 SUPPORT_INSTRUCTION(not, Not);
@@ -877,6 +876,21 @@ class VixlInstruction<"movn"> {
   }
   static decltype(auto) operator()(auto&& assembler, const auto& rd, uint64_t imm) {
     return assembler.movn(rd, imm);
+  }
+};
+
+template <>
+class VixlInstruction<"mvn"> {
+ public:
+  static decltype(auto) operator()(auto&& assembler, const auto& rd, const auto& rn) {
+    return assembler.Mvn(rd, rn);
+  }
+  static decltype(auto) operator()(auto&& assembler,
+                                   const auto& rd,
+                                   const auto& rn,
+                                   vixl::aarch64::Shift shift,
+                                   unsigned amount) {
+    return assembler.Mvn(rd, vixl::aarch64::Operand(rn, shift, amount));
   }
 };
 

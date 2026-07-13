@@ -682,6 +682,12 @@
         std::tuple{arg, reinterpret_cast<uint64_t>(ptr)}));                            \
   }
 
+#define ASM_INSN_WRAP_VOID_R_ARG(ASM)                         \
+  [](auto arg) {                                              \
+    berberis::InterpretArm<ASM, "r", "memory", std::tuple<>>( \
+        std::tuple{static_cast<uint64_t>(arg)});              \
+  }
+
 #define ASM_INSN_WRAP_VOID_RR_ARG_MEMORY(ASM)                   \
   [](auto arg, auto* ptr) {                                     \
     berberis::InterpretArm<ASM, "r:r", "memory", std::tuple<>>( \
