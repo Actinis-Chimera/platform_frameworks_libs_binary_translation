@@ -21,7 +21,7 @@
 
 namespace berberis::x86_64 {
 
-bool CheckSSA(MachineIR* machine_ir);
+bool CheckSSA(MachineIR* machine_ir, bool is_global_ssa);
 void LowerSSAInstructions(MachineIR* machine_ir);
 
 }  // namespace berberis::x86_64
