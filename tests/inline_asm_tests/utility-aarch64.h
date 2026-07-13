@@ -684,6 +684,14 @@
     return std::tuple{res1, res2};                                    \
   }
 
+#define ASM_INSN_WRAP_FUNC_RR_EARLYCLOBBER_RES_R_ARG_MEMORY(ASM)        \
+  [](auto* ptr) -> std::tuple<uint64_t, uint64_t> {                     \
+    uint64_t res1;                                                      \
+    uint64_t res2;                                                      \
+    asm volatile(ASM : "=&r"(res1), "=&r"(res2) : "r"(ptr) : "memory"); \
+    return {res1, res2};                                                \
+  }
+
 #define ASM_INSN_WRAP_FUNC_XX_RES_R_ARG_MEMORY(ASM)                   \
   [](auto* ptr) -> std::tuple<uint64_t, uint64_t> {                   \
     uint64_t res1;                                                    \
@@ -695,6 +703,27 @@
 #define ASM_INSN_WRAP_VOID_RRR_ARG_MEMORY(ASM)                       \
   [](auto arg1, auto arg2, auto* ptr) {                              \
     asm volatile(ASM : : "r"(arg1), "r"(arg2), "r"(ptr) : "memory"); \
+  }
+
+#define ASM_INSN_WRAP_FUNC_R_RES_RRR_ARG_MEMORY(ASM)                              \
+  [](auto arg1, auto arg2, auto* ptr) {                                           \
+    uint32_t status;                                                              \
+    asm volatile(ASM : "=r"(status) : "r"(arg1), "r"(arg2), "r"(ptr) : "memory"); \
+    return status;                                                                \
+  }
+
+#define ASM_INSN_WRAP_FUNC_R_EARLYCLOBBER_RES_RR_ARG_MEMORY(ASM)        \
+  [](auto arg, auto* ptr) -> uint64_t {                                 \
+    uint64_t old_val;                                                   \
+    asm volatile(ASM : "=&r"(old_val) : "r"(arg), "r"(ptr) : "memory"); \
+    return old_val;                                                     \
+  }
+
+#define ASM_INSN_WRAP_FUNC_R_EARLYCLOBBER_RES_RRR_ARG_MEMORY(ASM)                  \
+  [](auto arg1, auto arg2, auto* ptr) {                                            \
+    uint32_t status;                                                               \
+    asm volatile(ASM : "=&r"(status) : "r"(arg1), "r"(arg2), "r"(ptr) : "memory"); \
+    return status;                                                                 \
   }
 
 #define ASM_INSN_WRAP_FUNC_RR_RES_RRRRR_ARG_CLOBBER(ASM, CLOBBERS)                \
