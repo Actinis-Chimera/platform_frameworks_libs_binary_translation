@@ -38,29 +38,29 @@ constexpr auto Staddl32 = ASM_INSN_WRAP_VOID_RR_ARG_MEMORY("staddl %w0, [%x1]");
 constexpr auto Stadd64 = ASM_INSN_WRAP_VOID_RR_ARG_MEMORY("stadd %x0, [%x1]");
 constexpr auto Staddl64 = ASM_INSN_WRAP_VOID_RR_ARG_MEMORY("staddl %x0, [%x1]");
 
-#define TEST_STADD_MACRO(TestName, FuncName, Type) \
-  TEST(Arm64InsnTest, TestName) {                  \
-    Type val = 10;                                 \
-    FuncName(Type(5), &val);                       \
-    EXPECT_EQ(val, Type(15));                      \
-    FuncName(Type(20), &val);                      \
-    EXPECT_EQ(val, Type(35));                      \
+#define TEST_STADD_MACRO(FuncName, Type) \
+  TEST(Arm64InsnTest, FuncName) {        \
+    Type val = 10;                       \
+    FuncName(Type(5), &val);             \
+    EXPECT_EQ(val, Type(15));            \
+    FuncName(Type(20), &val);            \
+    EXPECT_EQ(val, Type(35));            \
   }
 
 // 8-bit STADD Tests.
-TEST_STADD_MACRO(Stadd8, Stadd8, uint8_t)
-TEST_STADD_MACRO(Staddl8, Staddl8, uint8_t)
+TEST_STADD_MACRO(Stadd8, uint8_t)
+TEST_STADD_MACRO(Staddl8, uint8_t)
 
 // 16-bit STADD Tests.
-TEST_STADD_MACRO(Stadd16, Stadd16, uint16_t)
-TEST_STADD_MACRO(Staddl16, Staddl16, uint16_t)
+TEST_STADD_MACRO(Stadd16, uint16_t)
+TEST_STADD_MACRO(Staddl16, uint16_t)
 
 // 32-bit STADD Tests.
-TEST_STADD_MACRO(Stadd32, Stadd32, uint32_t)
-TEST_STADD_MACRO(Staddl32, Staddl32, uint32_t)
+TEST_STADD_MACRO(Stadd32, uint32_t)
+TEST_STADD_MACRO(Staddl32, uint32_t)
 
 // 64-bit STADD Tests.
-TEST_STADD_MACRO(Stadd64, Stadd64, uint64_t)
-TEST_STADD_MACRO(Staddl64, Staddl64, uint64_t)
+TEST_STADD_MACRO(Stadd64, uint64_t)
+TEST_STADD_MACRO(Staddl64, uint64_t)
 
 }  // namespace

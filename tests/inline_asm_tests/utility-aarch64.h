@@ -675,6 +675,28 @@
 #define ASM_INSN_WRAP_VOID_RR_ARG_MEMORY(ASM) \
   [](auto arg, auto* ptr) { asm volatile(ASM : : "r"(arg), "r"(ptr) : "memory"); }
 
+#define ASM_INSN_WRAP_FUNC_RR_RES_R_ARG_MEMORY(ASM)                   \
+  [](auto* ptr) {                                                     \
+    using T = std::remove_pointer_t<std::decay_t<decltype(ptr)>>;     \
+    T res1;                                                           \
+    T res2;                                                           \
+    asm volatile(ASM : "=r"(res1), "=r"(res2) : "r"(ptr) : "memory"); \
+    return std::tuple{res1, res2};                                    \
+  }
+
+#define ASM_INSN_WRAP_FUNC_XX_RES_R_ARG_MEMORY(ASM)                   \
+  [](auto* ptr) -> std::tuple<uint64_t, uint64_t> {                   \
+    uint64_t res1;                                                    \
+    uint64_t res2;                                                    \
+    asm volatile(ASM : "=r"(res1), "=r"(res2) : "r"(ptr) : "memory"); \
+    return {res1, res2};                                              \
+  }
+
+#define ASM_INSN_WRAP_VOID_RRR_ARG_MEMORY(ASM)                       \
+  [](auto arg1, auto arg2, auto* ptr) {                              \
+    asm volatile(ASM : : "r"(arg1), "r"(arg2), "r"(ptr) : "memory"); \
+  }
+
 #define ASM_INSN_WRAP_FUNC_RR_RES_RRRRR_ARG_CLOBBER(ASM, CLOBBERS)                \
   [](auto arg1, auto arg2, auto arg3, auto arg4, auto* ptr)                       \
       -> std::tuple<std::decay_t<decltype(arg1)>, std::decay_t<decltype(arg2)>> { \
