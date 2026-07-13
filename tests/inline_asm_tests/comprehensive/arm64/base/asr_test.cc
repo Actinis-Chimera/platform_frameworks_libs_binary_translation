@@ -25,51 +25,51 @@ namespace {
 // --- ASR (Immediate) Tests ---
 
 TEST(Arm64InsnTest, Asr_Imm64) {
-  constexpr auto impl = ASM_INSN_WRAP_FUNC_R_RES_R_ARG("asr %x0, %x1, #4");
+  constexpr auto kAsrImm64 = ASM_INSN_WRAP_FUNC_R_RES_R_ARG("asr %x0, %x1, #4");
 
   // Shift positive
-  EXPECT_EQ(impl(0x1230ULL), 0x123ULL);
+  EXPECT_EQ(kAsrImm64(0x1230ULL), 0x123ULL);
 
   // Shift negative (sign extension)
-  EXPECT_EQ(impl(0xf000'0000'0000'0000ULL), 0xff00'0000'0000'0000ULL);
+  EXPECT_EQ(kAsrImm64(0xf000'0000'0000'0000ULL), 0xff00'0000'0000'0000ULL);
 }
 
 TEST(Arm64InsnTest, Asr_Imm32) {
-  constexpr auto impl = ASM_INSN_WRAP_FUNC_R_RES_R_ARG("asr %w0, %w1, #4");
+  constexpr auto kAsrImm32 = ASM_INSN_WRAP_FUNC_R_RES_R_ARG("asr %w0, %w1, #4");
 
   // Shift positive
-  EXPECT_EQ(static_cast<uint32_t>(impl(0x1230U)), 0x123U);
+  EXPECT_EQ(static_cast<uint32_t>(kAsrImm32(0x1230U)), 0x123U);
 
   // Shift negative (sign extension)
-  EXPECT_EQ(static_cast<uint32_t>(impl(0xf000'0000U)), 0xff00'0000U);
+  EXPECT_EQ(static_cast<uint32_t>(kAsrImm32(0xf000'0000U)), 0xff00'0000U);
 }
 
 // --- ASRV (Variable) Tests ---
 
 TEST(Arm64InsnTest, Asrv_64) {
-  constexpr auto impl = ASM_INSN_WRAP_FUNC_R_RES_RR_ARG("asrv %x0, %x1, %x2");
+  constexpr auto kAsrv64 = ASM_INSN_WRAP_FUNC_R_RES_RR_ARG("asrv %x0, %x1, %x2");
 
   // Positive
-  EXPECT_EQ(impl(0x1230ULL, 4ULL), 0x123ULL);
+  EXPECT_EQ(kAsrv64(0x1230ULL, 4ULL), 0x123ULL);
 
   // Negative
-  EXPECT_EQ(impl(0xf000'0000'0000'0000ULL, 4ULL), 0xff00'0000'0000'0000ULL);
+  EXPECT_EQ(kAsrv64(0xf000'0000'0000'0000ULL, 4ULL), 0xff00'0000'0000'0000ULL);
 
   // Shift amount modulo 64
-  EXPECT_EQ(impl(0x1230ULL, 68ULL), 0x123ULL);  // 68 % 64 = 4
+  EXPECT_EQ(kAsrv64(0x1230ULL, 68ULL), 0x123ULL);  // 68 % 64 = 4
 }
 
 TEST(Arm64InsnTest, Asrv_32) {
-  constexpr auto impl = ASM_INSN_WRAP_FUNC_R_RES_RR_ARG("asrv %w0, %w1, %w2");
+  constexpr auto kAsrv32 = ASM_INSN_WRAP_FUNC_R_RES_RR_ARG("asrv %w0, %w1, %w2");
 
   // Positive
-  EXPECT_EQ(static_cast<uint32_t>(impl(0x1230U, 4U)), 0x123U);
+  EXPECT_EQ(static_cast<uint32_t>(kAsrv32(0x1230U, 4U)), 0x123U);
 
   // Negative
-  EXPECT_EQ(static_cast<uint32_t>(impl(0xf000'0000U, 4U)), 0xff00'0000U);
+  EXPECT_EQ(static_cast<uint32_t>(kAsrv32(0xf000'0000U, 4U)), 0xff00'0000U);
 
   // Shift amount modulo 32
-  EXPECT_EQ(static_cast<uint32_t>(impl(0x1230U, 36U)), 0x123U);  // 36 % 32 = 4
+  EXPECT_EQ(static_cast<uint32_t>(kAsrv32(0x1230U, 36U)), 0x123U);  // 36 % 32 = 4
 }
 
 }  // namespace
