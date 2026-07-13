@@ -96,6 +96,7 @@ filegroup {
         "comprehensive/arm64/base/ldumax_test.cc",
         "comprehensive/arm64/base/ldumin_test.cc",
         "comprehensive/arm64/base/ldur_stur_test.cc",
+        "comprehensive/arm64/base/load_store_acquire_release_test.cc",
         "comprehensive/arm64/base/load_store_pair_test.cc",
         "comprehensive/arm64/base/load_store_test.cc",
         "comprehensive/arm64/base/lsl_lsr_test.cc",
