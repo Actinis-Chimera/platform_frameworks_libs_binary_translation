@@ -25,37 +25,37 @@ namespace {
 // --- SMADDL (Signed Multiply-Add Long) Tests ---
 
 TEST(Arm64InsnTest, Smaddl) {
-  constexpr auto impl = ASM_INSN_WRAP_FUNC_R_RES_R_R_R_ARG("smaddl %x0, %w1, %w2, %x3");
+  constexpr auto smaddl = ASM_INSN_WRAP_FUNC_R_RES_R_R_R_ARG("smaddl %x0, %w1, %w2, %x3");
 
   // (2^31 - 1) * 2 + 5 = 4294967299.
-  EXPECT_EQ(impl(0x7fff'ffffU, 2U, 5ULL), 0x1'0000'0003ULL);
+  EXPECT_EQ(smaddl(0x7fff'ffffU, 2U, 5ULL), 0x1'0000'0003ULL);
 }
 
 // --- SMNEGL (Signed Multiply-Negate Long) Tests ---
 
 TEST(Arm64InsnTest, Smnegl) {
-  constexpr auto impl = ASM_INSN_WRAP_FUNC_R_RES_RR_ARG("smnegl %x0, %w1, %w2");
+  constexpr auto smnegl = ASM_INSN_WRAP_FUNC_R_RES_RR_ARG("smnegl %x0, %w1, %w2");
 
   // -(-100 * 5) = 500.
-  EXPECT_EQ(impl(static_cast<uint32_t>(-100), 5U), 500ULL);
+  EXPECT_EQ(smnegl(static_cast<uint32_t>(-100), 5U), 500ULL);
 }
 
 // --- SMSUBL (Signed Multiply-Subtract Long) Tests ---
 
 TEST(Arm64InsnTest, Smsubl) {
-  constexpr auto impl = ASM_INSN_WRAP_FUNC_R_RES_R_R_R_ARG("smsubl %x0, %w1, %w2, %x3");
+  constexpr auto smsubl = ASM_INSN_WRAP_FUNC_R_RES_R_R_R_ARG("smsubl %x0, %w1, %w2, %x3");
 
   // 1000 - (100 * 5) = 500.
-  EXPECT_EQ(impl(100U, 5U, 1000ULL), 500ULL);
+  EXPECT_EQ(smsubl(100U, 5U, 1000ULL), 500ULL);
 }
 
 // --- SMULH (Signed Multiply High) Tests ---
 
 TEST(Arm64InsnTest, Smulh) {
-  constexpr auto impl = ASM_INSN_WRAP_FUNC_R_RES_RR_ARG("smulh %x0, %x1, %x2");
+  constexpr auto smulh = ASM_INSN_WRAP_FUNC_R_RES_RR_ARG("smulh %x0, %x1, %x2");
 
   // High 64 bits of 2^62 * 4 (2^64) is 1.
-  EXPECT_EQ(impl(0x4000'0000'0000'0000ULL, 4ULL), 1ULL);
+  EXPECT_EQ(smulh(0x4000'0000'0000'0000ULL, 4ULL), 1ULL);
 }
 
 }  // namespace

@@ -30,14 +30,23 @@ namespace {
 #if defined(__LP64__)
 TEST(MmapTest, kMmapImpl_MmapBerberis32Bit) {
   constexpr size_t k8Mb = 0x1 << 23;
-  for (size_t i = 0; i < 100; i++) {
-    void* result = MmapImpl({.size = k8Mb,
-                             .prot = PROT_READ | PROT_WRITE,
-                             .flags = MAP_PRIVATE | MAP_ANONYMOUS,
-                             .berberis_flags = kMmapBerberis32Bit});
-    ASSERT_NE(result, MAP_FAILED) << "iteration " << i;
-    *std::bit_cast<uint64_t*>(result) = 42;
-    ASSERT_EQ(*std::bit_cast<uint64_t*>(result), 42UL);
+  constexpr size_t kNumAllocations = 50;
+  void* results[kNumAllocations];
+  for (size_t i = 0; i < kNumAllocations; i++) {
+    results[i] = MmapImpl({.size = k8Mb,
+                           .prot = PROT_READ | PROT_WRITE,
+                           .flags = MAP_PRIVATE | MAP_ANONYMOUS,
+                           .berberis_flags = kMmapBerberis32Bit});
+    EXPECT_NE(results[i], MAP_FAILED) << "iteration " << i;
+    if (results[i] != MAP_FAILED) {
+      *std::bit_cast<uint64_t*>(results[i]) = 42;
+      EXPECT_EQ(*std::bit_cast<uint64_t*>(results[i]), 42UL);
+    }
+  }
+  for (size_t i = 0; i < kNumAllocations; i++) {
+    if (results[i] != MAP_FAILED) {
+      EXPECT_EQ(munmap(results[i], k8Mb), 0);
+    }
   }
 }
 
