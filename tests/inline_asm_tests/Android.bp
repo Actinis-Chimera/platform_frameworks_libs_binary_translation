@@ -117,6 +117,7 @@ filegroup {
         "comprehensive/arm64/base/stclr_steor_stset_test.cc",
         "comprehensive/arm64/base/stmax_stmin_test.cc",
         "comprehensive/arm64/base/subs_test.cc",
+        "comprehensive/arm64/base/swp_test.cc",
         "comprehensive/arm64/base/tst_test.cc",
         "comprehensive/arm64/base/ubfm_test.cc",
         "comprehensive/arm64/base/umaddl_umnegl_umsubl_umulh_test.cc",
