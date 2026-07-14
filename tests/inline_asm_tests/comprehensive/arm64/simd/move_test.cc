@@ -178,7 +178,7 @@ TEST(Arm64InsnTest, SxthI64) {
   ASSERT_EQ(Sxth(arg), 0xffff'ffff'ffff'9384ULL);
 }
 
-TEST(Arm64InsnTest, Sxtw) {
+TEST(Arm64InsnTest, SxtwSimd) {
   constexpr auto Sxtw = ASM_INSN_WRAP_FUNC_R_RES_R_ARG("sxtw %x0, %x1");
 
   uint64_t arg = 0x3276'5618'0937'7344ULL;

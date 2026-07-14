@@ -68,4 +68,14 @@ TEST(Arm64InsnTest, Smull) {
   EXPECT_EQ(kSmull(0x7fff'ffffU, 2U), 0xffff'fffeULL);
 }
 
+// --- UMULL (Unsigned Multiply Long) Tests ---
+
+TEST(Arm64InsnTest, Umull) {
+  constexpr auto kUmull = ASM_INSN_WRAP_FUNC_R_RES_RR_ARG("umull %x0, %w1, %w2");
+
+  // Unsigned 32x32 -> 64 multiply.
+  EXPECT_EQ(kUmull(0xffff'ffffU, 2U), 0x1'ffff'fffeULL);
+  EXPECT_EQ(kUmull(0xffff'ffffU, 0xffff'ffffU), 0xffff'fffe'0000'0001ULL);
+}
+
 }  // namespace
