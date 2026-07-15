@@ -596,4 +596,58 @@ TEST(Arm64InsnTest, LoadSinglePostIndexRegInt16) {
   ASSERT_EQ(addr, reinterpret_cast<const uint8_t*>(&arg2) + 17);
 }
 
+TEST(Arm64InsnTest, Load2SingleInt32) {
+  static constexpr uint32_t mem[2] = {0x11112222, 0x33334444};
+  constexpr auto Ld2 = ASM_INSN_WRAP_FUNC_WW_RES_R_ARG_CLOBBER(
+      "movi v0.2d, #0\n\t"
+      "movi v1.2d, #0\n\t"
+      "ld2 {v0.s, v1.s}[1], [%x2]\n\t"
+      "mov %0.16b, v0.16b\n\t"
+      "mov %1.16b, v1.16b",
+      ("v0", "v1", "memory"));
+  auto [res0, res1] = Ld2(reinterpret_cast<uintptr_t>(mem));
+  __uint128_t res[2] = {res0, res1};
+  ASSERT_EQ(res[0], MakeUInt128(0x1111'2222'0000'0000ULL, 0));
+  ASSERT_EQ(res[1], MakeUInt128(0x3333'4444'0000'0000ULL, 0));
+}
+
+TEST(Arm64InsnTest, Load3SingleInt16) {
+  static constexpr uint16_t mem[3] = {0x1234, 0x5678, 0x9abc};
+  constexpr auto Ld3 = ASM_INSN_WRAP_FUNC_WWW_RES_R_ARG_CLOBBER(
+      "movi v30.2d, #0\n\t"
+      "movi v31.2d, #0\n\t"
+      "movi v0.2d, #0\n\t"
+      "ld3 {v30.h, v31.h, v0.h}[2], [%x3]\n\t"
+      "mov %0.16b, v30.16b\n\t"
+      "mov %1.16b, v31.16b\n\t"
+      "mov %2.16b, v0.16b",
+      ("v30", "v31", "v0", "memory"));
+  auto [res0, res1, res2] = Ld3(reinterpret_cast<uintptr_t>(mem));
+  __uint128_t res[3] = {res0, res1, res2};
+  ASSERT_EQ(res[0], MakeUInt128(0x0000'1234'0000'0000ULL, 0));
+  ASSERT_EQ(res[1], MakeUInt128(0x0000'5678'0000'0000ULL, 0));
+  ASSERT_EQ(res[2], MakeUInt128(0x0000'9abc'0000'0000ULL, 0));
+}
+
+TEST(Arm64InsnTest, Load4SingleInt8) {
+  static constexpr uint8_t mem[4] = {0x11, 0x22, 0x33, 0x44};
+  constexpr auto Ld4 = ASM_INSN_WRAP_FUNC_WWWW_RES_R_ARG_CLOBBER(
+      "movi v28.2d, #0\n\t"
+      "movi v29.2d, #0\n\t"
+      "movi v30.2d, #0\n\t"
+      "movi v31.2d, #0\n\t"
+      "ld4 {v28.b, v29.b, v30.b, v31.b}[3], [%x4]\n\t"
+      "mov %0.16b, v28.16b\n\t"
+      "mov %1.16b, v29.16b\n\t"
+      "mov %2.16b, v30.16b\n\t"
+      "mov %3.16b, v31.16b",
+      ("v28", "v29", "v30", "v31", "memory"));
+  auto [res0, res1, res2, res3] = Ld4(reinterpret_cast<uintptr_t>(mem));
+  __uint128_t res[4] = {res0, res1, res2, res3};
+  ASSERT_EQ(res[0], MakeUInt128(0x0000'0000'1100'0000ULL, 0));
+  ASSERT_EQ(res[1], MakeUInt128(0x0000'0000'2200'0000ULL, 0));
+  ASSERT_EQ(res[2], MakeUInt128(0x0000'0000'3300'0000ULL, 0));
+  ASSERT_EQ(res[3], MakeUInt128(0x0000'0000'4400'0000ULL, 0));
+}
+
 }  // namespace

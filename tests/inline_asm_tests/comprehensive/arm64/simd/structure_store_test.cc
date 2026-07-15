@@ -102,8 +102,49 @@ TEST(Arm64InsnTest, St2_Single_Element_2s) {
   St2_Single_2s(val1, val2, reinterpret_cast<uint64_t>(buffer));
 
   uint32_t expected[] = {2, 12};
-  EXPECT_EQ(buffer[0], expected[0]);
-  EXPECT_EQ(buffer[1], expected[1]);
+  EXPECT_EQ(std::memcmp(buffer, expected, sizeof(expected)), 0);
+}
+
+TEST(Arm64InsnTest, St3_Single_Element_3h) {
+  alignas(16) uint16_t buffer[3];
+  std::memset(buffer, 0, sizeof(buffer));
+  __uint128_t val1 = MakeUInt128(0x0000'2222'0000'0000ULL, 0);
+  __uint128_t val2 = MakeUInt128(0x0000'3333'0000'0000ULL, 0);
+  __uint128_t val3 = MakeUInt128(0x0000'4444'0000'0000ULL, 0);
+
+  // Store a single 3-element structure from lane index 2
+  constexpr auto St3_Single_3h = ASM_INSN_WRAP_FUNC_VOID_WWWR_CLOBBER(
+      "mov v30.16b, %0.16b\n\t"
+      "mov v31.16b, %1.16b\n\t"
+      "mov v0.16b, %2.16b\n\t"
+      "st3 {v30.h, v31.h, v0.h}[2], [%x3]",
+      ("v30", "v31", "v0", "memory"));
+  St3_Single_3h(val1, val2, val3, reinterpret_cast<uint64_t>(buffer));
+
+  uint16_t expected[] = {0x2222, 0x3333, 0x4444};
+  EXPECT_EQ(std::memcmp(buffer, expected, sizeof(expected)), 0);
+}
+
+TEST(Arm64InsnTest, St4_Single_Element_4b) {
+  alignas(16) uint8_t buffer[4];
+  std::memset(buffer, 0, sizeof(buffer));
+  __uint128_t val1 = MakeUInt128(0x0000'0000'aa00'0000ULL, 0);
+  __uint128_t val2 = MakeUInt128(0x0000'0000'bb00'0000ULL, 0);
+  __uint128_t val3 = MakeUInt128(0x0000'0000'cc00'0000ULL, 0);
+  __uint128_t val4 = MakeUInt128(0x0000'0000'dd00'0000ULL, 0);
+
+  // Store a single 4-element structure from lane index 3
+  constexpr auto St4_Single_4b = ASM_INSN_WRAP_FUNC_VOID_WWWWR_CLOBBER(
+      "mov v28.16b, %0.16b\n\t"
+      "mov v29.16b, %1.16b\n\t"
+      "mov v30.16b, %2.16b\n\t"
+      "mov v31.16b, %3.16b\n\t"
+      "st4 {v28.b, v29.b, v30.b, v31.b}[3], [%x4]",
+      ("v28", "v29", "v30", "v31", "memory"));
+  St4_Single_4b(val1, val2, val3, val4, reinterpret_cast<uint64_t>(buffer));
+
+  uint8_t expected[] = {0xaa, 0xbb, 0xcc, 0xdd};
+  EXPECT_EQ(std::memcmp(buffer, expected, sizeof(expected)), 0);
 }
 
 }  // namespace
