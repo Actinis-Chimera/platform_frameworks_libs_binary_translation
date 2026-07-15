@@ -193,67 +193,86 @@ bool AllPredecessorsPassRegAt(MachineBasicBlock* dst_bb, size_t reg_idx, Machine
   return true;
 }
 
-// Helper to propagate a register rename (`from` -> `to`) across basic blocks.
-// Propagation replaces `from` with `to` globally throughout the control flow graph as far as
-// possible:
-//
-// 1. Phase 1 (Register Splitting): When an original register defined in multiple blocks is split
-//    into unique virtual registers per definition block, propagation renames uses and live_outs.
-//    At merge points, propagation stops if a predecessor already has a different register value
-//    to avoid premature merge conflicts.
-//
-// 2. Phase 2 (Phi Placement): When a Phi function (basic block argument) is installed at a merge
-// point
-//    (replacing `from` with `to`), propagation replaces `from` with `to` in all downstream blocks.
-//    In this phase, we accept both `from` and `to` on predecessor edges to handle loop backedges,
-//    where a Phi function both produces and consumes the same register slot.
-void PropagateRedefine(MachineBasicBlock* start_bb,
-                       const MachineRegClass* reg_class,
-                       MachineReg from,
-                       MachineReg to,
-                       ArenaVector<ProcessMergePointJob>* merge_point_jobs,
-                       ArenaVector<MachineBasicBlock*>* blocks_to_process) {
-  CHECK(blocks_to_process->empty());
-  blocks_to_process->push_back(start_bb);
+// Helper to propagate a rename (from -> to) locally within a basic block and to its successors.
+// We rename uses of 'from' to 'to' until we find a new definition of 'from' (which shadows it).
+// If the rename reaches the end of the block, we propagate it to successors.
+// For merge successors, we only propagate if all other predecessors have also been renamed
+// to 'from' or 'to' (to avoid premature merge conflict).
+void PropagateRedefineLocally(MachineBasicBlock* bb,
+                              MachineInsnList::iterator insn,
+                              const MachineRegClass* reg_class,
+                              MachineReg from,
+                              MachineReg to,
+                              ArenaVector<ProcessMergePointJob>* merge_point_jobs,
+                              ArenaVector<MachineBasicBlock*>* blocks_to_process) {
+  while (insn != bb->insn_list().end()) {
+    bool is_shadowed = false;
+    for (int reg_idx = 0; reg_idx < (*insn)->NumRegOperands(); ++reg_idx) {
+      auto reg = (*insn)->RegAt(reg_idx);
+      if (reg == from) {
+        auto& reg_kind = (*insn)->RegKindAt(reg_idx);
+        if (reg_kind.IsDef()) {
+          is_shadowed = true;
+        } else {
+          CHECK(reg_kind.IsInput());
+          (*insn)->SetRegAt(reg_idx, to);
+        }
+      }
+    }
+    if (is_shadowed) {
+      return;
+    }
+    ++insn;
+  }
+  auto live_out_it = Find(bb->live_out(), from);
+  if (live_out_it == bb->live_out().end()) {
+    return;
+  }
+  size_t reg_idx = std::distance(bb->live_out().begin(), live_out_it);
+  for (auto& edge : bb->out_edges()) {
+    MachineBasicBlock* dst_bb = edge->dst();
+    bool propagate = true;
+    ArenaVector<MachineReg>::iterator it;
+    if (dst_bb->in_edges().size() > 1) {
+      CHECK_LT(reg_idx, dst_bb->live_in().size());
+      // We need to at least process reg_class at the merge point later, even if
+      // there are no need to propagate register.
+      merge_point_jobs->push_back({dst_bb, reg_idx, reg_class});
+      propagate = AllPredecessorsPassRegAt(dst_bb, reg_idx, from);
+      it = dst_bb->live_in().begin() + reg_idx;
+    } else {
+      it = Find(dst_bb->live_in(), from);
+      if (it == dst_bb->live_in().end()) {
+        continue;
+      }
+    }
+    if (propagate) {
+      *it = to;
+      blocks_to_process->push_back(dst_bb);
+    }
+  }
+  *live_out_it = to;
+}
+
+void PropagateRedefineInBasicBlocks(MachineBasicBlock* start_bb,
+                                    MachineInsnList::iterator start_insn,
+                                    const MachineRegClass* reg_class,
+                                    MachineReg from,
+                                    MachineReg to,
+                                    ArenaVector<ProcessMergePointJob>* merge_point_jobs,
+                                    ArenaVector<MachineBasicBlock*>* blocks_to_process) {
+  PropagateRedefineLocally(
+      start_bb, start_insn, reg_class, from, to, merge_point_jobs, blocks_to_process);
   while (!blocks_to_process->empty()) {
     MachineBasicBlock* curr_bb = blocks_to_process->back();
     blocks_to_process->pop_back();
-    for (auto* insn : curr_bb->insn_list()) {
-      for (int reg_idx = 0; reg_idx < insn->NumRegOperands(); ++reg_idx) {
-        auto reg = insn->RegAt(reg_idx);
-        if (reg == from) {
-          insn->SetRegAt(reg_idx, to);
-        }
-      }
-    }
-    auto live_out_it = Find(curr_bb->live_out(), from);
-    if (live_out_it == curr_bb->live_out().end()) {
-      continue;
-    }
-    size_t reg_idx = std::distance(curr_bb->live_out().begin(), live_out_it);
-    for (auto& edge : curr_bb->out_edges()) {
-      MachineBasicBlock* dst_bb = edge->dst();
-      bool propagate = true;
-      ArenaVector<MachineReg>::iterator it;
-      if (dst_bb->in_edges().size() > 1) {
-        CHECK_LT(reg_idx, dst_bb->live_in().size());
-        // We need to at least process reg_class at the merge point later, even if
-        // there are no need to propagate register.
-        merge_point_jobs->push_back({dst_bb, reg_idx, reg_class});
-        propagate = AllPredecessorsPassRegAt(dst_bb, reg_idx, from);
-        it = dst_bb->live_in().begin() + reg_idx;
-      } else {
-        it = Find(dst_bb->live_in(), from);
-        if (it == dst_bb->live_in().end()) {
-          continue;
-        }
-      }
-      if (propagate) {
-        *it = to;
-        blocks_to_process->push_back(dst_bb);
-      }
-    }
-    *live_out_it = to;
+    PropagateRedefineLocally(curr_bb,
+                             curr_bb->insn_list().begin(),
+                             reg_class,
+                             from,
+                             to,
+                             merge_point_jobs,
+                             blocks_to_process);
   }
 }
 
@@ -300,8 +319,153 @@ void PropagateRegClass(MachineBasicBlock* start_bb,
 
 }  // namespace
 
-// Build global SSA form where Phi functions across block boundaries are implicitly
-// represented via basic block arguments (matching live_in and live_out vectors).
+// ================================================================================================
+// Explanation and Correctness of the BuildSSA Algorithm
+// ================================================================================================
+//
+// The BuildSSA algorithm transforms a non-SSA MachineIR graph into Static Single Assignment (SSA)
+// form. In SSA form, every virtual register is defined by exactly one instruction or Φ-function,
+// and every use of a register is dominated by its unique definition.
+//
+// References:
+// - Static Single Assignment form: https://en.wikipedia.org/wiki/Static_single-assignment_form
+// - Dominance and Dominance Frontiers: https://en.wikipedia.org/wiki/Dominator_(graph_theory)
+// - Cytron et al., "Efficiently computing static single assignment form and the control dependence
+//   graph", ACM TOPLAS 13(4), 1991.
+//
+// ------------------------------------------------------------------------------------------------
+// 1. Prerequisites and Graph Assumptions
+// ------------------------------------------------------------------------------------------------
+// The input MachineIR control-flow graph (CFG) G = (V, E, B_{entry}) consists of a set of basic
+// blocks V = {B_0, B_1, ...}, directed edges E, and an entry basic block B_{entry}. It satisfies:
+//
+// A1. No use-def operands: No instruction in G contains an operand that simultaneously reads
+//     and writes the same register (use_def registers). Every register operand is strictly
+//     categorized as either an input (use) or an output (def).
+//
+// A2. Def-before-use dominance: Along any valid execution path P = (B_{entry} = B_0, B_1, ..., B_k)
+//     in G from the entry block B_{entry} to any basic block B_k containing a use of register x,
+//     there exists at least one definition of x preceding that use. There are no uninitialized
+//     register uses.
+//
+// A3. Liveness markup correctness: For any path P from block A (defining register x) to block Z
+//     (using register x) via intermediary blocks B, C, D, etc., the liveness analysis
+//     (BuildLiveInsLiveOuts) has correctly marked:
+//     - x ∈ live_out(A),
+//     - x ∈ live_in(Z),
+//     - x ∈ live_in(Y) ∩ live_out(Y) for all intermediary blocks Y ∈ {B, C, D, ...}.
+//
+// A4. Critical edge elimination: In G, every predecessor of any basic block with multiple incoming
+//     edges (|in_edges| >= 2) has only a single outgoing edge (|out_edges| == 1). Basic blocks
+//     with multiple incoming edges are called merge blocks. Therefore, for any merge block M and
+//     predecessor P ∈ preds(M), all values flowing out of P flow exclusively into M. As an
+//     additional requirement, live_out(P) and live_in(M) are index-aligned 1-to-1 in value so
+//     that they can be interpreted as basic block arguments.
+//
+// ------------------------------------------------------------------------------------------------
+// 2. Dominance, Dominance Frontiers, and Dominance-Driven SSA Construction
+// ------------------------------------------------------------------------------------------------
+// In classical SSA construction (Cytron et al.), placing Φ-functions for a variable defined across
+// a set of basic blocks S requires computing the Dominance Frontier DF(X) for each block X, and
+// inserting Φ-nodes at the Iterated Dominance Frontier IDF(S):
+// - A block D dominates a block U (D dom U) if every path from B_{entry} to U passes through D.
+// - An immediate dominator idom(U) is the unique block that strictly dominates U without
+//   dominating any other strict dominator of U.
+// - The Dominance Frontier DF(D) is the set of all basic blocks Y such that D dominates at least
+//   one predecessor of Y, but does not strictly dominate Y itself. In other words, Y's predecessors
+//   are the most distant blocks that D still dominates, and control flow from D converges at Y with
+//   an independent path not dominated by D.
+//
+// Dominator tree algorithms (such as the Lengauer-Tarjan algorithm) discover dominance frontiers
+// by tracing control flow paths to find where independent paths converge. BuildSSA applies this
+// path-convergence logic on a per-register basis dynamically without precomputing a global
+// dominator tree:
+// - Instead of a static IDF(S) precomputation, BuildSSA propagates definitions forward along CFG
+//   edges (PropagateRedefineLocally and PropagateRedefineInBasicBlocks).
+// - When forward propagation reaches a basic block with a single predecessor (|in_edges| == 1),
+//   the reaching definition strictly dominates the block along that path, so renaming proceeds
+//   linearly.
+// - When forward propagation reaches a basic block with multiple predecessors (|in_edges| >= 2),
+//   that block is a convergence point—a candidate Dominance Frontier node. BuildSSA evaluates
+//   predecessor edges to determine whether conflicting reaching definitions (meaning distinct
+//   virtual register definitions of the same original variable arriving along different
+//   predecessor paths) converge at this node.
+//
+// ------------------------------------------------------------------------------------------------
+// 3. Step-by-Step Correctness of the SSA Construction Algorithm
+// ------------------------------------------------------------------------------------------------
+//
+// Step 1 - Trivial Single-Definition Exclusion:
+// If an original virtual register x is defined in at most one basic block (defined_registers[x] <= 1),
+// then by Assumption A2, that single definition dominates all uses of x. Because no secondary
+// definitions exist to create conflicting reaching values at convergence points, no Φ-nodes or
+// renamings are needed for x. Excluding x preserves data-flow correctness.
+//
+// Step 2 - Local and Linear Propagation (Pseudo-SSA Form):
+// For any register x defined in multiple blocks (defined_registers[x] >= 2), Step 2 replaces each
+// definition with a new virtual register and propagates it forward:
+// 1. Unique definitions: Each definition instruction d of original register x is assigned a fresh,
+//    globally unique virtual register x_d (`to = AllocVReg()`), guaranteeing that each new virtual
+//    register is written by at most one "real" instruction.
+// 2. Local shadowing: PropagateRedefineLocally walks forward instruction by instruction in block B,
+//    renaming uses of x to x_d until another definition of x is encountered (which shadows x_d).
+//    Propagation of x_d along this path correctly terminates at the shadow definition.
+// 3. Single-predecessor edge propagation: If x_d reaches the end of block B, it is recorded in
+//    live_out(B). For each successor S with a single predecessor (|in_edges| == 1), B is the sole
+//    entry to S; hence B dom S, so x_d is recorded in live_in(S) and recursively propagated
+//    throughout S.
+// 4. Merge block propagation and candidate recording: For each merge successor M (|in_edges| >= 2),
+//    M is a candidate convergence point. Candidate merge jobs are queued in `merge_point_jobs`.
+//    Forward propagation across M proceeds when all predecessors carry matching values.
+//    In cases where different registers reach M from different predecessors, one of the reaching
+//    registers continues through M's live_in. This acts as a preliminary Φ-function that selects
+//    one reaching register, but because that register was already defined in a "real" instruction,
+//    this preliminary Φ-function effectively *redefines* an already-defined register.
+// Result: Step 2 establishes "Pseudo-SSA" form: all virtual registers currently in the graph are
+// defined in exactly one "real" instruction, but some registers may be redefined by preliminary
+// Φ-functions at merge points (where `live_in_reg_classes` is initially `nullptr`).
+//
+// Step 3 - Iterative Convergence Resolution and Φ-Node Placement:
+// Step 3 concentrates on eliminating illegal register redefinitions at merge points. It relies on
+// the property that all registers in the graph at this point were defined by real instructions
+// (none yet defined by true Φ-functions, only redefined):
+// 1. Live-in register classes as Φ markers: Step 3 uses `live_in_reg_classes` as a marker. A value
+//    of `nullptr` indicates a preliminary Φ-function that merely forwards/redefines an existing
+//    register. When a true Φ-definition is created, its register class is stored in
+//    `live_in_reg_classes`.
+// 2. Convergence check: For each candidate merge job (block M, argument index i), Step 3 compares
+//    the reaching values across all incoming edges P ∈ preds(M):
+//    - If all predecessors pass the identical virtual register value, no new Φ-definition is
+//      needed; the value cleanly flows through live_in(M)[i].
+//    - If predecessors pass conflicting values, M is a true convergence point where distinct
+//      reaching definitions meet (M ∈ DF). An illegal redefinition exists at slot i and must be
+//      converted into a true Φ-definition.
+// 3. Φ-node instantiation: A fresh virtual register `phi_dst = AllocVReg()` is placed in
+//    live_in(M)[i] (converting the redefinition into a proper definition) and its register class is
+//    recorded in `live_in_reg_classes(M)[i]`. PropagateRedefineInBasicBlocks propagates `phi_dst`
+//    to all downstream uses and subsequent merge points.
+// 4. Iterative re-examination and correctness: Any basic block whose `live_in` changes during
+//    propagation has its downstream merge points re-queued in `merge_point_jobs`. This guarantees
+//    correctness: registers that were previously identical at a merge block may diverge after
+//    renaming and will be re-evaluated.
+// 5. Register class monotonicity and reuse: If M already has a true Φ-function (`already_phi`),
+//    its existing virtual register `prev_phi_dst` is preserved and reused; only the wider register
+//    class is propagated via `PropagateRegClass`. Because register class promotions form a finite
+//    monotonic lattice, each Φ-function can change its class at most a finite number of times,
+//    guaranteeing termination.
+//
+// ------------------------------------------------------------------------------------------------
+// 4. Properties and Trade-offs
+// ------------------------------------------------------------------------------------------------
+// - Correctness and Reduced Φ-functions: Re-examining all merge points affected by renames
+//   guarantees that all conflicting definitions are resolved into valid SSA form. Reusing registers
+//   when predecessors do not diverge significantly reduces the number of generated Φ-functions.
+// - Non-Minimality: Once a Φ-function is instantiated as a register-defining node, it is not
+//   removed even if subsequent renames make all its incoming predecessor values equal. Thus, the
+//   algorithm produces valid SSA with a reduced, but potentially non-minimal, set of Φ-functions.
+// - Termination: The number of virtual registers and basic blocks is finite, and register class
+//   promotions strictly ascend a finite lattice, guaranteeing that the `merge_point_jobs` worklist
+//   terminates in finite time.
 void BuildSSA(MachineIR* machine_ir) {
   // Pass 1: Count how many basic blocks define each virtual register (skipping kFLAGS).
   // If a register is defined in at most one basic block (defined_registers <= 1), it already
@@ -332,7 +496,8 @@ void BuildSSA(MachineIR* machine_ir) {
   // On merge points we propagate one of the renamed vregs from predecessors, so that the
   // original vreg is completely removed from the IR.
   for (auto* bb : machine_ir->bb_list()) {
-    for (auto* insn : bb->insn_list()) {
+    for (auto insn_it = bb->insn_list().begin(); insn_it != bb->insn_list().end(); ++insn_it) {
+      auto* insn = *insn_it;
       for (int reg_idx = 0; reg_idx < insn->NumRegOperands(); ++reg_idx) {
         if (!IsSSADef(insn, reg_idx)) {
           continue;
@@ -344,7 +509,9 @@ void BuildSSA(MachineIR* machine_ir) {
           continue;
         }
         auto to = machine_ir->AllocVReg();
-        PropagateRedefine(bb, reg_class, reg, to, &merge_point_jobs, &preallocated_bb_vector);
+        insn->SetRegAt(reg_idx, to);
+        PropagateRedefineInBasicBlocks(
+            bb, std::next(insn_it), reg_class, reg, to, &merge_point_jobs, &preallocated_bb_vector);
       }
     }
   }
@@ -383,12 +550,13 @@ void BuildSSA(MachineIR* machine_ir) {
         } else {
           auto phi_dst = machine_ir->AllocVReg();
           job.bb->live_in().at(job.index) = phi_dst;
-          PropagateRedefine(job.bb,
-                            job.bb->live_in_reg_classes().at(job.index),
-                            prev_phi_dst,
-                            phi_dst,
-                            &merge_point_jobs,
-                            &preallocated_bb_vector);
+          PropagateRedefineInBasicBlocks(job.bb,
+                                         job.bb->insn_list().begin(),
+                                         job.bb->live_in_reg_classes().at(job.index),
+                                         prev_phi_dst,
+                                         phi_dst,
+                                         &merge_point_jobs,
+                                         &preallocated_bb_vector);
         }
       }
     }
@@ -407,7 +575,7 @@ void ConvertSSAToNonSSA(MachineIR* machine_ir) {
     }
     for (auto* edge : bb->out_edges()) {
       auto* succ_bb = edge->dst();
-      const auto& live_out = bb->live_out();
+      auto& live_out = bb->live_out();
       const auto& live_in = succ_bb->live_in();
       const auto& reg_classes = succ_bb->live_in_reg_classes();
 
@@ -426,11 +594,11 @@ void ConvertSSAToNonSSA(MachineIR* machine_ir) {
           CHECK(!bb->insn_list().empty());
           CHECK_EQ(bb->insn_list().back()->opcode(), Branch::kOpcode);
           bb->insn_list().insert(--bb->insn_list().end(), copy);
+          live_out.at(i) = succ_vreg;
         }
       }
     }
   }
-  ClearLiveInLiveOut(machine_ir);
 }
 void LowerSSAInstructions(MachineIR* machine_ir) {
   if (!IsConfigFlagSet(kOptimizedInterRegionABI)) {

@@ -55,13 +55,18 @@ void GenCode(MachineIR* machine_ir, MachineCode* machine_code, const GenCodePara
   // Required unconditionally by RenameVRegs.
   RemoveCriticalEdges(machine_ir);
 
+  if (!IsConfigFlagSet(kUseGlobalSSA)) {
+    LowerSSAInstructions(machine_ir);
+  }
+
+  if (!IsConfigFlagSet(kDisableHeavyOptimizations)) {
+    MoveColdBlocksToEnd(machine_ir);
+    RemoveLoopGuestContextAccesses(machine_ir);
+  }
+
   if (IsConfigFlagSet(kUseGlobalSSA)) {
     // Calculate initial liveness across basic blocks before renaming.
     BuildLiveInsLiveOuts(machine_ir);
-    if (!CheckSSA(machine_ir, false)) {
-      FATAL("Incorrect local SSA IR before building global SSA:\n%s",
-            machine_ir->GetDebugString().c_str());
-    }
     // Build global SSA form where Phi functions across block boundaries are implicitly
     // represented via basic block arguments (matching live_in and live_out vectors).
     BuildSSA(machine_ir);
@@ -71,16 +76,12 @@ void GenCode(MachineIR* machine_ir, MachineCode* machine_code, const GenCodePara
       TRACE("%s", machine_ir->GetDebugString().c_str());
       TRACE("}\n\n");
     }
+    // Note: CheckSSA is called at the start of LowerSSAInstructions below.
+    LowerSSAInstructions(machine_ir);
+  } else {
+    // Required unconditionally for the correct work of AllocRegs (in non-SSA mode).
+    RenameVRegs(machine_ir);
   }
-  LowerSSAInstructions(machine_ir);
-
-  if (!IsConfigFlagSet(kDisableHeavyOptimizations)) {
-    MoveColdBlocksToEnd(machine_ir);
-    RemoveLoopGuestContextAccesses(machine_ir);
-  }
-
-  // Required unconditionally for the correct work of AllocRegs.
-  RenameVRegs(machine_ir);
 
   if (!IsConfigFlagSet(kDisableHeavyOptimizations)) {
     RemoveLocalGuestContextAccesses(machine_ir);
