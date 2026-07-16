@@ -233,6 +233,22 @@ SUPPORT_INSTRUCTION(ldaddh, Ldaddh);
 SUPPORT_INSTRUCTION(ldaddl, Ldaddl);
 SUPPORT_INSTRUCTION(ldaddlb, Ldaddlb);
 SUPPORT_INSTRUCTION(ldaddlh, Ldaddlh);
+SUPPORT_INSTRUCTION(ldapr, Ldapr);
+SUPPORT_INSTRUCTION(ldaprb, Ldaprb);
+SUPPORT_INSTRUCTION(ldaprh, Ldaprh);
+SUPPORT_INSTRUCTION(ldapur, Ldapr);
+SUPPORT_INSTRUCTION(ldapurb, Ldaprb);
+SUPPORT_INSTRUCTION(ldapurh, Ldaprh);
+SUPPORT_INSTRUCTION(ldapursb, Ldapursb);
+SUPPORT_INSTRUCTION(ldapursh, Ldapursh);
+SUPPORT_INSTRUCTION(ldapursw, Ldapursw);
+SUPPORT_INSTRUCTION(ldar, Ldar);
+SUPPORT_INSTRUCTION(ldarb, Ldarb);
+SUPPORT_INSTRUCTION(ldarh, Ldarh);
+SUPPORT_INSTRUCTION(ldaxp, Ldaxp);
+SUPPORT_INSTRUCTION(ldaxr, Ldaxr);
+SUPPORT_INSTRUCTION(ldaxrb, Ldaxrb);
+SUPPORT_INSTRUCTION(ldaxrh, Ldaxrh);
 SUPPORT_INSTRUCTION(ldclr, Ldclr);
 SUPPORT_INSTRUCTION(ldclra, Ldclra);
 SUPPORT_INSTRUCTION(ldclrab, Ldclrab);
@@ -323,6 +339,10 @@ SUPPORT_INSTRUCTION(ldurh, Ldrh);
 SUPPORT_INSTRUCTION(ldursb, Ldrsb);
 SUPPORT_INSTRUCTION(ldursh, Ldrsh);
 SUPPORT_INSTRUCTION(ldursw, Ldrsw);
+SUPPORT_INSTRUCTION(ldxp, Ldxp);
+SUPPORT_INSTRUCTION(ldxr, Ldxr);
+SUPPORT_INSTRUCTION(ldxrb, Ldxrb);
+SUPPORT_INSTRUCTION(ldxrh, Ldxrh);
 SUPPORT_INSTRUCTION(lsl, Lsl);
 SUPPORT_INSTRUCTION(lslv, Lsl);
 SUPPORT_INSTRUCTION(lsr, Lsr);
@@ -334,7 +354,6 @@ SUPPORT_INSTRUCTION(mls, Mls);
 SUPPORT_INSTRUCTION(mov, Mov);
 SUPPORT_INSTRUCTION(movi, Movi);
 SUPPORT_INSTRUCTION(mul, Mul);
-SUPPORT_INSTRUCTION(mvn, Mvn);
 SUPPORT_INSTRUCTION(mvni, Mvni);
 SUPPORT_INSTRUCTION(nop, Nop);
 SUPPORT_INSTRUCTION(not, Not);
@@ -471,6 +490,16 @@ SUPPORT_INSTRUCTION(steorh, Steorh);
 SUPPORT_INSTRUCTION(steorl, Steorl);
 SUPPORT_INSTRUCTION(steorlb, Steorlb);
 SUPPORT_INSTRUCTION(steorlh, Steorlh);
+SUPPORT_INSTRUCTION(stlr, Stlr);
+SUPPORT_INSTRUCTION(stlrb, Stlrb);
+SUPPORT_INSTRUCTION(stlrh, Stlrh);
+SUPPORT_INSTRUCTION(stlur, Stlr);
+SUPPORT_INSTRUCTION(stlurb, Stlrb);
+SUPPORT_INSTRUCTION(stlurh, Stlrh);
+SUPPORT_INSTRUCTION(stlxp, Stlxp);
+SUPPORT_INSTRUCTION(stlxr, Stlxr);
+SUPPORT_INSTRUCTION(stlxrb, Stlxrb);
+SUPPORT_INSTRUCTION(stlxrh, Stlxrh);
 SUPPORT_INSTRUCTION(stnp, Stnp);
 SUPPORT_INSTRUCTION(stp, Stp);
 SUPPORT_INSTRUCTION(str, Str);
@@ -509,9 +538,25 @@ SUPPORT_INSTRUCTION(stuminlh, Stuminlh);
 SUPPORT_INSTRUCTION(stur, stur);
 SUPPORT_INSTRUCTION(sturb, Strb);
 SUPPORT_INSTRUCTION(sturh, Strh);
+SUPPORT_INSTRUCTION(stxp, Stxp);
+SUPPORT_INSTRUCTION(stxr, Stxr);
+SUPPORT_INSTRUCTION(stxrb, Stxrb);
+SUPPORT_INSTRUCTION(stxrh, Stxrh);
 SUPPORT_INSTRUCTION(subhn, Subhn);
 SUPPORT_INSTRUCTION(subhn2, Subhn2);
 SUPPORT_INSTRUCTION(suqadd, Suqadd);
+SUPPORT_INSTRUCTION(swp, Swp);
+SUPPORT_INSTRUCTION(swpa, Swpa);
+SUPPORT_INSTRUCTION(swpab, Swpab);
+SUPPORT_INSTRUCTION(swpah, Swpah);
+SUPPORT_INSTRUCTION(swpal, Swpal);
+SUPPORT_INSTRUCTION(swpalb, Swpalb);
+SUPPORT_INSTRUCTION(swpalh, Swpalh);
+SUPPORT_INSTRUCTION(swpb, Swpb);
+SUPPORT_INSTRUCTION(swph, Swph);
+SUPPORT_INSTRUCTION(swpl, Swpl);
+SUPPORT_INSTRUCTION(swplb, Swplb);
+SUPPORT_INSTRUCTION(swplh, Swplh);
 SUPPORT_INSTRUCTION(sxtb, Sxtb);
 SUPPORT_INSTRUCTION(sxth, Sxth);
 SUPPORT_INSTRUCTION(sxtl, Sxtl);
@@ -843,6 +888,21 @@ class VixlInstruction<"movn"> {
   }
   static decltype(auto) operator()(auto&& assembler, const auto& rd, uint64_t imm) {
     return assembler.movn(rd, imm);
+  }
+};
+
+template <>
+class VixlInstruction<"mvn"> {
+ public:
+  static decltype(auto) operator()(auto&& assembler, const auto& rd, const auto& rn) {
+    return assembler.Mvn(rd, rn);
+  }
+  static decltype(auto) operator()(auto&& assembler,
+                                   const auto& rd,
+                                   const auto& rn,
+                                   vixl::aarch64::Shift shift,
+                                   unsigned amount) {
+    return assembler.Mvn(rd, vixl::aarch64::Operand(rn, shift, amount));
   }
 };
 

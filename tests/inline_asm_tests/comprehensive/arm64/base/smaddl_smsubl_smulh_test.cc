@@ -58,4 +58,24 @@ TEST(Arm64InsnTest, Smulh) {
   EXPECT_EQ(smulh(0x4000'0000'0000'0000ULL, 4ULL), 1ULL);
 }
 
+// --- SMULL (Signed Multiply Long) Tests ---
+
+TEST(Arm64InsnTest, Smull) {
+  constexpr auto kSmull = ASM_INSN_WRAP_FUNC_R_RES_RR_ARG("smull %x0, %w1, %w2");
+
+  // Signed 32x32 -> 64 multiply: -100 * 5 = -500.
+  EXPECT_EQ(kSmull(static_cast<uint32_t>(-100), 5U), static_cast<uint64_t>(-500LL));
+  EXPECT_EQ(kSmull(0x7fff'ffffU, 2U), 0xffff'fffeULL);
+}
+
+// --- UMULL (Unsigned Multiply Long) Tests ---
+
+TEST(Arm64InsnTest, Umull) {
+  constexpr auto kUmull = ASM_INSN_WRAP_FUNC_R_RES_RR_ARG("umull %x0, %w1, %w2");
+
+  // Unsigned 32x32 -> 64 multiply.
+  EXPECT_EQ(kUmull(0xffff'ffffU, 2U), 0x1'ffff'fffeULL);
+  EXPECT_EQ(kUmull(0xffff'ffffU, 0xffff'ffffU), 0xffff'fffe'0000'0001ULL);
+}
+
 }  // namespace

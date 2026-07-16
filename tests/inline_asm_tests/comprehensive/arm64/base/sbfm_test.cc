@@ -70,4 +70,13 @@ TEST(Arm64InsnTest, Sbfm_32) {
   EXPECT_EQ(static_cast<uint32_t>(sbfm_32(0x8000U)), 0xffff'8000U);
 }
 
+// --- SXTW (Sign Extend Word) Tests ---
+
+TEST(Arm64InsnTest, Sxtw) {
+  constexpr auto kSxtw = ASM_INSN_WRAP_FUNC_R_RES_R_ARG("sxtw %x0, %w1");
+
+  EXPECT_EQ(kSxtw(0x8000'0000ULL), 0xffff'ffff'8000'0000ULL);
+  EXPECT_EQ(kSxtw(0x7fff'ffffULL), 0x0000'0000'7fff'ffffULL);
+}
+
 }  // namespace

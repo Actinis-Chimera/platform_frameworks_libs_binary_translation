@@ -38,6 +38,34 @@ TEST(Arm64InsnTest, Rev_32) {
   EXPECT_EQ(static_cast<uint32_t>(rev_32(0x1234'5678U)), 0x7856'3412U);
 }
 
+TEST(Arm64InsnTest, Rev16_64) {
+  constexpr auto kRev1664 = ASM_INSN_WRAP_FUNC_R_RES_R_ARG("rev16 %x0, %x1");
+
+  // Reverses bytes within each 16-bit halfword across 64 bits.
+  EXPECT_EQ(kRev1664(0x1122'3344'5566'7788ULL), 0x2211'4433'6655'8877ULL);
+}
+
+TEST(Arm64InsnTest, Rev16_32) {
+  constexpr auto kRev1632 = ASM_INSN_WRAP_FUNC_R_RES_R_ARG("rev16 %w0, %w1");
+
+  // Reverses bytes within each 16-bit halfword across 32 bits.
+  EXPECT_EQ(static_cast<uint32_t>(kRev1632(0x1234'5678U)), 0x3412'7856U);
+}
+
+TEST(Arm64InsnTest, Rev32_64) {
+  constexpr auto kRev3264 = ASM_INSN_WRAP_FUNC_R_RES_R_ARG("rev32 %x0, %x1");
+
+  // Reverses bytes within each 32-bit word across 64 bits.
+  EXPECT_EQ(kRev3264(0x1122'3344'5566'7788ULL), 0x4433'2211'8877'6655ULL);
+}
+
+TEST(Arm64InsnTest, Rev64_64) {
+  constexpr auto kRev6464 = ASM_INSN_WRAP_FUNC_R_RES_R_ARG("rev64 %x0, %x1");
+
+  // Reverses all 8 bytes across 64 bits (alias of rev %x0, %x1).
+  EXPECT_EQ(kRev6464(0x1234'5678'9abc'def0ULL), 0xf0de'bc9a'7856'3412ULL);
+}
+
 // --- ROR (Rotate Right Immediate) Tests ---
 
 TEST(Arm64InsnTest, Ror_Imm64) {
