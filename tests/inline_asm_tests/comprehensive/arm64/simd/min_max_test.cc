@@ -203,6 +203,46 @@ TEST(Arm64InsnTest, MaxPairwiseNumberF32x4) {
   ASSERT_EQ(AsmFmaxnmp(arg3, arg4), MakeF32x4(2.0f, 7.0f, 6.0f, 5.0f));
 }
 
+TEST(Arm64InsnTest, MaxPairwiseF64Scalar) {
+  constexpr auto AsmFmaxp = ASM_INSN_WRAP_FUNC_W_RES_W_ARG("fmaxp %d0, %1.2d");
+  __uint128_t arg1 = MakeF64x2(-3.0, 2.0);
+  ASSERT_EQ(AsmFmaxp(arg1), std::bit_cast<uint64_t>(2.0));
+
+  __uint128_t arg2 = MakeF64x2(std::bit_cast<double>(kDefaultNaN64AsInteger), 2.0);
+  ASSERT_EQ(AsmFmaxp(arg2), kDefaultNaN64AsInteger);
+}
+
+TEST(Arm64InsnTest, MaxPairwiseF64x2) {
+  constexpr auto AsmFmaxp = ASM_INSN_WRAP_FUNC_W_RES_WW_ARG("fmaxp %0.2d, %1.2d, %2.2d");
+  __uint128_t arg1 = MakeF64x2(-3.0, 2.0);
+  __uint128_t arg2 = MakeF64x2(6.0, 1.0);
+  ASSERT_EQ(AsmFmaxp(arg1, arg2), MakeF64x2(2.0, 6.0));
+
+  __uint128_t arg3 = MakeF64x2(std::bit_cast<double>(kDefaultNaN64AsInteger), 2.0);
+  __uint128_t arg4 = MakeF64x2(6.0, 1.0);
+  ASSERT_EQ(AsmFmaxp(arg3, arg4), MakeF64x2(std::bit_cast<double>(kDefaultNaN64AsInteger), 6.0));
+}
+
+TEST(Arm64InsnTest, MaxPairwiseNumberF64Scalar) {
+  constexpr auto AsmFmaxnmp = ASM_INSN_WRAP_FUNC_W_RES_W_ARG("fmaxnmp %d0, %1.2d");
+  __uint128_t arg1 = MakeF64x2(-3.0, 2.0);
+  ASSERT_EQ(AsmFmaxnmp(arg1), std::bit_cast<uint64_t>(2.0));
+
+  __uint128_t arg2 = MakeF64x2(std::bit_cast<double>(kQuietNaN64AsInteger), 2.0);
+  ASSERT_EQ(AsmFmaxnmp(arg2), std::bit_cast<uint64_t>(2.0));
+}
+
+TEST(Arm64InsnTest, MaxPairwiseNumberF64x2) {
+  constexpr auto AsmFmaxnmp = ASM_INSN_WRAP_FUNC_W_RES_WW_ARG("fmaxnmp %0.2d, %1.2d, %2.2d");
+  __uint128_t arg1 = MakeF64x2(-3.0, 2.0);
+  __uint128_t arg2 = MakeF64x2(6.0, 1.0);
+  ASSERT_EQ(AsmFmaxnmp(arg1, arg2), MakeF64x2(2.0, 6.0));
+
+  __uint128_t arg3 = MakeF64x2(std::bit_cast<double>(kQuietNaN64AsInteger), 2.0);
+  __uint128_t arg4 = MakeF64x2(6.0, 1.0);
+  ASSERT_EQ(AsmFmaxnmp(arg3, arg4), MakeF64x2(2.0, 6.0));
+}
+
 TEST(Arm64InsnTest, MinAcrossF32x4) {
   constexpr auto AsmFminv = ASM_INSN_WRAP_FUNC_W_RES_W_ARG("fminv %s0, %1.4s");
   __uint128_t arg1 = MakeF32x4(0.0f, 2.0f, 3.0f, -4.0f);
@@ -380,6 +420,46 @@ TEST(Arm64InsnTest, MinPairwiseNumberF32x4) {
                                std::bit_cast<float>(kQuietNaN32AsInteger));
   __uint128_t arg4 = MakeF32x4(6.0f, 1.0f, -8.0f, 5.0f);
   ASSERT_EQ(AsmFminnmp(arg3, arg4), MakeF32x4(2.0f, 7.0f, 1.0f, -8.0f));
+}
+
+TEST(Arm64InsnTest, MinPairwiseF64Scalar) {
+  constexpr auto AsmFminp = ASM_INSN_WRAP_FUNC_W_RES_W_ARG("fminp %d0, %1.2d");
+  __uint128_t arg1 = MakeF64x2(-3.0, 2.0);
+  ASSERT_EQ(AsmFminp(arg1), std::bit_cast<uint64_t>(-3.0));
+
+  __uint128_t arg2 = MakeF64x2(std::bit_cast<double>(kDefaultNaN64AsInteger), 2.0);
+  ASSERT_EQ(AsmFminp(arg2), kDefaultNaN64AsInteger);
+}
+
+TEST(Arm64InsnTest, MinPairwiseF64x2) {
+  constexpr auto AsmFminp = ASM_INSN_WRAP_FUNC_W_RES_WW_ARG("fminp %0.2d, %1.2d, %2.2d");
+  __uint128_t arg1 = MakeF64x2(-3.0, 2.0);
+  __uint128_t arg2 = MakeF64x2(6.0, 1.0);
+  ASSERT_EQ(AsmFminp(arg1, arg2), MakeF64x2(-3.0, 1.0));
+
+  __uint128_t arg3 = MakeF64x2(std::bit_cast<double>(kDefaultNaN64AsInteger), 2.0);
+  __uint128_t arg4 = MakeF64x2(6.0, 1.0);
+  ASSERT_EQ(AsmFminp(arg3, arg4), MakeF64x2(std::bit_cast<double>(kDefaultNaN64AsInteger), 1.0));
+}
+
+TEST(Arm64InsnTest, MinPairwiseNumberF64Scalar) {
+  constexpr auto AsmFminnmp = ASM_INSN_WRAP_FUNC_W_RES_W_ARG("fminnmp %d0, %1.2d");
+  __uint128_t arg1 = MakeF64x2(-3.0, 2.0);
+  ASSERT_EQ(AsmFminnmp(arg1), std::bit_cast<uint64_t>(-3.0));
+
+  __uint128_t arg2 = MakeF64x2(std::bit_cast<double>(kQuietNaN64AsInteger), 2.0);
+  ASSERT_EQ(AsmFminnmp(arg2), std::bit_cast<uint64_t>(2.0));
+}
+
+TEST(Arm64InsnTest, MinPairwiseNumberF64x2) {
+  constexpr auto AsmFminnmp = ASM_INSN_WRAP_FUNC_W_RES_WW_ARG("fminnmp %0.2d, %1.2d, %2.2d");
+  __uint128_t arg1 = MakeF64x2(-3.0, 2.0);
+  __uint128_t arg2 = MakeF64x2(6.0, 1.0);
+  ASSERT_EQ(AsmFminnmp(arg1, arg2), MakeF64x2(-3.0, 1.0));
+
+  __uint128_t arg3 = MakeF64x2(std::bit_cast<double>(kQuietNaN64AsInteger), 2.0);
+  __uint128_t arg4 = MakeF64x2(6.0, 1.0);
+  ASSERT_EQ(AsmFminnmp(arg3, arg4), MakeF64x2(2.0, 1.0));
 }
 
 TEST(Arm64InsnTest, SignedMaximumAcrossInt16x4) {
