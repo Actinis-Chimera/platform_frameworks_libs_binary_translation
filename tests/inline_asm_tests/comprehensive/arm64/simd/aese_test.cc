@@ -26,8 +26,7 @@ namespace {
 
 constexpr auto Aese16b = ASM_INSN_WRAP_FUNC_W_RES_W0_ARG("aese %0.16b, %1.16b");
 
-TEST(Arm64InsnTest, Aese16b_Legacy) {
-  // Legacy test case from main_arm64.cc
+TEST(Arm64InsnTest, Aese16b) {
   __uint128_t state = MakeUInt128(0x1111'2222'3333'4444ULL, 0x5555'6666'7777'8888ULL);
   __uint128_t key = MakeUInt128(0xaaaa'bbbb'cccc'ddddULL, 0xeeee'ffff'0000'9999ULL);
   EXPECT_EQ(Aese16b(key, state), MakeUInt128(0x16ea'82ee'eaf5'eeeeULL, 0xf5ea'eeee'ea16'ee82ULL));

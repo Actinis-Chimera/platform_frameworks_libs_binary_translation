@@ -26,6 +26,14 @@ namespace {
 
 constexpr auto Aesd16b = ASM_INSN_WRAP_FUNC_W_RES_W0_ARG("aesd %0.16b, %1.16b");
 
+TEST(Arm64InsnTest, Aesd16b) {
+  __uint128_t state = MakeUInt128(0x16ea'82ee'eaf5'eeeeULL, 0xf5ea'eeee'ea16'ee82ULL);
+  __uint128_t key = MakeUInt128(0xaaaa'bbbb'cccc'ddddULL, 0xeeee'ffff'0000'9999ULL);
+  state ^= key;
+  EXPECT_EQ(Aesd16b(key, state) ^ key,
+            MakeUInt128(0x1111'2222'3333'4444ULL, 0x5555'6666'7777'8888ULL));
+}
+
 TEST(Arm64InsnTest, Aesd16b_AllZeros) {
   EXPECT_EQ(Aesd16b(MakeUInt128(0x0000'0000'0000'0000ULL, 0x0000'0000'0000'0000ULL),
                     MakeUInt128(0x0000'0000'0000'0000ULL, 0x0000'0000'0000'0000ULL)),
