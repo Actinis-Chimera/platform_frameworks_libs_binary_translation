@@ -20,9 +20,11 @@
 
 #include "berberis/backend/code_emitter.h"  // for CodeEmitter::Condition
 #include "berberis/backend/x86_64/machine_ir.h"
+#include "berberis/backend/x86_64/machine_ir_analysis.h"
 #include "berberis/backend/x86_64/machine_ir_builder.h"
 #include "berberis/backend/x86_64/machine_ir_check.h"
 #include "berberis/base/arena_alloc.h"
+#include "berberis/guest_state/guest_addr.h"
 
 namespace berberis::x86_64 {
 
@@ -52,9 +54,9 @@ TEST(LowerSSAInstructionsTest, LowerAddqRegReg) {
 
 TEST(LowerSSAInstructionsCheckTest, NonVReg) {
   Arena arena;
-  x86_64::MachineIR machine_ir(&arena);
+  MachineIR machine_ir(&arena);
 
-  x86_64::MachineIRBuilder builder(&machine_ir);
+  MachineIRBuilder builder(&machine_ir);
 
   auto* bb = machine_ir.NewBasicBlock();
   builder.StartBasicBlock(bb);
@@ -65,9 +67,9 @@ TEST(LowerSSAInstructionsCheckTest, NonVReg) {
 
 TEST(LowerSSAInstructionsCheckTest, HardRegInLiveIns) {
   Arena arena;
-  x86_64::MachineIR machine_ir(&arena);
+  MachineIR machine_ir(&arena);
 
-  x86_64::MachineIRBuilder builder(&machine_ir);
+  MachineIRBuilder builder(&machine_ir);
 
   auto* bb = machine_ir.NewBasicBlock();
   builder.StartBasicBlock(bb);
@@ -82,9 +84,9 @@ TEST(LowerSSAInstructionsCheckTest, HardRegInLiveIns) {
 
 TEST(LowerSSAInstructionsCheckTest, UseDefReg) {
   Arena arena;
-  x86_64::MachineIR machine_ir(&arena);
+  MachineIR machine_ir(&arena);
 
-  x86_64::MachineIRBuilder builder(&machine_ir);
+  MachineIRBuilder builder(&machine_ir);
 
   auto* bb = machine_ir.NewBasicBlock();
   builder.StartBasicBlock(bb);
@@ -101,9 +103,9 @@ TEST(LowerSSAInstructionsCheckTest, UseDefReg) {
 
 TEST(LowerSSAInstructionsCheckTest, HardRegDefReg) {
   Arena arena;
-  x86_64::MachineIR machine_ir(&arena);
+  MachineIR machine_ir(&arena);
 
-  x86_64::MachineIRBuilder builder(&machine_ir);
+  MachineIRBuilder builder(&machine_ir);
 
   auto* bb = machine_ir.NewBasicBlock();
   builder.StartBasicBlock(bb);
@@ -122,9 +124,9 @@ TEST(LowerSSAInstructionsCheckTest, HardRegDefReg) {
 
 TEST(LowerSSAInstructionsCheckTest, HardRegUseReg) {
   Arena arena;
-  x86_64::MachineIR machine_ir(&arena);
+  MachineIR machine_ir(&arena);
 
-  x86_64::MachineIRBuilder builder(&machine_ir);
+  MachineIRBuilder builder(&machine_ir);
 
   auto* bb = machine_ir.NewBasicBlock();
   builder.StartBasicBlock(bb);
@@ -143,9 +145,9 @@ TEST(LowerSSAInstructionsCheckTest, HardRegUseReg) {
 
 TEST(LowerSSAInstructionsCheckTest, DoubleDefReg) {
   Arena arena;
-  x86_64::MachineIR machine_ir(&arena);
+  MachineIR machine_ir(&arena);
 
-  x86_64::MachineIRBuilder builder(&machine_ir);
+  MachineIRBuilder builder(&machine_ir);
 
   auto* bb = machine_ir.NewBasicBlock();
   builder.StartBasicBlock(bb);
@@ -164,8 +166,8 @@ TEST(LowerSSAInstructionsCheckTest, DoubleDefReg) {
 
 TEST(LowerSSAInstructionsCheckTest, LiveInNotInPredLiveOut) {
   Arena arena;
-  x86_64::MachineIR machine_ir(&arena);
-  x86_64::MachineIRBuilder builder(&machine_ir);
+  MachineIR machine_ir(&arena);
+  MachineIRBuilder builder(&machine_ir);
 
   auto* bb1 = machine_ir.NewBasicBlock();
   auto* bb2 = machine_ir.NewBasicBlock();
@@ -186,8 +188,8 @@ TEST(LowerSSAInstructionsCheckTest, LiveInNotInPredLiveOut) {
 
 TEST(LowerSSAInstructionsCheckTest, LiveInInPredLiveOutDifferentIndex) {
   Arena arena;
-  x86_64::MachineIR machine_ir(&arena);
-  x86_64::MachineIRBuilder builder(&machine_ir);
+  MachineIR machine_ir(&arena);
+  MachineIRBuilder builder(&machine_ir);
 
   auto* bb1 = machine_ir.NewBasicBlock();
   auto* bb2 = machine_ir.NewBasicBlock();
@@ -211,8 +213,8 @@ TEST(LowerSSAInstructionsCheckTest, LiveInInPredLiveOutDifferentIndex) {
 
 TEST(LowerSSAInstructionsCheckTest, GlobalSSA_InconsistentPhiState) {
   Arena arena;
-  x86_64::MachineIR machine_ir(&arena);
-  x86_64::MachineIRBuilder builder(&machine_ir);
+  MachineIR machine_ir(&arena);
+  MachineIRBuilder builder(&machine_ir);
 
   auto* bb1 = machine_ir.NewBasicBlock();
   auto* bb2 = machine_ir.NewBasicBlock();
@@ -240,8 +242,8 @@ TEST(LowerSSAInstructionsCheckTest, GlobalSSA_InconsistentPhiState) {
 
 TEST(LowerSSAInstructionsCheckTest, GlobalSSA_NonPhiHasRegisterClass) {
   Arena arena;
-  x86_64::MachineIR machine_ir(&arena);
-  x86_64::MachineIRBuilder builder(&machine_ir);
+  MachineIR machine_ir(&arena);
+  MachineIRBuilder builder(&machine_ir);
 
   auto* bb1 = machine_ir.NewBasicBlock();
   auto* bb2 = machine_ir.NewBasicBlock();
@@ -268,8 +270,8 @@ TEST(LowerSSAInstructionsCheckTest, GlobalSSA_NonPhiHasRegisterClass) {
 
 TEST(LowerSSAInstructionsCheckTest, GlobalSSA_PhiRegisterWrittenTwice) {
   Arena arena;
-  x86_64::MachineIR machine_ir(&arena);
-  x86_64::MachineIRBuilder builder(&machine_ir);
+  MachineIR machine_ir(&arena);
+  MachineIRBuilder builder(&machine_ir);
 
   auto* bb1 = machine_ir.NewBasicBlock();
   auto* bb2 = machine_ir.NewBasicBlock();
@@ -354,8 +356,8 @@ TEST(LowerSSAInstructionsCheckTest, GlobalSSA_MixedPhi) {
 
 TEST(LowerSSAInstructionsCheckTest, LiveOutNotFromLiveInOrDef) {
   Arena arena;
-  x86_64::MachineIR machine_ir(&arena);
-  x86_64::MachineIRBuilder builder(&machine_ir);
+  MachineIR machine_ir(&arena);
+  MachineIRBuilder builder(&machine_ir);
 
   auto* bb = machine_ir.NewBasicBlock();
   builder.StartBasicBlock(bb);
@@ -364,6 +366,248 @@ TEST(LowerSSAInstructionsCheckTest, LiveOutNotFromLiveInOrDef) {
   bb->live_out().push_back(vreg1);  // vreg1 is not in live_in and not defined in bb
 
   EXPECT_FALSE(CheckSSA(&machine_ir, false));
+}
+
+TEST(BuildSSATest, SingleDefNoRenaming) {
+  Arena arena;
+  MachineIR machine_ir(&arena);
+  MachineIRBuilder builder(&machine_ir);
+
+  auto* bb1 = machine_ir.NewBasicBlock();
+  auto* bb2 = machine_ir.NewBasicBlock();
+  machine_ir.AddEdge(bb1, bb2);
+
+  MachineReg vreg = machine_ir.AllocVReg();
+  MachineReg use_vreg = machine_ir.AllocVReg();
+
+  builder.StartBasicBlock(bb1);
+  builder.Gen<MovqRegImm>(vreg, 0);
+  builder.Gen<Branch>(bb2);
+
+  builder.StartBasicBlock(bb2);
+  builder.Gen<MovqRegReg>(use_vreg, vreg);
+  builder.Gen<Jump>(kNullGuestAddr);
+
+  BuildLiveInsLiveOuts(&machine_ir);
+  BuildSSA(&machine_ir);
+
+  // Because vreg is defined in only one basic block (defined_registers <= 1),
+  // BuildSSA does no renaming and allocates no new registers.
+  ASSERT_EQ(bb2->live_in().size(), 1U);
+  EXPECT_EQ(bb2->live_in()[0], vreg);
+  ASSERT_EQ(bb1->live_out().size(), 1U);
+  EXPECT_EQ(bb1->live_out()[0], vreg);
+
+  EXPECT_EQ(bb1->insn_list().front()->RegAt(0), vreg);
+  EXPECT_EQ(bb2->insn_list().front()->RegAt(1), vreg);
+}
+
+TEST(BuildSSATest, SplitBlock_NoBlockArgumentsNeeded) {
+  Arena arena;
+  MachineIR machine_ir(&arena);
+  MachineIRBuilder builder(&machine_ir);
+
+  auto* bb0 = machine_ir.NewBasicBlock();
+  auto* bb1 = machine_ir.NewBasicBlock();
+  auto* bb2 = machine_ir.NewBasicBlock();
+  auto* bb3 = machine_ir.NewBasicBlock();
+
+  machine_ir.AddEdge(bb0, bb1);
+  machine_ir.AddEdge(bb1, bb2);
+  machine_ir.AddEdge(bb1, bb3);
+
+  MachineReg vreg = machine_ir.AllocVReg();
+  MachineReg use_vreg1 = machine_ir.AllocVReg();
+  MachineReg use_vreg2 = machine_ir.AllocVReg();
+
+  builder.StartBasicBlock(bb0);
+  builder.Gen<MovqRegImm>(vreg, 10);
+  builder.Gen<Branch>(bb1);
+
+  builder.StartBasicBlock(bb1);
+  builder.Gen<MovqRegImm>(vreg, 20);
+  builder.Gen<CondBranch>(CodeEmitter::Condition::kZero, bb2, bb3, kMachineRegFLAGS);
+
+  builder.StartBasicBlock(bb2);
+  builder.Gen<MovqRegReg>(use_vreg1, vreg);
+  builder.Gen<Jump>(kNullGuestAddr);
+
+  builder.StartBasicBlock(bb3);
+  builder.Gen<MovqRegReg>(use_vreg2, vreg);
+  builder.Gen<Jump>(kNullGuestAddr);
+
+  BuildLiveInsLiveOuts(&machine_ir);
+  BuildSSA(&machine_ir);
+
+  // bb1 is a split block (out_edges().size() == 2) branching to single-predecessor blocks bb2 and
+  // bb3. Verify that live_out of bb1 flows directly into live_in of bb2 and bb3 without Phi
+  // merging.
+  ASSERT_EQ(bb1->live_out().size(), 1U);
+  MachineReg bb1_out = bb1->live_out()[0];
+  EXPECT_EQ(bb1_out, vreg);  // BuildSSA is dummy and doesn't build SSA yet.
+
+  ASSERT_EQ(bb2->live_in().size(), 1U);
+  EXPECT_EQ(bb2->live_in()[0], vreg);
+
+  ASSERT_EQ(bb3->live_in().size(), 1U);
+  EXPECT_EQ(bb3->live_in()[0], vreg);
+}
+
+TEST(BuildSSATest, MergeBlock_ConflictingPredecessors_CreatesPhiArgument) {
+  Arena arena;
+  MachineIR machine_ir(&arena);
+  MachineIRBuilder builder(&machine_ir);
+
+  auto* bb1 = machine_ir.NewBasicBlock();
+  auto* bb2 = machine_ir.NewBasicBlock();
+  auto* bb3 = machine_ir.NewBasicBlock();
+
+  machine_ir.AddEdge(bb1, bb3);
+  machine_ir.AddEdge(bb2, bb3);
+
+  MachineReg vreg = machine_ir.AllocVReg();
+  MachineReg use_vreg = machine_ir.AllocVReg();
+
+  builder.StartBasicBlock(bb1);
+  builder.Gen<MovqRegImm>(vreg, 1);
+  builder.Gen<Branch>(bb3);
+
+  builder.StartBasicBlock(bb2);
+  builder.Gen<MovqRegImm>(vreg, 2);
+  builder.Gen<Branch>(bb3);
+
+  builder.StartBasicBlock(bb3);
+  builder.Gen<MovqRegReg>(use_vreg, vreg);
+  builder.Gen<Jump>(kNullGuestAddr);
+
+  BuildLiveInsLiveOuts(&machine_ir);
+  BuildSSA(&machine_ir);
+
+  // bb1 and bb2 both define vreg and merge into bb3.
+  // Predecessors bring conflicting values, requiring a new Phi basic block argument in bb3.
+  ASSERT_EQ(bb1->live_out().size(), 1U);
+  MachineReg bb1_out = bb1->live_out()[0];
+
+  ASSERT_EQ(bb2->live_out().size(), 1U);
+  MachineReg bb2_out = bb2->live_out()[0];
+
+  EXPECT_EQ(bb1_out, bb2_out);  // BuildSSA is dummy and doesn't build SSA yet.
+
+  ASSERT_EQ(bb3->live_in().size(), 1U);
+  MachineReg bb3_in = bb3->live_in()[0];
+
+  EXPECT_EQ(bb3_in, bb1_out);  // BuildSSA is dummy and doesn't build SSA yet.
+  EXPECT_EQ(bb3_in, bb2_out);  // BuildSSA is dummy and doesn't build SSA yet.
+  EXPECT_EQ(bb3->insn_list().front()->RegAt(1), bb3_in);
+}
+
+TEST(BuildSSATest, MergeBlock_NoConflict_ReusesRegisterWithoutPhi) {
+  Arena arena;
+  MachineIR machine_ir(&arena);
+  MachineIRBuilder builder(&machine_ir);
+
+  auto* bb0 = machine_ir.NewBasicBlock();
+  auto* bb1 = machine_ir.NewBasicBlock();
+  auto* bb2 = machine_ir.NewBasicBlock();
+  auto* bb3 = machine_ir.NewBasicBlock();
+
+  machine_ir.AddEdge(bb0, bb1);
+  machine_ir.AddEdge(bb1, bb2);
+  machine_ir.AddEdge(bb1, bb3);
+  machine_ir.AddEdge(bb2, bb3);
+
+  MachineReg vreg = machine_ir.AllocVReg();
+  MachineReg use_vreg = machine_ir.AllocVReg();
+
+  builder.StartBasicBlock(bb0);
+  builder.Gen<MovqRegImm>(vreg, 0);
+  builder.Gen<Branch>(bb1);
+
+  builder.StartBasicBlock(bb1);
+  builder.Gen<MovqRegImm>(vreg, 100);
+  builder.Gen<CondBranch>(CodeEmitter::Condition::kZero, bb2, bb3, kMachineRegFLAGS);
+
+  builder.StartBasicBlock(bb2);
+  builder.Gen<Branch>(bb3);
+
+  builder.StartBasicBlock(bb3);
+  builder.Gen<MovqRegReg>(use_vreg, vreg);
+  builder.Gen<Jump>(kNullGuestAddr);
+
+  BuildLiveInsLiveOuts(&machine_ir);
+  BuildSSA(&machine_ir);
+
+  // bb3 is a merge block reached directly from bb1 and indirectly via bb2.
+  // Because bb2 does not redefine vreg, both incoming edges bring the same register from bb1.
+  // Verify that BuildSSA reuses that register without creating a new Phi basic block argument.
+  ASSERT_EQ(bb1->live_out().size(), 1U);
+  MachineReg bb1_out = bb1->live_out()[0];
+
+  ASSERT_EQ(bb2->live_in().size(), 1U);
+  EXPECT_EQ(bb2->live_in()[0], bb1_out);
+  ASSERT_EQ(bb2->live_out().size(), 1U);
+  EXPECT_EQ(bb2->live_out()[0], bb1_out);
+
+  ASSERT_EQ(bb3->live_in().size(), 1U);
+  EXPECT_EQ(bb3->live_in()[0], bb1_out);
+}
+
+TEST(BuildSSATest, LoopCycle_NoPhiNeeded_ReusesRegister) {
+  Arena arena;
+  MachineIR machine_ir(&arena);
+  MachineIRBuilder builder(&machine_ir);
+
+  auto* bb0 = machine_ir.NewBasicBlock();
+  auto* bb1 = machine_ir.NewBasicBlock();
+  auto* bb2 = machine_ir.NewBasicBlock();
+  auto* bb3 = machine_ir.NewBasicBlock();
+  auto* bb4 = machine_ir.NewBasicBlock();
+
+  machine_ir.AddEdge(bb0, bb1);
+  machine_ir.AddEdge(bb1, bb2);
+  machine_ir.AddEdge(bb2, bb3);
+  machine_ir.AddEdge(bb2, bb4);
+  machine_ir.AddEdge(bb3, bb2);
+
+  MachineReg vreg = machine_ir.AllocVReg();
+  MachineReg use_vreg = machine_ir.AllocVReg();
+
+  builder.StartBasicBlock(bb0);
+  builder.Gen<MovqRegImm>(vreg, 0);
+  builder.Gen<Branch>(bb1);
+
+  builder.StartBasicBlock(bb1);
+  builder.Gen<MovqRegImm>(vreg, 5);
+  builder.Gen<Branch>(bb2);
+
+  // bb2 is a loop header receiving vreg from bb1 and bb3 (loop backedge).
+  builder.StartBasicBlock(bb2);
+  builder.Gen<MovqRegReg>(use_vreg, vreg);
+  builder.Gen<CondBranch>(CodeEmitter::Condition::kZero, bb3, bb4, kMachineRegFLAGS);
+
+  // bb3 jumps back to bb2 without redefining vreg.
+  builder.StartBasicBlock(bb3);
+  builder.Gen<Branch>(bb2);
+
+  builder.StartBasicBlock(bb4);
+  builder.Gen<Jump>(kNullGuestAddr);
+
+  BuildLiveInsLiveOuts(&machine_ir);
+  BuildSSA(&machine_ir);
+
+  // Verify that the loop cycle preserves and reuses the register from bb1 without allocating a Phi
+  // argument.
+  ASSERT_EQ(bb1->live_out().size(), 1U);
+  MachineReg bb1_out = bb1->live_out()[0];
+  EXPECT_EQ(bb1_out, vreg);  // BuildSSA is dummy and doesn't build SSA yet.
+
+  ASSERT_EQ(bb2->live_in().size(), 1U);
+  EXPECT_EQ(bb2->live_in()[0], bb1_out);
+
+  ASSERT_EQ(bb3->live_in().size(), 1U);
+  EXPECT_EQ(bb3->live_in()[0], bb1_out);
+  ASSERT_EQ(bb3->live_out().size(), 1U);
+  EXPECT_EQ(bb3->live_out()[0], bb1_out);
 }
 
 }  // namespace

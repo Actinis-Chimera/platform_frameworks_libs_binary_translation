@@ -138,6 +138,8 @@ bool CheckSSA(MachineIR* machine_ir, bool is_global_ssa) {
   return true;
 }
 
+void BuildSSA(MachineIR* /*machine_ir*/) {}
+
 void LowerSSAInstructions(MachineIR* machine_ir) {
   if (!IsConfigFlagSet(kOptimizedInterRegionABI)) {
     if (!CheckSSA(machine_ir, false)) {
