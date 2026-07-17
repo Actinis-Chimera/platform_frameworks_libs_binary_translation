@@ -610,6 +610,119 @@ TEST(BuildSSATest, LoopCycle_NoPhiNeeded_ReusesRegister) {
   EXPECT_EQ(bb3->live_out()[0], bb1_out);
 }
 
+TEST(BuildSSATest, ChristmasTreeGarland_MultiplePromotions) {
+  // Pathological "Christmas tree garland" test:
+  // We construct a long chain of merge points where basic block arguments for `vreg_x` and
+  // `vreg_y` undergo multiple rounds of promotion (`promoted_n` -> `promoted_m`) across the
+  // LIFO stack without entering a `phi-function` state.
+  //
+  // Structure:
+  // Top (`bb_top`) defines initial `vreg_x` and `vreg_y` (top of the tree) and branches to Tier 0.
+  // In each Tier `i` (0 to kTiers-1):
+  // - A split block branches to two single-predecessor blocks: `bb_bulb[i]` and `bb_trunk[i]`.
+  // - `bb_bulb[i]` ("bulb") alternates: even tiers redefine `vreg_x`, odd tiers redefine `vreg_y`.
+  // - `bb_trunk[i]` ("trunk") has no definitions (just passes both registers along).
+  // - Both `bb_bulb[i]` and `bb_trunk[i]` meet at `bb_merge[i]`.
+  // - `bb_merge[i]` then branches to Tier `i+1` (or to `bb_final` at the bottom of the garland).
+  Arena arena;
+  MachineIR machine_ir(&arena);
+  MachineIRBuilder builder(&machine_ir);
+
+  const int kTiers = 6;
+  auto* bb_top = machine_ir.NewBasicBlock();
+  std::vector<MachineBasicBlock*> bb_bulb(kTiers);
+  std::vector<MachineBasicBlock*> bb_trunk(kTiers);
+  std::vector<MachineBasicBlock*> bb_merge(kTiers);
+  for (int i = 0; i < kTiers; ++i) {
+    bb_bulb[i] = machine_ir.NewBasicBlock();
+    bb_trunk[i] = machine_ir.NewBasicBlock();
+    bb_merge[i] = machine_ir.NewBasicBlock();
+  }
+  auto* bb_final = machine_ir.NewBasicBlock();
+
+  // Connect edges.
+  machine_ir.AddEdge(bb_top, bb_bulb[0]);
+  machine_ir.AddEdge(bb_top, bb_trunk[0]);
+  for (int i = 0; i < kTiers; ++i) {
+    machine_ir.AddEdge(bb_bulb[i], bb_merge[i]);
+    machine_ir.AddEdge(bb_trunk[i], bb_merge[i]);
+    if (i < kTiers - 1) {
+      machine_ir.AddEdge(bb_merge[i], bb_bulb[i + 1]);
+      machine_ir.AddEdge(bb_merge[i], bb_trunk[i + 1]);
+    } else {
+      machine_ir.AddEdge(bb_merge[i], bb_final);
+    }
+  }
+
+  MachineReg vreg_x = machine_ir.AllocVReg();
+  MachineReg vreg_y = machine_ir.AllocVReg();
+  MachineReg use_dest1 = machine_ir.AllocVReg();
+  MachineReg use_dest2 = machine_ir.AllocVReg();
+  MachineReg flags = machine_ir.AllocVReg();
+
+  // Populate bb_top.
+  builder.StartBasicBlock(bb_top);
+  builder.Gen<MovqRegImm>(vreg_x, 100);
+  builder.Gen<MovqRegImm>(vreg_y, 200);
+  builder.Gen<CondBranch>(CodeEmitter::Condition::kZero, bb_bulb[0], bb_trunk[0], kMachineRegFLAGS);
+
+  // Populate tiers.
+  for (int i = 0; i < kTiers; ++i) {
+    builder.StartBasicBlock(bb_bulb[i]);
+    if (i % 2 == 0) {
+      builder.Gen<MovqRegImm>(vreg_x, 10 + i);
+    } else {
+      builder.Gen<MovqRegImm>(vreg_y, 20 + i);
+    }
+    builder.Gen<Branch>(bb_merge[i]);
+
+    builder.StartBasicBlock(bb_trunk[i]);
+    builder.Gen<Branch>(bb_merge[i]);
+
+    builder.StartBasicBlock(bb_merge[i]);
+    if (i < kTiers - 1) {
+      builder.Gen<CondBranch>(
+          CodeEmitter::Condition::kZero, bb_bulb[i + 1], bb_trunk[i + 1], kMachineRegFLAGS);
+    } else {
+      builder.Gen<Branch>(bb_final);
+    }
+  }
+
+  // Populate bb_final.
+  builder.StartBasicBlock(bb_final);
+  builder.Gen<MovqRegReg>(use_dest1, vreg_x);
+  builder.Gen<MovqRegReg>(use_dest2, vreg_y);
+  builder.Gen<Jump>(kNullGuestAddr);
+
+  BuildLiveInsLiveOuts(&machine_ir);
+  BuildSSA(&machine_ir);
+
+  // Verify that the resulting IR passes SSA check (`CheckSSA` returns true).
+  EXPECT_FALSE(CheckSSA(&machine_ir, true));  // BuildSSA is dummy and doesn't build SSA yet.
+
+  // Verify each merge block (`bb_merge[i]`): each merge block meets exactly two paths (`bb_bulb[i]`
+  // and `bb_trunk[i]`). Exactly one register argument has conflicting predecessor live_out values
+  // (`phi-function` state, where `live_in_reg_classes()` is non-null), and exactly one argument is
+  // cleanly forwarded without conflict (`promotion` state, where predecessor live_outs match
+  // live_in and `live_in_reg_classes()` is nullptr).
+  for (int i = 0; i < kTiers; ++i) {
+    ASSERT_EQ(bb_merge[i]->live_in().size(), 2U);
+    for (size_t j = 0; j < 2; ++j) {
+      bool is_phi = true;
+      for (auto* edge : bb_merge[i]->in_edges()) {
+        if (edge->src()->live_out().at(j) == bb_merge[i]->live_in().at(j)) {
+          is_phi = false;
+          break;
+        }
+      }
+      EXPECT_EQ(is_phi, false);  // BuildSSA is dummy and doesn't build SSA yet.
+    }
+  }
+  ASSERT_EQ(bb_final->live_in().size(), 2U);
+  EXPECT_EQ(bb_final->live_in()[0], vreg_x);  // BuildSSA is dummy and doesn't build SSA yet.
+  EXPECT_EQ(bb_final->live_in()[1], vreg_y);  // BuildSSA is dummy and doesn't build SSA yet.
+}
+
 }  // namespace
 
 }  // namespace berberis::x86_64
