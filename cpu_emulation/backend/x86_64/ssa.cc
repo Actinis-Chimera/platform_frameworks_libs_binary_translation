@@ -20,27 +20,81 @@
 #include <utility>
 
 #include "berberis/backend/x86_64/machine_ir.h"
+#include "berberis/base/algorithm.h"
 #include "berberis/base/arena_vector.h"
 #include "berberis/base/checks.h"
 #include "berberis/base/tracing.h"
 
 namespace berberis::x86_64 {
 
-bool CheckSSA(MachineIR* machine_ir) {
+namespace {
+
+bool IsLiveOutSameAsLiveIn(const MachineEdge* edge, size_t i) {
+  return edge->src()->live_out().at(i) == edge->dst()->live_in().at(i);
+}
+
+}  // namespace
+
+bool CheckSSA(MachineIR* machine_ir, bool is_global_ssa) {
+  // In local SSA mode (!kUseGlobalSSA), SSA is only enforced within each basic block (or region),
+  // so set_registers is cleared at the start of every basic block.
+  // In global SSA mode (kUseGlobalSSA), every virtual register across the entire machine_ir
+  // can be written to at most once globally, so set_registers tracks definitions across
+  // all blocks.
   ArenaVector<bool> set_registers(machine_ir->NumVReg(), false, machine_ir->arena());
+  ArenaVector<bool> local_set_registers(
+      is_global_ssa * machine_ir->NumVReg(), false, machine_ir->arena());
   for (auto* bb : machine_ir->bb_list()) {
-    std::fill(begin(set_registers), end(set_registers), false);
-    for (auto reg : bb->live_in()) {
+    auto& locally_set_registers = is_global_ssa ? local_set_registers : set_registers;
+    std::fill(begin(locally_set_registers), end(locally_set_registers), false);
+    for (size_t i = 0; i < bb->live_in().size(); ++i) {
+      auto reg = bb->live_in().at(i);
       if (!reg.IsVReg()) {
         TRACE("Non-vreg %s living-in before lowering", GetMachineRegDebugString(reg).c_str());
         return false;
       }
       int vreg_idx = reg.GetVRegIndex();
-      if (set_registers.at(vreg_idx)) {
-        TRACE("Register %s set twice in live_in array", GetMachineRegDebugString(reg).c_str());
+      if (locally_set_registers.at(vreg_idx)) {
         return false;
       }
-      set_registers[vreg_idx] = true;
+      locally_set_registers.at(vreg_idx) = true;
+
+      // Check predecessor live_out compatibility for this live_in register.
+      if (!is_global_ssa || bb->in_edges().size() <= 1) {
+        // For non-SSA mode across all basic blocks (including merges), and for non-merge blocks
+        // (<= 1 predecessor) in global SSA mode, ensure that each register in live_in is present
+        // in live_out of every predecessor ("somewhere, maybe in a different place").
+        for (auto* edge : bb->in_edges()) {
+          if (!Contains(edge->src()->live_out(), reg)) {
+            return false;
+          }
+        }
+      } else {
+        // Global SSA mode with merge block (in_edges().size() >= 2):
+        // Verify whether slot `i` is a Phi function (`all live_in are different from live_out`)
+        // or a regular forwarded register (`all live_in are the same as live_out across all
+        // preds`).
+        auto* first_edge = bb->in_edges().front();
+        if (first_edge->src()->live_out().size() <= i) {
+          return false;
+        }
+        bool is_phi = false;
+        for (auto* edge : bb->in_edges()) {
+          if (edge->src()->live_out().size() <= i) {
+            return false;
+          }
+          if (!IsLiveOutSameAsLiveIn(edge, i)) {
+            is_phi = true;
+            break;
+          }
+        }
+        if (is_phi) {
+          if (set_registers.at(vreg_idx)) {
+            return false;
+          }
+          set_registers.at(vreg_idx) = true;
+        }
+      }
     }
     for (auto* insn : bb->insn_list()) {
       for (int reg_idx = 0; reg_idx < insn->NumRegOperands(); ++reg_idx) {
@@ -49,28 +103,35 @@ bool CheckSSA(MachineIR* machine_ir) {
           continue;
         }
         if (reg_kind.IsInput()) {
-          TRACE("use_def register detected before lowering: %s",
-                GetRegOperandDebugString(insn, reg_idx).c_str());
           return false;
         }
         auto reg = insn->RegAt(reg_idx);
         if (!reg.IsVReg()) {
-          TRACE("Non-vreg def-%s defore lowering: %s",
-                GetRegOperandDebugString(insn, reg_idx).c_str(),
-                insn->GetDebugString().c_str());
           return false;
         }
+        // For historical reasons, Berberis does not support copy operations with flags registers
+        // and uses a singleton (kFLAGS) instead. We preserve that exception in both local and
+        // global SSA modes.
         if (reg_kind.RegClass() == &x86_64::kFLAGS) {
           continue;
         }
         int vreg_idx = reg.GetVRegIndex();
         if (set_registers.at(vreg_idx)) {
-          TRACE("Register %s written to twice in %s",
-                GetRegOperandDebugString(insn, reg_idx).c_str(),
-                insn->GetDebugString().c_str());
           return false;
         }
-        set_registers[vreg_idx] = true;
+        set_registers.at(vreg_idx) = true;
+        if (is_global_ssa) {
+          local_set_registers.at(vreg_idx) = true;
+        }
+      }
+    }
+    for (auto reg : bb->live_out()) {
+      if (!reg.IsVReg()) {
+        return false;
+      }
+      int vreg_idx = reg.GetVRegIndex();
+      if (!locally_set_registers.at(vreg_idx)) {
+        return false;
       }
     }
   }
@@ -79,7 +140,7 @@ bool CheckSSA(MachineIR* machine_ir) {
 
 void LowerSSAInstructions(MachineIR* machine_ir) {
   if (!IsConfigFlagSet(kOptimizedInterRegionABI)) {
-    if (!CheckSSA(machine_ir)) {
+    if (!CheckSSA(machine_ir, false)) {
       FATAL("Incorrect IR:\n%s", machine_ir->GetDebugString().c_str());
     }
   }
