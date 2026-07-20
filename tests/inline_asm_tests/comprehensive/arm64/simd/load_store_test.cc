@@ -23,6 +23,12 @@
 
 namespace {
 
+#if defined(VIXL_INCLUDE_SIMULATOR_AARCH64)
+#define VIXL_TEST_DISABLE(name) DISABLED_##name
+#else
+#define VIXL_TEST_DISABLE(name) name
+#endif
+
 // --- LDP (Load Pair of Registers) Tests ---
 
 TEST(Arm64InsnTest, LdpQ) {
@@ -356,6 +362,61 @@ TEST(Arm64InsnTest, StnpS) {
   std::memcpy(&read_val2, buffer + 8, 4);
   EXPECT_EQ(read_val1, val1);
   EXPECT_EQ(read_val2, val2);
+}
+
+TEST(Arm64InsnTest, LdrQRegisterOffset) {
+  alignas(16) uint64_t buffer[] = {
+      0x1111'2222'3333'4444ULL,
+      0x5555'6666'7777'8888ULL,
+      0x9999'aaaa'bbbb'ccccULL,
+      0xdddd'eeee'ffff'0000ULL,
+  };
+
+  constexpr auto kLdrQRegOffset =
+      ASM_INSN_WRAP_FUNC_W_RES_RR_CLOBBER("ldr %q0, [%x1, %x2]", ("memory"));
+
+  // Load from buffer with offset 16 (0x10) -> vector register q0 loaded with second half of buffer
+  __uint128_t res = kLdrQRegOffset(reinterpret_cast<uint64_t>(buffer), 16);
+  EXPECT_EQ(res, MakeUInt128(0x9999'aaaa'bbbb'ccccULL, 0xdddd'eeee'ffff'0000ULL));
+}
+
+// --- SIMD/FP LDR (literal) Tests ---
+// Disabled for VIXL simulator mode because VIXL's MacroAssembler interpreter
+// (utility-emu-impl.h) parses assembly strings by mapping instruction tokens to
+// MacroAssembler C++ methods, and does not support GNU assembler directives
+// (.word, .quad, .align) inside instruction wrapper macros.
+
+TEST(Arm64InsnTest, VIXL_TEST_DISABLE(LdrLiteralS)) {
+  constexpr auto kLdrS = ASM_INSN_WRAP_FUNC_W_RES_CLOBBER(
+      "ldr %s0, 1f\n\t"
+      "b 2f\n\t"
+      ".align 4\n\t"
+      "1: .word 0x12345678\n\t"
+      "2:\n\t",
+      ("memory"));
+  EXPECT_EQ(static_cast<uint32_t>(kLdrS()), 0x1234'5678U);
+}
+
+TEST(Arm64InsnTest, VIXL_TEST_DISABLE(LdrLiteralD)) {
+  constexpr auto kLdrD = ASM_INSN_WRAP_FUNC_W_RES_CLOBBER(
+      "ldr %d0, 1f\n\t"
+      "b 2f\n\t"
+      ".align 4\n\t"
+      "1: .quad 0x123456789abcdef0\n\t"
+      "2:\n\t",
+      ("memory"));
+  EXPECT_EQ(static_cast<uint64_t>(kLdrD()), 0x1234'5678'9abc'def0ULL);
+}
+
+TEST(Arm64InsnTest, VIXL_TEST_DISABLE(LdrLiteralQ)) {
+  constexpr auto kLdrQ = ASM_INSN_WRAP_FUNC_W_RES_CLOBBER(
+      "ldr %q0, 1f\n\t"
+      "b 2f\n\t"
+      ".align 4\n\t"
+      "1: .quad 0x1111222233334444, 0x5555666677778888\n\t"
+      "2:\n\t",
+      ("memory"));
+  EXPECT_EQ(kLdrQ(), MakeUInt128(0x1111'2222'3333'4444ULL, 0x5555'6666'7777'8888ULL));
 }
 
 }  // namespace
