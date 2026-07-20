@@ -380,6 +380,55 @@ TEST(Arm64InsnTest, LdrQRegisterOffset) {
   EXPECT_EQ(res, MakeUInt128(0x9999'aaaa'bbbb'ccccULL, 0xdddd'eeee'ffff'0000ULL));
 }
 
+TEST(Arm64InsnTest, Ld1SingleStructureLane0B) {
+  uint8_t val = 0xabU;
+  constexpr auto kLd1 =
+      ASM_INSN_WRAP_FUNC_W_RES_R_W0_ARG_CLOBBER("ld1 {%0.b}[0], [%x1]", ("memory"));
+  __uint128_t res = kLd1(reinterpret_cast<uint64_t>(&val), 0ULL);
+  EXPECT_EQ(static_cast<uint8_t>(res & 0xffU), 0xabU);
+}
+
+TEST(Arm64InsnTest, Ld1SingleStructureLane1H) {
+  uint16_t val = 0x1234U;
+  constexpr auto kLd1 =
+      ASM_INSN_WRAP_FUNC_W_RES_R_W0_ARG_CLOBBER("ld1 {%0.h}[1], [%x1]", ("memory"));
+  __uint128_t res = kLd1(reinterpret_cast<uint64_t>(&val), 0ULL);
+  EXPECT_EQ(static_cast<uint16_t>((static_cast<uint64_t>(res) >> 16) & 0xffffU), 0x1234U);
+}
+
+TEST(Arm64InsnTest, Ld1SingleStructureLane2S) {
+  uint32_t val = 0x8765'4321U;
+  constexpr auto kLd1 =
+      ASM_INSN_WRAP_FUNC_W_RES_R_W0_ARG_CLOBBER("ld1 {%0.s}[2], [%x1]", ("memory"));
+  __uint128_t res = kLd1(reinterpret_cast<uint64_t>(&val), 0ULL);
+  // v0.s[2] corresponds to bits [95:64] (lower 32 bits of res >> 64)
+  EXPECT_EQ(static_cast<uint32_t>(res >> 64), 0x8765'4321U);
+}
+
+TEST(Arm64InsnTest, Ld1SingleStructureLane1D) {
+  uint64_t val = 0xdead'beef'0123'4567ULL;
+  constexpr auto kLd1 =
+      ASM_INSN_WRAP_FUNC_W_RES_R_W0_ARG_CLOBBER("ld1 {%0.d}[1], [%x1]", ("memory"));
+  __uint128_t res = kLd1(reinterpret_cast<uint64_t>(&val), 0ULL);
+  EXPECT_EQ(static_cast<uint64_t>(res >> 64), 0xdead'beef'0123'4567ULL);
+}
+
+TEST(Arm64InsnTest, Ld1rReplicate4S) {
+  uint32_t val = 0x1234'5678U;
+  constexpr auto kLd1r = ASM_INSN_WRAP_FUNC_W_RES_R_ARG_CLOBBER("ld1r {%0.4s}, [%x1]", ("memory"));
+  __uint128_t res = kLd1r(reinterpret_cast<uint64_t>(&val));
+  EXPECT_EQ(res, MakeUInt128(0x1234'5678'1234'5678ULL, 0x1234'5678'1234'5678ULL));
+}
+
+TEST(Arm64InsnTest, St1SingleStructureLane1S) {
+  alignas(16) uint32_t buffer[4] = {0};
+  static constexpr __uint128_t arg = MakeUInt128(0x9999'8888'0000'0000ULL, 0x0ULL);
+  constexpr auto kSt1 = ASM_INSN_WRAP_FUNC_VOID_RW_CLOBBER("st1 {%1.s}[1], [%x0]", ("memory"));
+  kSt1(reinterpret_cast<uintptr_t>(buffer), arg);
+  // Lane 1 of arg (0x9999'8888U) is written to memory address at buffer[0]
+  EXPECT_EQ(buffer[0], 0x9999'8888U);
+}
+
 // --- SIMD/FP LDR (literal) Tests ---
 // Disabled for VIXL simulator mode because VIXL's MacroAssembler interpreter
 // (utility-emu-impl.h) parses assembly strings by mapping instruction tokens to
