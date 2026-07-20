@@ -147,4 +147,47 @@ TEST(Arm64InsnTest, St4_Single_Element_4b) {
   EXPECT_EQ(std::memcmp(buffer, expected, sizeof(expected)), 0);
 }
 
+TEST(Arm64InsnTest, St3_Multiple_8b) {
+  alignas(16) uint8_t buffer[24];
+  std::memset(buffer, 0, sizeof(buffer));
+  __uint128_t val1 = MakeUInt128(0x0807'0605'0403'0201ULL, 0ULL);
+  __uint128_t val2 = MakeUInt128(0x1817'1615'1413'1211ULL, 0ULL);
+  __uint128_t val3 = MakeUInt128(0x2827'2625'2423'2221ULL, 0ULL);
+
+  constexpr auto kSt3_8b = ASM_INSN_WRAP_FUNC_VOID_WWWR_CLOBBER(
+      "mov v30.16b, %0.16b\n\t"
+      "mov v31.16b, %1.16b\n\t"
+      "mov v0.16b, %2.16b\n\t"
+      "st3 {v30.8b, v31.8b, v0.8b}, [%x3]",
+      ("v30", "v31", "v0", "memory"));
+  kSt3_8b(val1, val2, val3, reinterpret_cast<uint64_t>(buffer));
+
+  uint8_t expected[] = {0x01, 0x11, 0x21, 0x02, 0x12, 0x22, 0x03, 0x13, 0x23, 0x04, 0x14, 0x24,
+                        0x05, 0x15, 0x25, 0x06, 0x16, 0x26, 0x07, 0x17, 0x27, 0x08, 0x18, 0x28};
+  EXPECT_EQ(std::memcmp(buffer, expected, sizeof(expected)), 0);
+}
+
+TEST(Arm64InsnTest, St4_Multiple_8b) {
+  alignas(16) uint8_t buffer[32];
+  std::memset(buffer, 0, sizeof(buffer));
+  __uint128_t val1 = MakeUInt128(0x0807'0605'0403'0201ULL, 0ULL);
+  __uint128_t val2 = MakeUInt128(0x1817'1615'1413'1211ULL, 0ULL);
+  __uint128_t val3 = MakeUInt128(0x2827'2625'2423'2221ULL, 0ULL);
+  __uint128_t val4 = MakeUInt128(0x3837'3635'3433'3231ULL, 0ULL);
+
+  constexpr auto kSt4_8b = ASM_INSN_WRAP_FUNC_VOID_WWWWR_CLOBBER(
+      "mov v28.16b, %0.16b\n\t"
+      "mov v29.16b, %1.16b\n\t"
+      "mov v30.16b, %2.16b\n\t"
+      "mov v31.16b, %3.16b\n\t"
+      "st4 {v28.8b, v29.8b, v30.8b, v31.8b}, [%x4]",
+      ("v28", "v29", "v30", "v31", "memory"));
+  kSt4_8b(val1, val2, val3, val4, reinterpret_cast<uint64_t>(buffer));
+
+  uint8_t expected[] = {0x01, 0x11, 0x21, 0x31, 0x02, 0x12, 0x22, 0x32, 0x03, 0x13, 0x23,
+                        0x33, 0x04, 0x14, 0x24, 0x34, 0x05, 0x15, 0x25, 0x35, 0x06, 0x16,
+                        0x26, 0x36, 0x07, 0x17, 0x27, 0x37, 0x08, 0x18, 0x28, 0x38};
+  EXPECT_EQ(std::memcmp(buffer, expected, sizeof(expected)), 0);
+}
+
 }  // namespace
