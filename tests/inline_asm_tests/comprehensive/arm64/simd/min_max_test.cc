@@ -862,4 +862,67 @@ TEST(Arm64InsnTest, UnsignedMinPairwiseInt32x4) {
   ASSERT_EQ(res, MakeUInt128(0x5845'7491'7461'9383ULL, 0x0814'6852'5928'4936ULL));
 }
 
+TEST(Arm64InsnTest, SmaxvInt32x4) {
+  __uint128_t arg = MakeUInt128(0x0000'0001'ffff'fffeULL, 0x0000'000a'0000'0003ULL);
+  constexpr auto kSmaxv = ASM_INSN_WRAP_FUNC_W_RES_W_ARG("smaxv %s0, %1.4s");
+  __uint128_t res = kSmaxv(arg);
+  EXPECT_EQ(static_cast<uint32_t>(res), 10U);
+}
+
+TEST(Arm64InsnTest, UmaxvInt32x4) {
+  __uint128_t arg = MakeUInt128(0x0000'0001'ffff'fffeULL, 0x0000'000a'0000'0003ULL);
+  constexpr auto kUmaxv = ASM_INSN_WRAP_FUNC_W_RES_W_ARG("umaxv %s0, %1.4s");
+  __uint128_t res = kUmaxv(arg);
+  EXPECT_EQ(static_cast<uint32_t>(res), 0xffff'fffeU);
+}
+
+TEST(Arm64InsnTest, SminvInt32x4) {
+  __uint128_t arg = MakeUInt128(0x0000'0005'ffff'fffeULL, 0x0000'000a'0000'0003ULL);
+  constexpr auto kSminv = ASM_INSN_WRAP_FUNC_W_RES_W_ARG("sminv %s0, %1.4s");
+  __uint128_t res = kSminv(arg);
+  EXPECT_EQ(static_cast<int32_t>(res), -2);
+}
+
+TEST(Arm64InsnTest, UminvInt32x4) {
+  __uint128_t arg = MakeUInt128(0x0000'0005'ffff'fffeULL, 0x0000'000a'0000'0003ULL);
+  constexpr auto kUminv = ASM_INSN_WRAP_FUNC_W_RES_W_ARG("uminv %s0, %1.4s");
+  __uint128_t res = kUminv(arg);
+  EXPECT_EQ(static_cast<uint32_t>(res), 3U);
+}
+
+TEST(Arm64InsnTest, AddvInt32x4) {
+  __uint128_t arg = MakeUInt128(0x0000'0001'0000'0002ULL, 0x0000'0003'0000'0004ULL);
+  constexpr auto kAddv = ASM_INSN_WRAP_FUNC_W_RES_W_ARG("addv %s0, %1.4s");
+  __uint128_t res = kAddv(arg);
+  EXPECT_EQ(static_cast<uint32_t>(res), 10U);
+}
+
+TEST(Arm64InsnTest, FmaxnmvF32x4) {
+  __uint128_t arg = MakeF32x4(1.0f, 5.0f, std::bit_cast<float>(kDefaultNaN32AsInteger), 3.0f);
+  constexpr auto kFmaxnmv = ASM_INSN_WRAP_FUNC_W_RES_W_ARG("fmaxnmv %s0, %1.4s");
+  __uint128_t res = kFmaxnmv(arg);
+  EXPECT_EQ(static_cast<uint32_t>(res), std::bit_cast<uint32_t>(5.0f));
+}
+
+TEST(Arm64InsnTest, FminnmvF32x4) {
+  __uint128_t arg = MakeF32x4(5.0f, 1.0f, std::bit_cast<float>(kDefaultNaN32AsInteger), 3.0f);
+  constexpr auto kFminnmv = ASM_INSN_WRAP_FUNC_W_RES_W_ARG("fminnmv %s0, %1.4s");
+  __uint128_t res = kFminnmv(arg);
+  EXPECT_EQ(static_cast<uint32_t>(res), std::bit_cast<uint32_t>(1.0f));
+}
+
+TEST(Arm64InsnTest, FmaxvF32x4) {
+  __uint128_t arg = MakeF32x4(1.0f, 4.0f, 2.0f, 3.0f);
+  constexpr auto kFmaxv = ASM_INSN_WRAP_FUNC_W_RES_W_ARG("fmaxv %s0, %1.4s");
+  __uint128_t res = kFmaxv(arg);
+  EXPECT_EQ(static_cast<uint32_t>(res), std::bit_cast<uint32_t>(4.0f));
+}
+
+TEST(Arm64InsnTest, FminvF32x4) {
+  __uint128_t arg = MakeF32x4(4.0f, 1.0f, 2.0f, 3.0f);
+  constexpr auto kFminv = ASM_INSN_WRAP_FUNC_W_RES_W_ARG("fminv %s0, %1.4s");
+  __uint128_t res = kFminv(arg);
+  EXPECT_EQ(static_cast<uint32_t>(res), std::bit_cast<uint32_t>(1.0f));
+}
+
 }  // namespace
