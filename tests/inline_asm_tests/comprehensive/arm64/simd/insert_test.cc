@@ -52,12 +52,20 @@ TEST(Arm64InsnTest, InsElement) {
   __uint128_t src = MakeUInt128(0x9999'8888'7777'6666ULL, 0x5555'4444'3333'2222ULL);
 
   // 8-bit (Byte) - Insert src.b[0] (0x66) into dst.b[3]
-  constexpr auto InsByte = ASM_INSN_WRAP_FUNC_W_RES_W0_ARG("ins %0.b[3], %1.b[0]");
-  EXPECT_EQ(InsByte(src, dst), MakeUInt128(0x1111'aaaa'6622'bbbbULL, 0x3333'cccc'4444'ddddULL));
+  constexpr auto kInsByte = ASM_INSN_WRAP_FUNC_W_RES_W0_ARG("ins %0.b[3], %1.b[0]");
+  EXPECT_EQ(kInsByte(src, dst), MakeUInt128(0x1111'aaaa'6622'bbbbULL, 0x3333'cccc'4444'ddddULL));
+
+  // 16-bit (Halfword) - Insert src.h[1] (0x7777) into dst.h[2]
+  constexpr auto kInsHalf = ASM_INSN_WRAP_FUNC_W_RES_W0_ARG("ins %0.h[2], %1.h[1]");
+  EXPECT_EQ(kInsHalf(src, dst), MakeUInt128(0x1111'7777'2222'bbbbULL, 0x3333'cccc'4444'ddddULL));
 
   // 32-bit (Word) - Insert src.s[2] (0x3333'2222) into dst.s[1]
-  constexpr auto InsWord = ASM_INSN_WRAP_FUNC_W_RES_W0_ARG("ins %0.s[1], %1.s[2]");
-  EXPECT_EQ(InsWord(src, dst), MakeUInt128(0x3333'2222'2222'bbbbULL, 0x3333'cccc'4444'ddddULL));
+  constexpr auto kInsWord = ASM_INSN_WRAP_FUNC_W_RES_W0_ARG("ins %0.s[1], %1.s[2]");
+  EXPECT_EQ(kInsWord(src, dst), MakeUInt128(0x3333'2222'2222'bbbbULL, 0x3333'cccc'4444'ddddULL));
+
+  // 64-bit (Doubleword) - Insert src.d[1] (0x5555'4444'3333'2222) into dst.d[0]
+  constexpr auto kInsDouble = ASM_INSN_WRAP_FUNC_W_RES_W0_ARG("ins %0.d[0], %1.d[1]");
+  EXPECT_EQ(kInsDouble(src, dst), MakeUInt128(0x5555'4444'3333'2222ULL, 0x3333'cccc'4444'ddddULL));
 }
 
 }  // namespace
