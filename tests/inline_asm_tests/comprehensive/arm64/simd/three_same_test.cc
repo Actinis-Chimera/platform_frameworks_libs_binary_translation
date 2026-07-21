@@ -151,4 +151,216 @@ TEST(Arm64InsnTest, ThreeSameUqsub) {
   EXPECT_EQ(kUqsub(op1, op2), MakeUInt128(0x0000'0008'0000'0008ULL, 0x0000'0008'0000'0008ULL));
 }
 
+// SIMD compare greater.
+TEST(Arm64InsnTest, ThreeSameCmgt) {
+  __uint128_t op1 = MakeUInt128(0x0000'0005'0000'0001ULL, 0x0000'0005'0000'0001ULL);
+  __uint128_t op2 = MakeUInt128(0x0000'0002'0000'0002ULL, 0x0000'0002'0000'0002ULL);
+  constexpr auto kCmgt = ASM_INSN_WRAP_FUNC_W_RES_WW_ARG("cmgt %0.4s, %1.4s, %2.4s");
+  EXPECT_EQ(kCmgt(op1, op2), MakeUInt128(0xffff'ffff'0000'0000ULL, 0xffff'ffff'0000'0000ULL));
+}
+
+TEST(Arm64InsnTest, ThreeSameCmhi) {
+  __uint128_t op1 = MakeUInt128(0x0000'0005'0000'0001ULL, 0x0000'0005'0000'0001ULL);
+  __uint128_t op2 = MakeUInt128(0x0000'0002'0000'0002ULL, 0x0000'0002'0000'0002ULL);
+  constexpr auto kCmhi = ASM_INSN_WRAP_FUNC_W_RES_WW_ARG("cmhi %0.4s, %1.4s, %2.4s");
+  EXPECT_EQ(kCmhi(op1, op2), MakeUInt128(0xffff'ffff'0000'0000ULL, 0xffff'ffff'0000'0000ULL));
+}
+
+// SIMD compare greater equal.
+TEST(Arm64InsnTest, ThreeSameCmge) {
+  __uint128_t op1 = MakeUInt128(0x0000'0002'0000'0001ULL, 0x0000'0002'0000'0001ULL);
+  __uint128_t op2 = MakeUInt128(0x0000'0002'0000'0002ULL, 0x0000'0002'0000'0002ULL);
+  constexpr auto kCmge = ASM_INSN_WRAP_FUNC_W_RES_WW_ARG("cmge %0.4s, %1.4s, %2.4s");
+  EXPECT_EQ(kCmge(op1, op2), MakeUInt128(0xffff'ffff'0000'0000ULL, 0xffff'ffff'0000'0000ULL));
+}
+
+TEST(Arm64InsnTest, ThreeSameCmhs) {
+  __uint128_t op1 = MakeUInt128(0x0000'0002'0000'0001ULL, 0x0000'0002'0000'0001ULL);
+  __uint128_t op2 = MakeUInt128(0x0000'0002'0000'0002ULL, 0x0000'0002'0000'0002ULL);
+  constexpr auto kCmhs = ASM_INSN_WRAP_FUNC_W_RES_WW_ARG("cmhs %0.4s, %1.4s, %2.4s");
+  EXPECT_EQ(kCmhs(op1, op2), MakeUInt128(0xffff'ffff'0000'0000ULL, 0xffff'ffff'0000'0000ULL));
+}
+
+// SIMD non-rounding shift left.
+TEST(Arm64InsnTest, ThreeSameSshl) {
+  __uint128_t op1 = MakeUInt128(0x0000'0001'0000'0001ULL, 0x0000'0001'0000'0001ULL);
+  __uint128_t op2 = MakeUInt128(0x0000'0002'0000'0002ULL, 0x0000'0002'0000'0002ULL);
+  constexpr auto kSshl = ASM_INSN_WRAP_FUNC_W_RES_WW_ARG("sshl %0.4s, %1.4s, %2.4s");
+  EXPECT_EQ(kSshl(op1, op2), MakeUInt128(0x0000'0004'0000'0004ULL, 0x0000'0004'0000'0004ULL));
+}
+
+TEST(Arm64InsnTest, ThreeSameUshl) {
+  __uint128_t op1 = MakeUInt128(0x0000'0001'0000'0001ULL, 0x0000'0001'0000'0001ULL);
+  __uint128_t op2 = MakeUInt128(0x0000'0002'0000'0002ULL, 0x0000'0002'0000'0002ULL);
+  constexpr auto kUshl = ASM_INSN_WRAP_FUNC_W_RES_WW_ARG("ushl %0.4s, %1.4s, %2.4s");
+  EXPECT_EQ(kUshl(op1, op2), MakeUInt128(0x0000'0004'0000'0004ULL, 0x0000'0004'0000'0004ULL));
+}
+
+// SIMD saturating shift left by register.
+TEST(Arm64InsnTest, ThreeSameSqshl) {
+  __uint128_t op1 = MakeUInt128(0x0000'0001'0000'0001ULL, 0x0000'0001'0000'0001ULL);
+  __uint128_t op2 = MakeUInt128(0x0000'0002'0000'0002ULL, 0x0000'0002'0000'0002ULL);
+  constexpr auto kSqshl = ASM_INSN_WRAP_FUNC_W_RES_WW_ARG("sqshl %0.4s, %1.4s, %2.4s");
+  EXPECT_EQ(kSqshl(op1, op2), MakeUInt128(0x0000'0004'0000'0004ULL, 0x0000'0004'0000'0004ULL));
+}
+
+TEST(Arm64InsnTest, ThreeSameUqshl) {
+  __uint128_t op1 = MakeUInt128(0x0000'0001'0000'0001ULL, 0x0000'0001'0000'0001ULL);
+  __uint128_t op2 = MakeUInt128(0x0000'0002'0000'0002ULL, 0x0000'0002'0000'0002ULL);
+  constexpr auto kUqshl = ASM_INSN_WRAP_FUNC_W_RES_WW_ARG("uqshl %0.4s, %1.4s, %2.4s");
+  EXPECT_EQ(kUqshl(op1, op2), MakeUInt128(0x0000'0004'0000'0004ULL, 0x0000'0004'0000'0004ULL));
+}
+
+// SIMD rounding shift left.
+TEST(Arm64InsnTest, ThreeSameSrshl) {
+  __uint128_t op1 = MakeUInt128(0x0000'0001'0000'0001ULL, 0x0000'0001'0000'0001ULL);
+  __uint128_t op2 = MakeUInt128(0x0000'0002'0000'0002ULL, 0x0000'0002'0000'0002ULL);
+  constexpr auto kSrshl = ASM_INSN_WRAP_FUNC_W_RES_WW_ARG("srshl %0.4s, %1.4s, %2.4s");
+  EXPECT_EQ(kSrshl(op1, op2), MakeUInt128(0x0000'0004'0000'0004ULL, 0x0000'0004'0000'0004ULL));
+}
+
+TEST(Arm64InsnTest, ThreeSameUrshl) {
+  __uint128_t op1 = MakeUInt128(0x0000'0001'0000'0001ULL, 0x0000'0001'0000'0001ULL);
+  __uint128_t op2 = MakeUInt128(0x0000'0002'0000'0002ULL, 0x0000'0002'0000'0002ULL);
+  constexpr auto kUrshl = ASM_INSN_WRAP_FUNC_W_RES_WW_ARG("urshl %0.4s, %1.4s, %2.4s");
+  EXPECT_EQ(kUrshl(op1, op2), MakeUInt128(0x0000'0004'0000'0004ULL, 0x0000'0004'0000'0004ULL));
+}
+
+// SIMD saturating rounding shift left.
+TEST(Arm64InsnTest, ThreeSameSqrshl) {
+  __uint128_t op1 = MakeUInt128(0x0000'0001'0000'0001ULL, 0x0000'0001'0000'0001ULL);
+  __uint128_t op2 = MakeUInt128(0x0000'0002'0000'0002ULL, 0x0000'0002'0000'0002ULL);
+  constexpr auto kSqrshl = ASM_INSN_WRAP_FUNC_W_RES_WW_ARG("sqrshl %0.4s, %1.4s, %2.4s");
+  EXPECT_EQ(kSqrshl(op1, op2), MakeUInt128(0x0000'0004'0000'0004ULL, 0x0000'0004'0000'0004ULL));
+}
+
+TEST(Arm64InsnTest, ThreeSameUqrshl) {
+  __uint128_t op1 = MakeUInt128(0x0000'0001'0000'0001ULL, 0x0000'0001'0000'0001ULL);
+  __uint128_t op2 = MakeUInt128(0x0000'0002'0000'0002ULL, 0x0000'0002'0000'0002ULL);
+  constexpr auto kUqrshl = ASM_INSN_WRAP_FUNC_W_RES_WW_ARG("uqrshl %0.4s, %1.4s, %2.4s");
+  EXPECT_EQ(kUqrshl(op1, op2), MakeUInt128(0x0000'0004'0000'0004ULL, 0x0000'0004'0000'0004ULL));
+}
+
+// SIMD maximum.
+TEST(Arm64InsnTest, ThreeSameSmax) {
+  __uint128_t op1 = MakeUInt128(0x0000'0005'0000'0001ULL, 0x0000'0005'0000'0001ULL);
+  __uint128_t op2 = MakeUInt128(0x0000'0002'0000'0002ULL, 0x0000'0002'0000'0002ULL);
+  constexpr auto kSmax = ASM_INSN_WRAP_FUNC_W_RES_WW_ARG("smax %0.4s, %1.4s, %2.4s");
+  EXPECT_EQ(kSmax(op1, op2), MakeUInt128(0x0000'0005'0000'0002ULL, 0x0000'0005'0000'0002ULL));
+}
+
+TEST(Arm64InsnTest, ThreeSameUmax) {
+  __uint128_t op1 = MakeUInt128(0x0000'0005'0000'0001ULL, 0x0000'0005'0000'0001ULL);
+  __uint128_t op2 = MakeUInt128(0x0000'0002'0000'0002ULL, 0x0000'0002'0000'0002ULL);
+  constexpr auto kUmax = ASM_INSN_WRAP_FUNC_W_RES_WW_ARG("umax %0.4s, %1.4s, %2.4s");
+  EXPECT_EQ(kUmax(op1, op2), MakeUInt128(0x0000'0005'0000'0002ULL, 0x0000'0005'0000'0002ULL));
+}
+
+// SIMD minimum.
+TEST(Arm64InsnTest, ThreeSameSmin) {
+  __uint128_t op1 = MakeUInt128(0x0000'0005'0000'0001ULL, 0x0000'0005'0000'0001ULL);
+  __uint128_t op2 = MakeUInt128(0x0000'0002'0000'0002ULL, 0x0000'0002'0000'0002ULL);
+  constexpr auto kSmin = ASM_INSN_WRAP_FUNC_W_RES_WW_ARG("smin %0.4s, %1.4s, %2.4s");
+  EXPECT_EQ(kSmin(op1, op2), MakeUInt128(0x0000'0002'0000'0001ULL, 0x0000'0002'0000'0001ULL));
+}
+
+TEST(Arm64InsnTest, ThreeSameUmin) {
+  __uint128_t op1 = MakeUInt128(0x0000'0005'0000'0001ULL, 0x0000'0005'0000'0001ULL);
+  __uint128_t op2 = MakeUInt128(0x0000'0002'0000'0002ULL, 0x0000'0002'0000'0002ULL);
+  constexpr auto kUmin = ASM_INSN_WRAP_FUNC_W_RES_WW_ARG("umin %0.4s, %1.4s, %2.4s");
+  EXPECT_EQ(kUmin(op1, op2), MakeUInt128(0x0000'0002'0000'0001ULL, 0x0000'0002'0000'0001ULL));
+}
+
+// SIMD absolute difference.
+TEST(Arm64InsnTest, ThreeSameSabd) {
+  __uint128_t op1 = MakeUInt128(0x0000'0005'0000'0001ULL, 0x0000'0005'0000'0001ULL);
+  __uint128_t op2 = MakeUInt128(0x0000'0002'0000'0002ULL, 0x0000'0002'0000'0002ULL);
+  constexpr auto kSabd = ASM_INSN_WRAP_FUNC_W_RES_WW_ARG("sabd %0.4s, %1.4s, %2.4s");
+  EXPECT_EQ(kSabd(op1, op2), MakeUInt128(0x0000'0003'0000'0001ULL, 0x0000'0003'0000'0001ULL));
+}
+
+TEST(Arm64InsnTest, ThreeSameUabd) {
+  __uint128_t op1 = MakeUInt128(0x0000'0005'0000'0001ULL, 0x0000'0005'0000'0001ULL);
+  __uint128_t op2 = MakeUInt128(0x0000'0002'0000'0002ULL, 0x0000'0002'0000'0002ULL);
+  constexpr auto kUabd = ASM_INSN_WRAP_FUNC_W_RES_WW_ARG("uabd %0.4s, %1.4s, %2.4s");
+  EXPECT_EQ(kUabd(op1, op2), MakeUInt128(0x0000'0003'0000'0001ULL, 0x0000'0003'0000'0001ULL));
+}
+
+// SIMD absolute difference accumulate.
+TEST(Arm64InsnTest, ThreeSameSaba) {
+  __uint128_t op1 = MakeUInt128(0x0000'0005'0000'0001ULL, 0x0000'0005'0000'0001ULL);
+  __uint128_t op2 = MakeUInt128(0x0000'0002'0000'0002ULL, 0x0000'0002'0000'0002ULL);
+  constexpr auto kSaba = ASM_INSN_WRAP_FUNC_W_RES_WW0_ARG("saba %0.4s, %1.4s, %2.4s");
+  EXPECT_EQ(kSaba(op1, op2, 0U), MakeUInt128(0x0000'0003'0000'0001ULL, 0x0000'0003'0000'0001ULL));
+}
+
+TEST(Arm64InsnTest, ThreeSameUaba) {
+  __uint128_t op1 = MakeUInt128(0x0000'0005'0000'0001ULL, 0x0000'0005'0000'0001ULL);
+  __uint128_t op2 = MakeUInt128(0x0000'0002'0000'0002ULL, 0x0000'0002'0000'0002ULL);
+  constexpr auto kUaba = ASM_INSN_WRAP_FUNC_W_RES_WW0_ARG("uaba %0.4s, %1.4s, %2.4s");
+  EXPECT_EQ(kUaba(op1, op2, 0U), MakeUInt128(0x0000'0003'0000'0001ULL, 0x0000'0003'0000'0001ULL));
+}
+
+// SIMD add.
+TEST(Arm64InsnTest, ThreeSameAdd) {
+  __uint128_t op1 = MakeUInt128(0x0000'0001'0000'0001ULL, 0x0000'0001'0000'0001ULL);
+  __uint128_t op2 = MakeUInt128(0x0000'0002'0000'0002ULL, 0x0000'0002'0000'0002ULL);
+  constexpr auto kAdd = ASM_INSN_WRAP_FUNC_W_RES_WW_ARG("add %0.4s, %1.4s, %2.4s");
+  EXPECT_EQ(kAdd(op1, op2), MakeUInt128(0x0000'0003'0000'0003ULL, 0x0000'0003'0000'0003ULL));
+}
+
+// SIMD compare test.
+TEST(Arm64InsnTest, ThreeSameCmtst) {
+  __uint128_t op1 = MakeUInt128(0x0000'0003'0000'0001ULL, 0x0000'0003'0000'0001ULL);
+  __uint128_t op2 = MakeUInt128(0x0000'0002'0000'0004ULL, 0x0000'0002'0000'0004ULL);
+  constexpr auto kCmtst = ASM_INSN_WRAP_FUNC_W_RES_WW_ARG("cmtst %0.4s, %1.4s, %2.4s");
+  EXPECT_EQ(kCmtst(op1, op2), MakeUInt128(0xffff'ffff'0000'0000ULL, 0xffff'ffff'0000'0000ULL));
+}
+
+// SIMD multiply and accumulate.
+TEST(Arm64InsnTest, ThreeSameMla) {
+  __uint128_t op1 = MakeUInt128(0x0000'0002'0000'0002ULL, 0x0000'0002'0000'0002ULL);
+  __uint128_t op2 = MakeUInt128(0x0000'0003'0000'0003ULL, 0x0000'0003'0000'0003ULL);
+  constexpr auto kMla = ASM_INSN_WRAP_FUNC_W_RES_WW0_ARG("mla %0.4s, %1.4s, %2.4s");
+  EXPECT_EQ(kMla(op1, op2, 0U), MakeUInt128(0x0000'0006'0000'0006ULL, 0x0000'0006'0000'0006ULL));
+}
+
+// SIMD multiply.
+TEST(Arm64InsnTest, ThreeSameMul) {
+  __uint128_t op1 = MakeUInt128(0x0000'0002'0000'0002ULL, 0x0000'0002'0000'0002ULL);
+  __uint128_t op2 = MakeUInt128(0x0000'0003'0000'0003ULL, 0x0000'0003'0000'0003ULL);
+  constexpr auto kMul = ASM_INSN_WRAP_FUNC_W_RES_WW_ARG("mul %0.4s, %1.4s, %2.4s");
+  EXPECT_EQ(kMul(op1, op2), MakeUInt128(0x0000'0006'0000'0006ULL, 0x0000'0006'0000'0006ULL));
+}
+
+// SIMD maximum pairwise.
+TEST(Arm64InsnTest, ThreeSameSmaxp) {
+  __uint128_t op1 = MakeUInt128(0x0000'0005'0000'0001ULL, 0x0000'0005'0000'0001ULL);
+  __uint128_t op2 = MakeUInt128(0x0000'0002'0000'0002ULL, 0x0000'0002'0000'0002ULL);
+  constexpr auto kSmaxp = ASM_INSN_WRAP_FUNC_W_RES_WW_ARG("smaxp %0.4s, %1.4s, %2.4s");
+  EXPECT_EQ(kSmaxp(op1, op2), MakeUInt128(0x0000'0005'0000'0005ULL, 0x0000'0002'0000'0002ULL));
+}
+
+TEST(Arm64InsnTest, ThreeSameUmaxp) {
+  __uint128_t op1 = MakeUInt128(0x0000'0005'0000'0001ULL, 0x0000'0005'0000'0001ULL);
+  __uint128_t op2 = MakeUInt128(0x0000'0002'0000'0002ULL, 0x0000'0002'0000'0002ULL);
+  constexpr auto kUmaxp = ASM_INSN_WRAP_FUNC_W_RES_WW_ARG("umaxp %0.4s, %1.4s, %2.4s");
+  EXPECT_EQ(kUmaxp(op1, op2), MakeUInt128(0x0000'0005'0000'0005ULL, 0x0000'0002'0000'0002ULL));
+}
+
+// SIMD minimum pairwise.
+TEST(Arm64InsnTest, ThreeSameSminp) {
+  __uint128_t op1 = MakeUInt128(0x0000'0005'0000'0001ULL, 0x0000'0005'0000'0001ULL);
+  __uint128_t op2 = MakeUInt128(0x0000'0002'0000'0002ULL, 0x0000'0002'0000'0002ULL);
+  constexpr auto kSminp = ASM_INSN_WRAP_FUNC_W_RES_WW_ARG("sminp %0.4s, %1.4s, %2.4s");
+  EXPECT_EQ(kSminp(op1, op2), MakeUInt128(0x0000'0001'0000'0001ULL, 0x0000'0002'0000'0002ULL));
+}
+
+TEST(Arm64InsnTest, ThreeSameUminp) {
+  __uint128_t op1 = MakeUInt128(0x0000'0005'0000'0001ULL, 0x0000'0005'0000'0001ULL);
+  __uint128_t op2 = MakeUInt128(0x0000'0002'0000'0002ULL, 0x0000'0002'0000'0002ULL);
+  constexpr auto kUminp = ASM_INSN_WRAP_FUNC_W_RES_WW_ARG("uminp %0.4s, %1.4s, %2.4s");
+  EXPECT_EQ(kUminp(op1, op2), MakeUInt128(0x0000'0001'0000'0001ULL, 0x0000'0002'0000'0002ULL));
+}
+
 }  // namespace
