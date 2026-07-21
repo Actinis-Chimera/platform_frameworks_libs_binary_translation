@@ -64,4 +64,16 @@ TEST(Arm64InsnTest, Orr_Vector8H_Immediate) {
   EXPECT_EQ(Orr_8h_imm_55_lsl8(arg), expected);
 }
 
+TEST(Arm64InsnTest, OrrVector4SImm) {
+  __uint128_t initial = MakeUInt128(0x0000'0000'0000'0000ULL, 0x0000'0000'0000'0000ULL);
+  constexpr auto kOrr = ASM_INSN_WRAP_FUNC_W_RES_0_ARG("orr %0.4s, #0x12, lsl #8");
+  EXPECT_EQ(kOrr(initial), MakeUInt128(0x0000'1200'0000'1200ULL, 0x0000'1200'0000'1200ULL));
+}
+
+TEST(Arm64InsnTest, OrrVector8HImm) {
+  __uint128_t initial = MakeUInt128(0x0000'0000'0000'0000ULL, 0x0000'0000'0000'0000ULL);
+  constexpr auto kOrr = ASM_INSN_WRAP_FUNC_W_RES_0_ARG("orr %0.8h, #0x12, lsl #8");
+  EXPECT_EQ(kOrr(initial), MakeUInt128(0x1200'1200'1200'1200ULL, 0x1200'1200'1200'1200ULL));
+}
+
 }  // namespace

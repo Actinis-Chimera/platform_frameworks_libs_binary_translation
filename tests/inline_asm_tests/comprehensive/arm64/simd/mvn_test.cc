@@ -37,4 +37,29 @@ TEST(Arm64InsnTest, Mvn16b) {
   EXPECT_EQ(Mvn16b(arg), MakeUInt128(0xaaaa'aaaa'aaaa'aaaaULL, 0xcccc'cccc'cccc'ccccULL));
 }
 
+TEST(Arm64InsnTest, MvniVector2SNoShift) {
+  __uint128_t res = ASM_INSN_WRAP_FUNC_W_RES("mvni %0.2s, #0x12")();
+  EXPECT_EQ(res, MakeUInt128(0xffff'ffed'ffff'ffedULL, 0ULL));
+}
+
+TEST(Arm64InsnTest, MvniVector4HNoShift) {
+  __uint128_t res = ASM_INSN_WRAP_FUNC_W_RES("mvni %0.4h, #0x12")();
+  EXPECT_EQ(res, MakeUInt128(0xffed'ffed'ffed'ffedULL, 0ULL));
+}
+
+TEST(Arm64InsnTest, MvniVector4SNoShift) {
+  __uint128_t res = ASM_INSN_WRAP_FUNC_W_RES("mvni %0.4s, #0x12")();
+  EXPECT_EQ(res, MakeUInt128(0xffff'ffed'ffff'ffedULL, 0xffff'ffed'ffff'ffedULL));
+}
+
+TEST(Arm64InsnTest, MvniVector8HNoShift) {
+  __uint128_t res = ASM_INSN_WRAP_FUNC_W_RES("mvni %0.8h, #0x12")();
+  EXPECT_EQ(res, MakeUInt128(0xffed'ffed'ffed'ffedULL, 0xffed'ffed'ffed'ffedULL));
+}
+
+TEST(Arm64InsnTest, MvniVector4SMsl8) {
+  __uint128_t res = ASM_INSN_WRAP_FUNC_W_RES("mvni %0.4s, #0x12, msl #8")();
+  EXPECT_EQ(res, MakeUInt128(0xffff'ed00'ffff'ed00ULL, 0xffff'ed00'ffff'ed00ULL));
+}
+
 }  // namespace

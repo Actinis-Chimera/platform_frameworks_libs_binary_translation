@@ -83,6 +83,18 @@ TEST(Arm64InsnTest, AndNotInt8x8) {
   ASSERT_EQ(rd, MakeUInt128(0x0841'0440'1264'4821ULL, 0x0000'0000'0000'0000ULL));
 }
 
+TEST(Arm64InsnTest, BicVector4SImm) {
+  __uint128_t initial = MakeUInt128(0xffff'ffff'ffff'ffffULL, 0xffff'ffff'ffff'ffffULL);
+  constexpr auto kBic = ASM_INSN_WRAP_FUNC_W_RES_0_ARG("bic %0.4s, #0x12, lsl #8");
+  EXPECT_EQ(kBic(initial), MakeUInt128(0xffff'edff'ffff'edffULL, 0xffff'edff'ffff'edffULL));
+}
+
+TEST(Arm64InsnTest, BicVector8HImm) {
+  __uint128_t initial = MakeUInt128(0xffff'ffff'ffff'ffffULL, 0xffff'ffff'ffff'ffffULL);
+  constexpr auto kBic = ASM_INSN_WRAP_FUNC_W_RES_0_ARG("bic %0.8h, #0x12, lsl #8");
+  EXPECT_EQ(kBic(initial), MakeUInt128(0xedff'edff'edff'edffULL, 0xedff'edff'edff'edffULL));
+}
+
 TEST(Arm64InsnTest, BitfieldLeftInsertion) {
   uint64_t arg = 0x3895'2286'8478'abcdULL;
   uint64_t res = 0x1101'0446'8232'5271ULL;
