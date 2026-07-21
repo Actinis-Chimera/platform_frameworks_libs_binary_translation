@@ -188,4 +188,59 @@ TEST(Arm64InsnTest, SxtwSimd) {
   ASSERT_EQ(Sxtw(arg), 0xffff'ffff'8937'7344ULL);
 }
 
+TEST(Arm64InsnTest, MoviVector4SNoShift) {
+  __uint128_t res = ASM_INSN_WRAP_FUNC_W_RES("movi %0.4s, #0x12")();
+  EXPECT_EQ(res, MakeUInt128(0x0000'0012'0000'0012ULL, 0x0000'0012'0000'0012ULL));
+}
+
+TEST(Arm64InsnTest, MoviVector4SShift8) {
+  __uint128_t res = ASM_INSN_WRAP_FUNC_W_RES("movi %0.4s, #0x12, lsl #8")();
+  EXPECT_EQ(res, MakeUInt128(0x0000'1200'0000'1200ULL, 0x0000'1200'0000'1200ULL));
+}
+
+TEST(Arm64InsnTest, MoviVector4SShift16) {
+  __uint128_t res = ASM_INSN_WRAP_FUNC_W_RES("movi %0.4s, #0x12, lsl #16")();
+  EXPECT_EQ(res, MakeUInt128(0x0012'0000'0012'0000ULL, 0x0012'0000'0012'0000ULL));
+}
+
+TEST(Arm64InsnTest, MoviVector8HNoShift) {
+  __uint128_t res = ASM_INSN_WRAP_FUNC_W_RES("movi %0.8h, #0x12")();
+  EXPECT_EQ(res, MakeUInt128(0x0012'0012'0012'0012ULL, 0x0012'0012'0012'0012ULL));
+}
+
+TEST(Arm64InsnTest, MoviVector8HShift8) {
+  __uint128_t res = ASM_INSN_WRAP_FUNC_W_RES("movi %0.8h, #0x12, lsl #8")();
+  EXPECT_EQ(res, MakeUInt128(0x1200'1200'1200'1200ULL, 0x1200'1200'1200'1200ULL));
+}
+
+TEST(Arm64InsnTest, MoviVector4SMsl8) {
+  __uint128_t res = ASM_INSN_WRAP_FUNC_W_RES("movi %0.4s, #0x12, msl #8")();
+  EXPECT_EQ(res, MakeUInt128(0x0000'12ff'0000'12ffULL, 0x0000'12ff'0000'12ffULL));
+}
+
+TEST(Arm64InsnTest, MoviVector4SMsl16) {
+  __uint128_t res = ASM_INSN_WRAP_FUNC_W_RES("movi %0.4s, #0x12, msl #16")();
+  EXPECT_EQ(res, MakeUInt128(0x0012'ffff'0012'ffffULL, 0x0012'ffff'0012'ffffULL));
+}
+
+TEST(Arm64InsnTest, MoviVector16BNoShift) {
+  __uint128_t res = ASM_INSN_WRAP_FUNC_W_RES("movi %0.16b, #0x12")();
+  EXPECT_EQ(res, MakeUInt128(0x1212'1212'1212'1212ULL, 0x1212'1212'1212'1212ULL));
+}
+
+TEST(Arm64InsnTest, FmovVector2DFp64Imm) {
+  __uint128_t res = ASM_INSN_WRAP_FUNC_W_RES("fmov %0.2d, #1.0")();
+  EXPECT_EQ(res, MakeUInt128(0x3ff0'0000'0000'0000ULL, 0x3ff0'0000'0000'0000ULL));
+}
+
+TEST(Arm64InsnTest, FmovVector2DFp64ImmNegative) {
+  __uint128_t res = ASM_INSN_WRAP_FUNC_W_RES("fmov %0.2d, #-1.0")();
+  EXPECT_EQ(res, MakeUInt128(0xbff0'0000'0000'0000ULL, 0xbff0'0000'0000'0000ULL));
+}
+
+TEST(Arm64InsnTest, FmovVector2DFp64ImmTwo) {
+  __uint128_t res = ASM_INSN_WRAP_FUNC_W_RES("fmov %0.2d, #2.0")();
+  EXPECT_EQ(res, MakeUInt128(0x4000'0000'0000'0000ULL, 0x4000'0000'0000'0000ULL));
+}
+
 }  // namespace
