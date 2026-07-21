@@ -363,4 +363,245 @@ TEST(Arm64InsnTest, ThreeSameUminp) {
   EXPECT_EQ(kUminp(op1, op2), MakeUInt128(0x0000'0001'0000'0001ULL, 0x0000'0002'0000'0002ULL));
 }
 
+// SIMD pairwise add.
+TEST(Arm64InsnTest, ThreeSameAddp) {
+  __uint128_t op1 = MakeUInt128(0x0000'0001'0000'0002ULL, 0x0000'0003'0000'0004ULL);
+  __uint128_t op2 = MakeUInt128(0x0000'0005'0000'0006ULL, 0x0000'0007'0000'0008ULL);
+  constexpr auto kAddp = ASM_INSN_WRAP_FUNC_W_RES_WW_ARG("addp %0.4s, %1.4s, %2.4s");
+  EXPECT_EQ(kAddp(op1, op2), MakeUInt128(0x0000'0007'0000'0003ULL, 0x0000'000f'0000'000bULL));
+}
+
+// SIMD float max number / min number.
+TEST(Arm64InsnTest, ThreeSameFmaxnm) {
+  __uint128_t op1 = MakeF32x4(1.0f, 5.0f, 2.0f, 3.0f);
+  __uint128_t op2 = MakeF32x4(4.0f, 2.0f, 6.0f, 1.0f);
+  constexpr auto kFmaxnm = ASM_INSN_WRAP_FUNC_W_RES_WW_ARG("fmaxnm %0.4s, %1.4s, %2.4s");
+  EXPECT_EQ(kFmaxnm(op1, op2), MakeF32x4(4.0f, 5.0f, 6.0f, 3.0f));
+}
+
+TEST(Arm64InsnTest, ThreeSameFminnm) {
+  __uint128_t op1 = MakeF32x4(1.0f, 5.0f, 2.0f, 3.0f);
+  __uint128_t op2 = MakeF32x4(4.0f, 2.0f, 6.0f, 1.0f);
+  constexpr auto kFminnm = ASM_INSN_WRAP_FUNC_W_RES_WW_ARG("fminnm %0.4s, %1.4s, %2.4s");
+  EXPECT_EQ(kFminnm(op1, op2), MakeF32x4(1.0f, 2.0f, 2.0f, 1.0f));
+}
+
+// SIMD float multiply accumulate / subtract.
+TEST(Arm64InsnTest, ThreeSameFmla) {
+  __uint128_t op1 = MakeF32x4(2.0f, 2.0f, 2.0f, 2.0f);
+  __uint128_t op2 = MakeF32x4(3.0f, 3.0f, 3.0f, 3.0f);
+  __uint128_t acc = MakeF32x4(1.0f, 1.0f, 1.0f, 1.0f);
+  constexpr auto kFmla = ASM_INSN_WRAP_FUNC_W_RES_WW0_ARG("fmla %0.4s, %1.4s, %2.4s");
+  EXPECT_EQ(kFmla(op1, op2, acc), MakeF32x4(7.0f, 7.0f, 7.0f, 7.0f));
+}
+
+TEST(Arm64InsnTest, ThreeSameFmls) {
+  __uint128_t op1 = MakeF32x4(2.0f, 2.0f, 2.0f, 2.0f);
+  __uint128_t op2 = MakeF32x4(3.0f, 3.0f, 3.0f, 3.0f);
+  __uint128_t acc = MakeF32x4(10.0f, 10.0f, 10.0f, 10.0f);
+  constexpr auto kFmls = ASM_INSN_WRAP_FUNC_W_RES_WW0_ARG("fmls %0.4s, %1.4s, %2.4s");
+  EXPECT_EQ(kFmls(op1, op2, acc), MakeF32x4(4.0f, 4.0f, 4.0f, 4.0f));
+}
+
+// SIMD float add / subtract.
+TEST(Arm64InsnTest, ThreeSameFadd) {
+  __uint128_t op1 = MakeF32x4(1.0f, 2.0f, 3.0f, 4.0f);
+  __uint128_t op2 = MakeF32x4(5.0f, 6.0f, 7.0f, 8.0f);
+  constexpr auto kFadd = ASM_INSN_WRAP_FUNC_W_RES_WW_ARG("fadd %0.4s, %1.4s, %2.4s");
+  EXPECT_EQ(kFadd(op1, op2), MakeF32x4(6.0f, 8.0f, 10.0f, 12.0f));
+}
+
+TEST(Arm64InsnTest, ThreeSameFsub) {
+  __uint128_t op1 = MakeF32x4(5.0f, 6.0f, 7.0f, 8.0f);
+  __uint128_t op2 = MakeF32x4(1.0f, 2.0f, 3.0f, 4.0f);
+  constexpr auto kFsub = ASM_INSN_WRAP_FUNC_W_RES_WW_ARG("fsub %0.4s, %1.4s, %2.4s");
+  EXPECT_EQ(kFsub(op1, op2), MakeF32x4(4.0f, 4.0f, 4.0f, 4.0f));
+}
+
+// SIMD float compare equal.
+TEST(Arm64InsnTest, ThreeSameFcmeq) {
+  __uint128_t op1 = MakeF32x4(1.0f, 2.0f, 3.0f, 4.0f);
+  __uint128_t op2 = MakeF32x4(1.0f, 0.0f, 3.0f, 0.0f);
+  constexpr auto kFcmeq = ASM_INSN_WRAP_FUNC_W_RES_WW_ARG("fcmeq %0.4s, %1.4s, %2.4s");
+  EXPECT_EQ(kFcmeq(op1, op2), MakeUInt128(0x0000'0000'ffff'ffffULL, 0x0000'0000'ffff'ffffULL));
+}
+
+// SIMD float max / min.
+TEST(Arm64InsnTest, ThreeSameFmax) {
+  __uint128_t op1 = MakeF32x4(1.0f, 5.0f, 2.0f, 3.0f);
+  __uint128_t op2 = MakeF32x4(4.0f, 2.0f, 6.0f, 1.0f);
+  constexpr auto kFmax = ASM_INSN_WRAP_FUNC_W_RES_WW_ARG("fmax %0.4s, %1.4s, %2.4s");
+  EXPECT_EQ(kFmax(op1, op2), MakeF32x4(4.0f, 5.0f, 6.0f, 3.0f));
+}
+
+TEST(Arm64InsnTest, ThreeSameFmin) {
+  __uint128_t op1 = MakeF32x4(1.0f, 5.0f, 2.0f, 3.0f);
+  __uint128_t op2 = MakeF32x4(4.0f, 2.0f, 6.0f, 1.0f);
+  constexpr auto kFmin = ASM_INSN_WRAP_FUNC_W_RES_WW_ARG("fmin %0.4s, %1.4s, %2.4s");
+  EXPECT_EQ(kFmin(op1, op2), MakeF32x4(1.0f, 2.0f, 2.0f, 1.0f));
+}
+
+// SIMD subtract.
+TEST(Arm64InsnTest, ThreeSameSub) {
+  __uint128_t op1 = MakeUInt128(0x0000'0005'0000'0005ULL, 0x0000'0005'0000'0005ULL);
+  __uint128_t op2 = MakeUInt128(0x0000'0002'0000'0002ULL, 0x0000'0002'0000'0002ULL);
+  constexpr auto kSub = ASM_INSN_WRAP_FUNC_W_RES_WW_ARG("sub %0.4s, %1.4s, %2.4s");
+  EXPECT_EQ(kSub(op1, op2), MakeUInt128(0x0000'0003'0000'0003ULL, 0x0000'0003'0000'0003ULL));
+}
+
+// SIMD compare equal.
+TEST(Arm64InsnTest, ThreeSameCmeq) {
+  __uint128_t op1 = MakeUInt128(0x0000'0002'0000'0001ULL, 0x0000'0002'0000'0001ULL);
+  __uint128_t op2 = MakeUInt128(0x0000'0002'0000'0002ULL, 0x0000'0002'0000'0002ULL);
+  constexpr auto kCmeq = ASM_INSN_WRAP_FUNC_W_RES_WW_ARG("cmeq %0.4s, %1.4s, %2.4s");
+  EXPECT_EQ(kCmeq(op1, op2), MakeUInt128(0xffff'ffff'0000'0000ULL, 0xffff'ffff'0000'0000ULL));
+}
+
+// SIMD multiply and subtract.
+TEST(Arm64InsnTest, ThreeSameMls) {
+  __uint128_t op1 = MakeUInt128(0x0000'0002'0000'0002ULL, 0x0000'0002'0000'0002ULL);
+  __uint128_t op2 = MakeUInt128(0x0000'0003'0000'0003ULL, 0x0000'0003'0000'0003ULL);
+  __uint128_t acc = MakeUInt128(0x0000'0010'0000'0010ULL, 0x0000'0010'0000'0010ULL);
+  constexpr auto kMls = ASM_INSN_WRAP_FUNC_W_RES_WW0_ARG("mls %0.4s, %1.4s, %2.4s");
+  EXPECT_EQ(kMls(op1, op2, acc), MakeUInt128(0x0000'000a'0000'000aULL, 0x0000'000a'0000'000aULL));
+}
+
+// SIMD float multiply extended.
+TEST(Arm64InsnTest, ThreeSameFmulx) {
+  __uint128_t op1 = MakeF32x4(2.0f, 3.0f, 4.0f, 5.0f);
+  __uint128_t op2 = MakeF32x4(3.0f, 4.0f, 5.0f, 6.0f);
+  constexpr auto kFmulx = ASM_INSN_WRAP_FUNC_W_RES_WW_ARG("fmulx %0.4s, %1.4s, %2.4s");
+  EXPECT_EQ(kFmulx(op1, op2), MakeF32x4(6.0f, 12.0f, 20.0f, 30.0f));
+}
+
+// SIMD float multiply.
+TEST(Arm64InsnTest, ThreeSameFmul) {
+  __uint128_t op1 = MakeF32x4(2.0f, 3.0f, 4.0f, 5.0f);
+  __uint128_t op2 = MakeF32x4(3.0f, 4.0f, 5.0f, 6.0f);
+  constexpr auto kFmul = ASM_INSN_WRAP_FUNC_W_RES_WW_ARG("fmul %0.4s, %1.4s, %2.4s");
+  EXPECT_EQ(kFmul(op1, op2), MakeF32x4(6.0f, 12.0f, 20.0f, 30.0f));
+}
+
+// SIMD polynomial multiply.
+TEST(Arm64InsnTest, ThreeSamePmul) {
+  __uint128_t op1 = MakeUInt128(0x0101'0101'0101'0101ULL, 0x0101'0101'0101'0101ULL);
+  __uint128_t op2 = MakeUInt128(0x0303'0303'0303'0303ULL, 0x0303'0303'0303'0303ULL);
+  constexpr auto kPmul = ASM_INSN_WRAP_FUNC_W_RES_WW_ARG("pmul %0.8b, %1.8b, %2.8b");
+  EXPECT_EQ(kPmul(op1, op2), MakeUInt128(0x0303'0303'0303'0303ULL, 0U));
+}
+
+// SIMD float max number pairwise / min number pairwise.
+TEST(Arm64InsnTest, ThreeSameFmaxnmp) {
+  __uint128_t op1 = MakeF32x4(1.0f, 5.0f, 2.0f, 3.0f);
+  __uint128_t op2 = MakeF32x4(4.0f, 2.0f, 6.0f, 1.0f);
+  constexpr auto kFmaxnmp = ASM_INSN_WRAP_FUNC_W_RES_WW_ARG("fmaxnmp %0.4s, %1.4s, %2.4s");
+  EXPECT_EQ(kFmaxnmp(op1, op2), MakeF32x4(5.0f, 3.0f, 4.0f, 6.0f));
+}
+
+TEST(Arm64InsnTest, ThreeSameFminnmp) {
+  __uint128_t op1 = MakeF32x4(1.0f, 5.0f, 2.0f, 3.0f);
+  __uint128_t op2 = MakeF32x4(4.0f, 2.0f, 6.0f, 1.0f);
+  constexpr auto kFminnmp = ASM_INSN_WRAP_FUNC_W_RES_WW_ARG("fminnmp %0.4s, %1.4s, %2.4s");
+  EXPECT_EQ(kFminnmp(op1, op2), MakeF32x4(1.0f, 2.0f, 2.0f, 1.0f));
+}
+
+// SIMD float add pairwise / absolute difference.
+TEST(Arm64InsnTest, ThreeSameFaddp) {
+  __uint128_t op1 = MakeF32x4(1.0f, 2.0f, 3.0f, 4.0f);
+  __uint128_t op2 = MakeF32x4(5.0f, 6.0f, 7.0f, 8.0f);
+  constexpr auto kFaddp = ASM_INSN_WRAP_FUNC_W_RES_WW_ARG("faddp %0.4s, %1.4s, %2.4s");
+  EXPECT_EQ(kFaddp(op1, op2), MakeF32x4(3.0f, 7.0f, 11.0f, 15.0f));
+}
+
+TEST(Arm64InsnTest, ThreeSameFabd) {
+  __uint128_t op1 = MakeF32x4(5.0f, 6.0f, 7.0f, 8.0f);
+  __uint128_t op2 = MakeF32x4(1.0f, 2.0f, 3.0f, 4.0f);
+  constexpr auto kFabd = ASM_INSN_WRAP_FUNC_W_RES_WW_ARG("fabd %0.4s, %1.4s, %2.4s");
+  EXPECT_EQ(kFabd(op1, op2), MakeF32x4(4.0f, 4.0f, 4.0f, 4.0f));
+}
+
+// SIMD float compare greater equal / greater than.
+TEST(Arm64InsnTest, ThreeSameFcmge) {
+  __uint128_t op1 = MakeF32x4(2.0f, 1.0f, 3.0f, 4.0f);
+  __uint128_t op2 = MakeF32x4(2.0f, 2.0f, 2.0f, 5.0f);
+  constexpr auto kFcmge = ASM_INSN_WRAP_FUNC_W_RES_WW_ARG("fcmge %0.4s, %1.4s, %2.4s");
+  EXPECT_EQ(kFcmge(op1, op2), MakeUInt128(0x0000'0000'ffff'ffffULL, 0x0000'0000'ffff'ffffULL));
+}
+
+TEST(Arm64InsnTest, ThreeSameFcmgt) {
+  __uint128_t op1 = MakeF32x4(3.0f, 1.0f, 3.0f, 4.0f);
+  __uint128_t op2 = MakeF32x4(2.0f, 2.0f, 2.0f, 5.0f);
+  constexpr auto kFcmgt = ASM_INSN_WRAP_FUNC_W_RES_WW_ARG("fcmgt %0.4s, %1.4s, %2.4s");
+  EXPECT_EQ(kFcmgt(op1, op2), MakeUInt128(0x0000'0000'ffff'ffffULL, 0x0000'0000'ffff'ffffULL));
+}
+
+// SIMD float absolute compare greater equal / greater than.
+TEST(Arm64InsnTest, ThreeSameFacge) {
+  __uint128_t op1 = MakeF32x4(-3.0f, 1.0f, 3.0f, 4.0f);
+  __uint128_t op2 = MakeF32x4(2.0f, 2.0f, 2.0f, 5.0f);
+  constexpr auto kFacge = ASM_INSN_WRAP_FUNC_W_RES_WW_ARG("facge %0.4s, %1.4s, %2.4s");
+  EXPECT_EQ(kFacge(op1, op2), MakeUInt128(0x0000'0000'ffff'ffffULL, 0x0000'0000'ffff'ffffULL));
+}
+
+TEST(Arm64InsnTest, ThreeSameFacgt) {
+  __uint128_t op1 = MakeF32x4(-3.0f, 1.0f, 3.0f, 4.0f);
+  __uint128_t op2 = MakeF32x4(2.0f, 2.0f, 2.0f, 5.0f);
+  constexpr auto kFacgt = ASM_INSN_WRAP_FUNC_W_RES_WW_ARG("facgt %0.4s, %1.4s, %2.4s");
+  EXPECT_EQ(kFacgt(op1, op2), MakeUInt128(0x0000'0000'ffff'ffffULL, 0x0000'0000'ffff'ffffULL));
+}
+
+// SIMD float max pairwise / min pairwise.
+TEST(Arm64InsnTest, ThreeSameFmaxp) {
+  __uint128_t op1 = MakeF32x4(1.0f, 5.0f, 2.0f, 3.0f);
+  __uint128_t op2 = MakeF32x4(4.0f, 2.0f, 6.0f, 1.0f);
+  constexpr auto kFmaxp = ASM_INSN_WRAP_FUNC_W_RES_WW_ARG("fmaxp %0.4s, %1.4s, %2.4s");
+  EXPECT_EQ(kFmaxp(op1, op2), MakeF32x4(5.0f, 3.0f, 4.0f, 6.0f));
+}
+
+TEST(Arm64InsnTest, ThreeSameFminp) {
+  __uint128_t op1 = MakeF32x4(1.0f, 5.0f, 2.0f, 3.0f);
+  __uint128_t op2 = MakeF32x4(4.0f, 2.0f, 6.0f, 1.0f);
+  constexpr auto kFminp = ASM_INSN_WRAP_FUNC_W_RES_WW_ARG("fminp %0.4s, %1.4s, %2.4s");
+  EXPECT_EQ(kFminp(op1, op2), MakeF32x4(1.0f, 2.0f, 2.0f, 1.0f));
+}
+
+// SIMD float divide.
+TEST(Arm64InsnTest, ThreeSameFdiv) {
+  __uint128_t op1 = MakeF32x4(6.0f, 12.0f, 20.0f, 30.0f);
+  __uint128_t op2 = MakeF32x4(2.0f, 3.0f, 4.0f, 5.0f);
+  constexpr auto kFdiv = ASM_INSN_WRAP_FUNC_W_RES_WW_ARG("fdiv %0.4s, %1.4s, %2.4s");
+  EXPECT_EQ(kFdiv(op1, op2), MakeF32x4(3.0f, 4.0f, 5.0f, 6.0f));
+}
+
+// SIMD saturating doubling multiply high.
+TEST(Arm64InsnTest, ThreeSameSqdmulh) {
+  __uint128_t op1 = MakeU32x4(0x4000'0000U, 0x2000'0001U, 0x1000'0000U, 0x3000'0000U);
+  __uint128_t op2 = MakeU32x4(0x4000'0000U, 0x4000'0000U, 0x4000'0000U, 0x2000'0000U);
+  constexpr auto kSqdmulh = ASM_INSN_WRAP_FUNC_W_RES_WW_ARG("sqdmulh %0.4s, %1.4s, %2.4s");
+  EXPECT_EQ(kSqdmulh(op1, op2), MakeU32x4(0x2000'0000U, 0x1000'0000U, 0x0800'0000U, 0x0c00'0000U));
+}
+
+// SIMD saturating rounding doubling multiply high.
+TEST(Arm64InsnTest, ThreeSameSqrdmulh) {
+  __uint128_t op1 = MakeU32x4(0x4000'0000U, 0x2000'0001U, 0x1000'0000U, 0x3000'0000U);
+  __uint128_t op2 = MakeU32x4(0x4000'0000U, 0x4000'0000U, 0x4000'0000U, 0x2000'0000U);
+  constexpr auto kSqrdmulh = ASM_INSN_WRAP_FUNC_W_RES_WW_ARG("sqrdmulh %0.4s, %1.4s, %2.4s");
+  EXPECT_EQ(kSqrdmulh(op1, op2), MakeU32x4(0x2000'0000U, 0x1000'0001U, 0x0800'0000U, 0x0c00'0000U));
+}
+
+// SIMD float reciprocal step / reciprocal square root step.
+TEST(Arm64InsnTest, ThreeSameFrecps) {
+  __uint128_t op1 = MakeF32x4(1.0f, 1.0f, 1.0f, 1.0f);
+  __uint128_t op2 = MakeF32x4(0.5f, 0.5f, 0.5f, 0.5f);
+  constexpr auto kFrecps = ASM_INSN_WRAP_FUNC_W_RES_WW_ARG("frecps %0.4s, %1.4s, %2.4s");
+  EXPECT_EQ(kFrecps(op1, op2), MakeF32x4(1.5f, 1.5f, 1.5f, 1.5f));
+}
+
+TEST(Arm64InsnTest, ThreeSameFrsqrts) {
+  __uint128_t op1 = MakeF32x4(1.0f, 1.0f, 1.0f, 1.0f);
+  __uint128_t op2 = MakeF32x4(2.0f, 2.0f, 2.0f, 2.0f);
+  constexpr auto kFrsqrts = ASM_INSN_WRAP_FUNC_W_RES_WW_ARG("frsqrts %0.4s, %1.4s, %2.4s");
+  EXPECT_EQ(kFrsqrts(op1, op2), MakeF32x4(0.5f, 0.5f, 0.5f, 0.5f));
+}
+
 }  // namespace
