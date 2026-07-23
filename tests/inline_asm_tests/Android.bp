@@ -183,6 +183,7 @@ filegroup {
         "comprehensive/arm64/simd/structure_store_test.cc",
         "comprehensive/arm64/simd/suqadd_test.cc",
         "comprehensive/arm64/simd/tbl_test.cc",
+        "comprehensive/arm64/simd/three_same_test.cc",
         "comprehensive/arm64/simd/uzp1_test.cc",
         "comprehensive/arm64/simd/zip_test.cc",
         "misc_arm64.cc",

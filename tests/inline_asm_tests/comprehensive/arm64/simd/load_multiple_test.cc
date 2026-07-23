@@ -650,4 +650,114 @@ TEST(Arm64InsnTest, Load4SingleInt8) {
   ASSERT_EQ(res[3], MakeUInt128(0x0000'0000'4400'0000ULL, 0));
 }
 
+TEST(Arm64InsnTest, Ld4MultipleStructures8b) {
+  alignas(16) uint8_t mem[32] = {0x01, 0x11, 0x21, 0x31, 0x02, 0x12, 0x22, 0x32, 0x03, 0x13, 0x23,
+                                 0x33, 0x04, 0x14, 0x24, 0x34, 0x05, 0x15, 0x25, 0x35, 0x06, 0x16,
+                                 0x26, 0x36, 0x07, 0x17, 0x27, 0x37, 0x08, 0x18, 0x28, 0x38};
+  constexpr auto kLd4 = ASM_INSN_WRAP_FUNC_WWWW_RES_R_ARG_CLOBBER(
+      "ld4 {v28.8b, v29.8b, v30.8b, v31.8b}, [%x4]\n\t"
+      "mov %0.16b, v28.16b\n\t"
+      "mov %1.16b, v29.16b\n\t"
+      "mov %2.16b, v30.16b\n\t"
+      "mov %3.16b, v31.16b",
+      ("v28", "v29", "v30", "v31", "memory"));
+  auto [v0, v1, v2, v3] = kLd4(reinterpret_cast<uintptr_t>(mem));
+  EXPECT_EQ(v0, static_cast<__uint128_t>(0x0807'0605'0403'0201ULL));
+  EXPECT_EQ(v1, static_cast<__uint128_t>(0x1817'1615'1413'1211ULL));
+  EXPECT_EQ(v2, static_cast<__uint128_t>(0x2827'2625'2423'2221ULL));
+  EXPECT_EQ(v3, static_cast<__uint128_t>(0x3837'3635'3433'3231ULL));
+}
+
+TEST(Arm64InsnTest, Ld4rMultipleElements4s) {
+  alignas(16) uint32_t mem[4] = {0x1111'1111U, 0x2222'2222U, 0x3333'3333U, 0x4444'4444U};
+  constexpr auto kLd4r = ASM_INSN_WRAP_FUNC_WWWW_RES_R_ARG_CLOBBER(
+      "ld4r {v28.4s, v29.4s, v30.4s, v31.4s}, [%x4]\n\t"
+      "mov %0.16b, v28.16b\n\t"
+      "mov %1.16b, v29.16b\n\t"
+      "mov %2.16b, v30.16b\n\t"
+      "mov %3.16b, v31.16b",
+      ("v28", "v29", "v30", "v31", "memory"));
+  auto [v0, v1, v2, v3] = kLd4r(reinterpret_cast<uintptr_t>(mem));
+  EXPECT_EQ(v0, MakeUInt128(0x1111'1111'1111'1111ULL, 0x1111'1111'1111'1111ULL));
+  EXPECT_EQ(v1, MakeUInt128(0x2222'2222'2222'2222ULL, 0x2222'2222'2222'2222ULL));
+  EXPECT_EQ(v2, MakeUInt128(0x3333'3333'3333'3333ULL, 0x3333'3333'3333'3333ULL));
+  EXPECT_EQ(v3, MakeUInt128(0x4444'4444'4444'4444ULL, 0x4444'4444'4444'4444ULL));
+}
+
+TEST(Arm64InsnTest, Ld3MultipleStructures8b) {
+  alignas(16)
+      uint8_t mem[24] = {0x01, 0x11, 0x21, 0x02, 0x12, 0x22, 0x03, 0x13, 0x23, 0x04, 0x14, 0x24,
+                         0x05, 0x15, 0x25, 0x06, 0x16, 0x26, 0x07, 0x17, 0x27, 0x08, 0x18, 0x28};
+  constexpr auto kLd3 = ASM_INSN_WRAP_FUNC_WWW_RES_R_ARG_CLOBBER(
+      "ld3 {v29.8b, v30.8b, v31.8b}, [%x3]\n\t"
+      "mov %0.16b, v29.16b\n\t"
+      "mov %1.16b, v30.16b\n\t"
+      "mov %2.16b, v31.16b",
+      ("v29", "v30", "v31", "memory"));
+  auto [v0, v1, v2] = kLd3(reinterpret_cast<uintptr_t>(mem));
+  EXPECT_EQ(v0, static_cast<__uint128_t>(0x0807'0605'0403'0201ULL));
+  EXPECT_EQ(v1, static_cast<__uint128_t>(0x1817'1615'1413'1211ULL));
+  EXPECT_EQ(v2, static_cast<__uint128_t>(0x2827'2625'2423'2221ULL));
+}
+
+TEST(Arm64InsnTest, Ld3rMultipleElements4s) {
+  alignas(16) uint32_t mem[3] = {0x1111'1111U, 0x2222'2222U, 0x3333'3333U};
+  constexpr auto kLd3r = ASM_INSN_WRAP_FUNC_WWW_RES_R_ARG_CLOBBER(
+      "ld3r {v29.4s, v30.4s, v31.4s}, [%x3]\n\t"
+      "mov %0.16b, v29.16b\n\t"
+      "mov %1.16b, v30.16b\n\t"
+      "mov %2.16b, v31.16b",
+      ("v29", "v30", "v31", "memory"));
+  auto [v0, v1, v2] = kLd3r(reinterpret_cast<uintptr_t>(mem));
+  EXPECT_EQ(v0, MakeUInt128(0x1111'1111'1111'1111ULL, 0x1111'1111'1111'1111ULL));
+  EXPECT_EQ(v1, MakeUInt128(0x2222'2222'2222'2222ULL, 0x2222'2222'2222'2222ULL));
+  EXPECT_EQ(v2, MakeUInt128(0x3333'3333'3333'3333ULL, 0x3333'3333'3333'3333ULL));
+}
+
+TEST(Arm64InsnTest, Ld1rMultipleElements4s) {
+  alignas(16) uint32_t mem = 0x5555'5555U;
+  constexpr auto kLd1r = ASM_INSN_WRAP_FUNC_W_RES_R_ARG_CLOBBER("ld1r {%0.4s}, [%x1]", ("memory"));
+  __uint128_t v0 = kLd1r(reinterpret_cast<uintptr_t>(&mem));
+  EXPECT_EQ(v0, MakeUInt128(0x5555'5555'5555'5555ULL, 0x5555'5555'5555'5555ULL));
+}
+
+TEST(Arm64InsnTest, Ld2MultipleStructures8b) {
+  alignas(16) uint8_t mem[16] = {0x01,
+                                 0x11,
+                                 0x02,
+                                 0x12,
+                                 0x03,
+                                 0x13,
+                                 0x04,
+                                 0x14,
+                                 0x05,
+                                 0x15,
+                                 0x06,
+                                 0x16,
+                                 0x07,
+                                 0x17,
+                                 0x08,
+                                 0x18};
+  constexpr auto kLd2 = ASM_INSN_WRAP_FUNC_WW_RES_R_ARG_CLOBBER(
+      "ld2 {v30.8b, v31.8b}, [%x2]\n\t"
+      "mov %0.16b, v30.16b\n\t"
+      "mov %1.16b, v31.16b",
+      ("v30", "v31", "memory"));
+  auto [v0, v1] = kLd2(reinterpret_cast<uintptr_t>(mem));
+  EXPECT_EQ(v0, static_cast<__uint128_t>(0x0807'0605'0403'0201ULL));
+  EXPECT_EQ(v1, static_cast<__uint128_t>(0x1817'1615'1413'1211ULL));
+}
+
+TEST(Arm64InsnTest, Ld2rMultipleElements4s) {
+  alignas(16) uint32_t mem[2] = {0x1111'1111U, 0x2222'2222U};
+  constexpr auto kLd2r = ASM_INSN_WRAP_FUNC_WW_RES_R_ARG_CLOBBER(
+      "ld2r {v30.4s, v31.4s}, [%x2]\n\t"
+      "mov %0.16b, v30.16b\n\t"
+      "mov %1.16b, v31.16b",
+      ("v30", "v31", "memory"));
+  auto [v0, v1] = kLd2r(reinterpret_cast<uintptr_t>(mem));
+  EXPECT_EQ(v0, MakeUInt128(0x1111'1111'1111'1111ULL, 0x1111'1111'1111'1111ULL));
+  EXPECT_EQ(v1, MakeUInt128(0x2222'2222'2222'2222ULL, 0x2222'2222'2222'2222ULL));
+}
+
 }  // namespace
