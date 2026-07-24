@@ -43,7 +43,7 @@ bool IsSSADef(const auto* insn, int reg_idx) {
 
 }  // namespace
 
-bool CheckSSA(MachineIR* machine_ir, bool is_global_ssa) {
+SSACheckStatus CheckSSA(MachineIR* machine_ir, bool is_global_ssa) {
   // In local SSA mode (!kUseGlobalSSA), SSA is only enforced within each basic block (or region),
   // so set_registers is cleared at the start of every basic block.
   // In global SSA mode (kUseGlobalSSA), every virtual register across the entire machine_ir
@@ -59,11 +59,11 @@ bool CheckSSA(MachineIR* machine_ir, bool is_global_ssa) {
       auto reg = bb->live_in().at(i);
       if (!reg.IsVReg()) {
         TRACE("Non-vreg %s living-in before lowering", GetMachineRegDebugString(reg).c_str());
-        return false;
+        return kSSANonVRegInLiveIn;
       }
       int vreg_idx = reg.GetVRegIndex();
       if (locally_set_registers.at(vreg_idx)) {
-        return false;
+        return kSSADuplicateLiveIn;
       }
       locally_set_registers.at(vreg_idx) = true;
 
@@ -74,7 +74,7 @@ bool CheckSSA(MachineIR* machine_ir, bool is_global_ssa) {
         // in live_out of every predecessor ("somewhere, maybe in a different place").
         for (auto* edge : bb->in_edges()) {
           if (!Contains(edge->src()->live_out(), reg)) {
-            return false;
+            return kSSALiveInNotInPredLiveOut;
           }
         }
       } else {
@@ -84,12 +84,12 @@ bool CheckSSA(MachineIR* machine_ir, bool is_global_ssa) {
         // preds`).
         auto* first_edge = bb->in_edges().front();
         if (first_edge->src()->live_out().size() <= i) {
-          return false;
+          return kSSAPredLiveOutTooShort;
         }
         bool is_phi = false;
         for (auto* edge : bb->in_edges()) {
           if (edge->src()->live_out().size() <= i) {
-            return false;
+            return kSSAPredLiveOutTooShort;
           }
           if (!IsLiveOutSameAsLiveIn(edge, i)) {
             is_phi = true;
@@ -100,14 +100,14 @@ bool CheckSSA(MachineIR* machine_ir, bool is_global_ssa) {
             (i < bb->live_in_reg_classes().size()) ? bb->live_in_reg_classes().at(i) : nullptr;
         if (is_phi) {
           if (reg_class == nullptr) {
-            return false;
+            return kSSAPhiMissingRegisterClass;
           }
           if (set_registers.at(vreg_idx)) {
-            return false;
+            return kSSAPhiRegisterWrittenTwice;
           }
           set_registers.at(vreg_idx) = true;
         } else if (reg_class != nullptr) {
-          return false;
+          return kSSANonPhiHasRegisterClass;
         }
       }
     }
@@ -118,11 +118,11 @@ bool CheckSSA(MachineIR* machine_ir, bool is_global_ssa) {
           continue;
         }
         if (reg_kind.IsInput()) {
-          return false;
+          return kSSAUseDefReg;
         }
         auto reg = insn->RegAt(reg_idx);
         if (!reg.IsVReg()) {
-          return false;
+          return kSSANonVRegDef;
         }
         // For historical reasons, Berberis does not support copy operations with flags registers
         // and uses a singleton (kFLAGS) instead. We preserve that exception in both local and
@@ -132,7 +132,7 @@ bool CheckSSA(MachineIR* machine_ir, bool is_global_ssa) {
         }
         int vreg_idx = reg.GetVRegIndex();
         if (set_registers.at(vreg_idx)) {
-          return false;
+          return kSSADoubleDefReg;
         }
         set_registers.at(vreg_idx) = true;
         if (is_global_ssa) {
@@ -142,15 +142,15 @@ bool CheckSSA(MachineIR* machine_ir, bool is_global_ssa) {
     }
     for (auto reg : bb->live_out()) {
       if (!reg.IsVReg()) {
-        return false;
+        return kSSANonVRegInLiveOut;
       }
       int vreg_idx = reg.GetVRegIndex();
       if (!locally_set_registers.at(vreg_idx)) {
-        return false;
+        return kSSALiveOutNotFromLiveInOrDef;
       }
     }
   }
-  return true;
+  return kSSACheckSuccess;
 }
 
 namespace {
@@ -602,7 +602,7 @@ void ConvertSSAToNonSSA(MachineIR* machine_ir) {
 }
 void LowerSSAInstructions(MachineIR* machine_ir) {
   if (!IsConfigFlagSet(kOptimizedInterRegionABI)) {
-    if (!CheckSSA(machine_ir, IsConfigFlagSet(kUseGlobalSSA))) {
+    if (CheckSSA(machine_ir, IsConfigFlagSet(kUseGlobalSSA)) != kSSACheckSuccess) {
       FATAL("Incorrect IR:\n%s", machine_ir->GetDebugString().c_str());
     }
   }
