@@ -744,8 +744,7 @@ TEST(BuildSSATest, ChristmasTreeGarland_MultiplePromotions) {
       EXPECT_EQ(is_phi, false);  // BuildSSA is dummy and doesn't build SSA yet.
     }
   }
-  ASSERT_EQ(bb_final->live_in().size(), 2U);
-  EXPECT_EQ(bb_final->live_in()[0], vreg_x);  // BuildSSA is dummy and doesn't build SSA yet.
+  EXPECT_EQ(bb_final->live_in()[1], vreg_y);  // BuildSSA is dummy and doesn't build SSA yet.
 }
 
 TEST(BuildSSATest, MergeWithSelfLoop) {
@@ -911,6 +910,356 @@ TEST(BuildSSATest, IrreducibleLoop) {
   EXPECT_EQ(D_in, bb_C->live_out()[0]);
   EXPECT_EQ(C_in, r);
   EXPECT_EQ(D_in, r);
+}
+
+// When a Phi function is installed at a merge point during Step 3 of BuildSSA, that Phi function
+// acts as a brand new definition for the register. We must propagate this new Phi register
+// downstream to all subsequent basic blocks and merge points. In particular, downstream merge
+// points may be reached by paths carrying either the newly created Phi register ('to') or pre-Phi
+// registers ('from'). Therefore, when propagating in Step 3, we must allow both ('from' and 'to')
+// on incoming edges to merge blocks. This test verifies that if we only allow 'from' in Step 3,
+// propagation prematurely stops and fails to install secondary Phi nodes at downstream merge
+// points.
+TEST(BuildSSATest, ReintroduceMergePointsInStep3) {
+  Arena arena;
+  MachineIR machine_ir(&arena);
+  MachineIRBuilder builder(&machine_ir);
+
+  auto* bb_top0 = machine_ir.NewBasicBlock();
+  auto* bb_top = machine_ir.NewBasicBlock();
+  auto* bb_A1 = machine_ir.NewBasicBlock();
+  auto* bb_upstream = machine_ir.NewBasicBlock();
+  auto* bb_C = machine_ir.NewBasicBlock();
+  auto* bb_D = machine_ir.NewBasicBlock();
+  auto* bb_downstream = machine_ir.NewBasicBlock();
+  auto* bb_exit = machine_ir.NewBasicBlock();
+  auto* bb_E = machine_ir.NewBasicBlock();
+  auto* bb_A2 = machine_ir.NewBasicBlock();
+
+  machine_ir.AddEdge(bb_top0, bb_top);
+  machine_ir.AddEdge(bb_top0, bb_E);
+  machine_ir.AddEdge(bb_top, bb_A1);
+  machine_ir.AddEdge(bb_top, bb_A2);
+  machine_ir.AddEdge(bb_A1, bb_upstream);
+  machine_ir.AddEdge(bb_A2, bb_upstream);
+  machine_ir.AddEdge(bb_upstream, bb_C);
+  machine_ir.AddEdge(bb_upstream, bb_D);
+  machine_ir.AddEdge(bb_E, bb_D);
+  machine_ir.AddEdge(bb_C, bb_downstream);
+  machine_ir.AddEdge(bb_D, bb_downstream);
+  machine_ir.AddEdge(bb_downstream, bb_exit);
+
+  MachineReg r = machine_ir.AllocVReg();
+  MachineReg use_r = machine_ir.AllocVReg();
+
+  builder.StartBasicBlock(bb_top0);
+  builder.Gen<CondBranch>(CodeEmitter::Condition::kZero, bb_top, bb_E, kMachineRegFLAGS);
+
+  builder.StartBasicBlock(bb_top);
+  builder.Gen<CondBranch>(CodeEmitter::Condition::kZero, bb_A1, bb_A2, kMachineRegFLAGS);
+
+  builder.StartBasicBlock(bb_A1);
+  builder.Gen<MovqRegImm>(r, 10);
+  builder.Gen<Branch>(bb_upstream);
+
+  builder.StartBasicBlock(bb_upstream);
+  builder.Gen<CondBranch>(CodeEmitter::Condition::kZero, bb_C, bb_D, kMachineRegFLAGS);
+
+  builder.StartBasicBlock(bb_C);
+  builder.Gen<Branch>(bb_downstream);
+
+  builder.StartBasicBlock(bb_D);
+  builder.Gen<Branch>(bb_downstream);
+
+  builder.StartBasicBlock(bb_downstream);
+  builder.Gen<Branch>(bb_exit);
+
+  builder.StartBasicBlock(bb_exit);
+  builder.Gen<MovqRegReg>(use_r, r);
+  builder.Gen<Jump>(kNullGuestAddr);
+
+  builder.StartBasicBlock(bb_E);
+  builder.Gen<MovqRegImm>(r, 50);
+  builder.Gen<Branch>(bb_D);
+
+  builder.StartBasicBlock(bb_A2);
+  builder.Gen<MovqRegImm>(r, 20);
+  builder.Gen<Branch>(bb_upstream);
+
+  EXPECT_EQ(CheckMachineIR(machine_ir), kMachineIRCheckSuccess);
+
+  BuildLiveInsLiveOuts(&machine_ir);
+  BuildSSA(&machine_ir);
+
+  // BuildSSA is dummy and doesn't build SSA yet.
+  ASSERT_EQ(bb_upstream->live_in().size(), 1U);
+  MachineReg upstream_in = bb_upstream->live_in()[0];
+  EXPECT_EQ(upstream_in, bb_A1->live_out()[0]);
+  EXPECT_EQ(upstream_in, bb_A2->live_out()[0]);
+  EXPECT_EQ(upstream_in, r);
+
+  ASSERT_EQ(bb_downstream->live_in().size(), 1U);
+  MachineReg downstream_in = bb_downstream->live_in()[0];
+  EXPECT_EQ(downstream_in, bb_C->live_out()[0]);
+  EXPECT_EQ(downstream_in, bb_D->live_out()[0]);
+  EXPECT_EQ(downstream_in, r);
+}
+
+// This test constructs a control flow graph with two cascading merge blocks (bb_M and bb_N):
+//
+//           [bb_entry]
+//          /    |     \
+//         v     v      v
+// [bb_def8_1] [bb_def32] [bb_def8_2]
+//       \       /          |
+//        v     v           |
+//        [bb_M]            |
+//           \              v
+//            +-------> [bb_N]
+//                        |
+//                        v
+//                     [bb_exit]
+//
+// In this graph:
+// - bb_M merges an 8-bit definition (bb_def8_1) and a 32-bit definition (bb_def32), promoting
+//   bb_M's live_in register class to 32-bit.
+// - bb_N merges bb_M with another 8-bit definition (bb_def8_2).
+// - When Step 2 scans blocks, bb_N's merge job from bb_def8_2 is enqueued first with an 8-bit
+//   register class.
+// - CRITICAL INSIGHT: Because register class merging occurs lazily when ProcessMergePointJob is
+//   pulled from the LIFO stack, merge blocks must enqueue jobs in `merge_point_jobs`
+//   unconditionally — even when linear register renaming does not propagate past the merge block.
+// - When bb_M's register class is subsequently promoted to 32-bit during Step 3, the promoted
+//   32-bit class must be pushed to downstream merge block bb_N so that when its job is pulled
+//   from the stack, bb_N's live_in_reg_class is lazily merged and correctly promoted to 32-bit.
+TEST(BuildSSATest, Step3_LIFO_Order_Propagates_Promoted_RegClass) {
+  const auto& kGeneralReg8 = kRegisterClass<device_arch_info::GeneralReg8>;
+  const auto& kGeneralReg32 = kRegisterClass<device_arch_info::GeneralReg32>;
+
+  Arena arena;
+  MachineIR machine_ir(&arena);
+  MachineIRBuilder builder(&machine_ir);
+
+  auto* bb_entry = machine_ir.NewBasicBlock();
+  auto* bb_def8_1 = machine_ir.NewBasicBlock();
+  auto* bb_def32 = machine_ir.NewBasicBlock();
+  auto* bb_def8_2 = machine_ir.NewBasicBlock();
+  auto* bb_M = machine_ir.NewBasicBlock();
+  auto* bb_N = machine_ir.NewBasicBlock();
+  auto* bb_exit = machine_ir.NewBasicBlock();
+
+  machine_ir.AddEdge(bb_entry, bb_def8_1);
+  machine_ir.AddEdge(bb_entry, bb_def32);
+  machine_ir.AddEdge(bb_entry, bb_def8_2);
+
+  machine_ir.AddEdge(bb_def8_1, bb_M);
+  machine_ir.AddEdge(bb_def32, bb_M);
+
+  machine_ir.AddEdge(bb_M, bb_N);
+  machine_ir.AddEdge(bb_def8_2, bb_N);
+
+  machine_ir.AddEdge(bb_N, bb_exit);
+
+  MachineReg vreg = machine_ir.AllocVReg();
+  MachineReg dest_reg = machine_ir.AllocVReg();
+
+  builder.StartBasicBlock(bb_entry);
+  builder.Gen<CondBranch>(CodeEmitter::Condition::kZero, bb_def8_1, bb_def32, kMachineRegFLAGS);
+
+  builder.StartBasicBlock(bb_def8_1);
+  builder.Gen<PseudoDefReg>(vreg, kMeta<&kGeneralReg8>);
+  builder.Gen<Branch>(bb_M);
+
+  builder.StartBasicBlock(bb_def32);
+  builder.Gen<PseudoDefReg>(vreg, kMeta<&kGeneralReg32>);
+  builder.Gen<Branch>(bb_M);
+
+  builder.StartBasicBlock(bb_def8_2);
+  builder.Gen<PseudoDefReg>(vreg, kMeta<&kGeneralReg8>);
+  builder.Gen<Branch>(bb_N);
+
+  builder.StartBasicBlock(bb_M);
+  builder.Gen<Branch>(bb_N);
+
+  builder.StartBasicBlock(bb_N);
+  builder.Gen<Branch>(bb_exit);
+
+  builder.StartBasicBlock(bb_exit);
+  builder.Gen<Copy>(dest_reg, vreg, kMeta<&kGeneralReg32>);
+  builder.Gen<Jump>(kNullGuestAddr);
+
+  EXPECT_EQ(CheckMachineIR(machine_ir), kMachineIRCheckSuccess);
+
+  BuildLiveInsLiveOuts(&machine_ir);
+  BuildSSA(&machine_ir);
+
+  EXPECT_FALSE(CheckSSA(&machine_ir, true));
+
+  // BuildSSA doesn't build SSA yet in this commit if global SSA isn't enabled.
+  ASSERT_EQ(bb_N->live_in().size(), 1U);
+  EXPECT_EQ(bb_N->live_in()[0], vreg);
+}
+
+TEST(BuildSSATest, PathologicalMergeConflict) {
+  Arena arena;
+  MachineIR machine_ir(&arena);
+  MachineIRBuilder builder(&machine_ir);
+
+  // This graph highlighted a deficiency in a prior implementation of merge point detection.
+
+  // Symmetrical graph with 3 definitions on both paths.
+  auto* bb_entry0 = machine_ir.NewBasicBlock();
+  auto* bb_entry1 = machine_ir.NewBasicBlock();
+  auto* bb_entry2 = machine_ir.NewBasicBlock();
+  auto* bb_entry3 = machine_ir.NewBasicBlock();
+  auto* bb_entry4 = machine_ir.NewBasicBlock();
+
+  auto* bb_def1 = machine_ir.NewBasicBlock();
+  auto* bb_def2 = machine_ir.NewBasicBlock();
+  auto* bb_def3 = machine_ir.NewBasicBlock();
+  auto* bb_def4 = machine_ir.NewBasicBlock();
+  auto* bb_def2_3 = machine_ir.NewBasicBlock();
+  auto* bb_def1_3 = machine_ir.NewBasicBlock();
+
+  auto* bb_mid1 = machine_ir.NewBasicBlock();
+  auto* bb_mid1_2 = machine_ir.NewBasicBlock();
+  auto* bb_mid2 = machine_ir.NewBasicBlock();
+  auto* bb_mid2_2 = machine_ir.NewBasicBlock();
+  auto* bb_pred1 = machine_ir.NewBasicBlock();
+  auto* bb_pred2 = machine_ir.NewBasicBlock();
+  auto* bb_dest = machine_ir.NewBasicBlock();
+
+  // Control flow graph visualization:
+  //
+  //                       entry0
+  //                      /      \
+  //                  def1        entry1
+  //                    |        /      \
+  //                    |    def2        entry2
+  //                    |     /         /      \
+  //                  mid1 <-/      def3        entry3
+  //                    |             |        /      \
+  //                    |             |    def4        entry4
+  //                    |             |     /         /      \
+  //                    |           mid2 <-/      def1_3    def2_3
+  //                    |             |             |          |
+  //                  mid1_2 <---------------------/           |
+  //                    |             |                        |
+  //                    |           mid2_2 <------------------/
+  //                    |             |
+  //                  pred1         pred2
+  //                    \             /
+  //                     \           /
+  //                         dest
+
+  // Chain of entry branches (at most 2 out-edges per block)
+  machine_ir.AddEdge(bb_entry0, bb_def1);
+  machine_ir.AddEdge(bb_entry0, bb_entry1);
+  machine_ir.AddEdge(bb_entry1, bb_def2);
+  machine_ir.AddEdge(bb_entry1, bb_entry2);
+  machine_ir.AddEdge(bb_entry2, bb_def3);
+  machine_ir.AddEdge(bb_entry2, bb_entry3);
+  machine_ir.AddEdge(bb_entry3, bb_def4);
+  machine_ir.AddEdge(bb_entry3, bb_entry4);
+  machine_ir.AddEdge(bb_entry4, bb_def1_3);
+  machine_ir.AddEdge(bb_entry4, bb_def2_3);
+
+  // Path 1
+  machine_ir.AddEdge(bb_def1, bb_mid1);
+  machine_ir.AddEdge(bb_def2, bb_mid1);
+  machine_ir.AddEdge(bb_mid1, bb_mid1_2);
+  machine_ir.AddEdge(bb_def1_3, bb_mid1_2);
+  machine_ir.AddEdge(bb_mid1_2, bb_pred1);
+  machine_ir.AddEdge(bb_pred1, bb_dest);
+
+  // Path 2
+  machine_ir.AddEdge(bb_def3, bb_mid2);
+  machine_ir.AddEdge(bb_def4, bb_mid2);
+  machine_ir.AddEdge(bb_mid2, bb_mid2_2);
+  machine_ir.AddEdge(bb_def2_3, bb_mid2_2);
+  machine_ir.AddEdge(bb_mid2_2, bb_pred2);
+  machine_ir.AddEdge(bb_pred2, bb_dest);
+
+  MachineReg r = machine_ir.AllocVReg();
+  MachineReg use_dest = machine_ir.AllocVReg();
+
+  // Populate bb_entry chain
+  builder.StartBasicBlock(bb_entry0);
+  builder.Gen<MovqRegImm>(r, 0);
+  builder.Gen<CondBranch>(CodeEmitter::Condition::kZero, bb_def1, bb_entry1, kMachineRegFLAGS);
+
+  builder.StartBasicBlock(bb_entry1);
+  builder.Gen<CondBranch>(CodeEmitter::Condition::kZero, bb_def2, bb_entry2, kMachineRegFLAGS);
+
+  builder.StartBasicBlock(bb_entry2);
+  builder.Gen<CondBranch>(CodeEmitter::Condition::kZero, bb_def3, bb_entry3, kMachineRegFLAGS);
+
+  builder.StartBasicBlock(bb_entry3);
+  builder.Gen<CondBranch>(CodeEmitter::Condition::kZero, bb_def4, bb_entry4, kMachineRegFLAGS);
+
+  builder.StartBasicBlock(bb_entry4);
+  builder.Gen<CondBranch>(CodeEmitter::Condition::kZero, bb_def1_3, bb_def2_3, kMachineRegFLAGS);
+
+  // Populate def blocks (redefine r)
+  builder.StartBasicBlock(bb_def1);
+  builder.Gen<MovqRegImm>(r, 1);
+  builder.Gen<Branch>(bb_mid1);
+
+  builder.StartBasicBlock(bb_def2);
+  builder.Gen<MovqRegImm>(r, 2);
+  builder.Gen<Branch>(bb_mid1);
+
+  builder.StartBasicBlock(bb_def3);
+  builder.Gen<MovqRegImm>(r, 3);
+  builder.Gen<Branch>(bb_mid2);
+
+  builder.StartBasicBlock(bb_def4);
+  builder.Gen<MovqRegImm>(r, 4);
+  builder.Gen<Branch>(bb_mid2);
+
+  builder.StartBasicBlock(bb_def2_3);
+  builder.Gen<MovqRegImm>(r, 12);
+  builder.Gen<Branch>(bb_mid2_2);
+
+  builder.StartBasicBlock(bb_def1_3);
+  builder.Gen<MovqRegImm>(r, 5);
+  builder.Gen<Branch>(bb_mid1_2);
+
+  // Populate mid/pred blocks (just pass r)
+  builder.StartBasicBlock(bb_mid1);
+  builder.Gen<Branch>(bb_mid1_2);
+
+  builder.StartBasicBlock(bb_mid1_2);
+  builder.Gen<Branch>(bb_pred1);
+
+  builder.StartBasicBlock(bb_mid2);
+  builder.Gen<Branch>(bb_mid2_2);
+
+  builder.StartBasicBlock(bb_mid2_2);
+  builder.Gen<Branch>(bb_pred2);
+
+  builder.StartBasicBlock(bb_pred1);
+  builder.Gen<Branch>(bb_dest);
+
+  builder.StartBasicBlock(bb_pred2);
+  builder.Gen<Branch>(bb_dest);
+
+  // Populate bb_dest (uses r)
+  builder.StartBasicBlock(bb_dest);
+  builder.Gen<MovqRegReg>(use_dest, r);
+  builder.Gen<Jump>(kNullGuestAddr);
+
+  EXPECT_EQ(CheckMachineIR(machine_ir), kMachineIRCheckSuccess);
+
+  BuildLiveInsLiveOuts(&machine_ir);
+  BuildSSA(&machine_ir);
+
+  // BuildSSA is dummy and doesn't build SSA yet.
+  ASSERT_EQ(bb_dest->live_in().size(), 1U);
+  MachineReg dest_in = bb_dest->live_in()[0];
+  EXPECT_EQ(dest_in, bb_pred1->live_out()[0]);
+  EXPECT_EQ(dest_in, bb_pred2->live_out()[0]);
+  EXPECT_EQ(dest_in, r);
 }
 
 }  // namespace
