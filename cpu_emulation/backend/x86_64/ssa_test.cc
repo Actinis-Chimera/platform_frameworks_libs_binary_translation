@@ -797,6 +797,182 @@ TEST(BuildSSATest, ChristmasTreeGarland_MultiplePromotions) {
   EXPECT_NE(bb_final->live_in()[1], vreg_y);
 }
 
+TEST(BuildSSATest, DoublePromotion_ReusesPhiRegister) {
+  const auto& kGeneralReg8 = kRegisterClass<device_arch_info::GeneralReg8>;
+  const auto& kGeneralReg16 = kRegisterClass<device_arch_info::GeneralReg16>;
+  const auto& kGeneralReg32 = kRegisterClass<device_arch_info::GeneralReg32>;
+
+  Arena arena;
+  MachineIR machine_ir(&arena);
+  MachineIRBuilder builder(&machine_ir);
+
+  // Control flow graph:
+  //
+  //           [bb_top]
+  //          /        \
+  //         v          v
+  //      [bb_C]    [bb_top2]
+  //      (32bit)   /       \
+  //        |      v         v
+  //        |   [bb_B]     [bb_A]
+  //        |  (16bit)     (8bit)
+  //        \    /           |
+  //         v  v            |
+  //        [bb_D]           |
+  //           \             v
+  //            +-------> [bb_E]
+  //                        |
+  //                        v
+  //                     [bb_exit]
+  //
+  // We create basic blocks in an order such that when Step 2 scans blocks and pushes merge
+  // jobs, C is processed first, then B, then A. Because Step 3 processes merge jobs in LIFO
+  // order (stack), A's merge job at E will be processed first (creating a Phi at E with 8-bit
+  // class), then B's merge job at D will be processed (creating a Phi at D with 16-bit class
+  // and pushing a 16-bit promotion job to E), then E is promoted from 8-bit to 16-bit, and finally
+  // C's merge job promotes D to 32-bit and pushes a 32-bit promotion job to E, promoting E from
+  // 16-bit to 32-bit.
+  auto* bb_top = machine_ir.NewBasicBlock();
+  auto* bb_top2 = machine_ir.NewBasicBlock();
+  auto* bb_C = machine_ir.NewBasicBlock();
+  auto* bb_B = machine_ir.NewBasicBlock();
+  auto* bb_A = machine_ir.NewBasicBlock();
+  auto* bb_D = machine_ir.NewBasicBlock();
+  auto* bb_E = machine_ir.NewBasicBlock();
+  auto* bb_exit = machine_ir.NewBasicBlock();
+
+  machine_ir.AddEdge(bb_top, bb_C);
+  machine_ir.AddEdge(bb_top, bb_top2);
+  machine_ir.AddEdge(bb_top2, bb_B);
+  machine_ir.AddEdge(bb_top2, bb_A);
+  machine_ir.AddEdge(bb_C, bb_D);
+  machine_ir.AddEdge(bb_B, bb_D);
+  machine_ir.AddEdge(bb_D, bb_E);
+  machine_ir.AddEdge(bb_A, bb_E);
+  machine_ir.AddEdge(bb_E, bb_exit);
+
+  MachineReg vreg = machine_ir.AllocVReg();
+  MachineReg dest_reg = machine_ir.AllocVReg();
+
+  builder.StartBasicBlock(bb_top);
+  builder.Gen<CondBranch>(CodeEmitter::Condition::kZero, bb_C, bb_top2, kMachineRegFLAGS);
+
+  builder.StartBasicBlock(bb_top2);
+  builder.Gen<CondBranch>(CodeEmitter::Condition::kZero, bb_B, bb_A, kMachineRegFLAGS);
+
+  builder.StartBasicBlock(bb_C);
+  builder.Gen<PseudoDefReg>(vreg, kMeta<&kGeneralReg32>);
+  builder.Gen<Branch>(bb_D);
+
+  builder.StartBasicBlock(bb_B);
+  builder.Gen<PseudoDefReg>(vreg, kMeta<&kGeneralReg16>);
+  builder.Gen<Branch>(bb_D);
+
+  builder.StartBasicBlock(bb_A);
+  builder.Gen<PseudoDefReg>(vreg, kMeta<&kGeneralReg8>);
+  builder.Gen<Branch>(bb_E);
+
+  builder.StartBasicBlock(bb_D);
+  builder.Gen<Branch>(bb_E);
+
+  builder.StartBasicBlock(bb_E);
+  builder.Gen<Branch>(bb_exit);
+
+  builder.StartBasicBlock(bb_exit);
+  builder.Gen<Copy>(dest_reg, vreg, kMeta<&kGeneralReg32>);
+  builder.Gen<Jump>(kNullGuestAddr);
+
+  EXPECT_EQ(CheckMachineIR(machine_ir), kMachineIRCheckSuccess);
+
+  BuildLiveInsLiveOuts(&machine_ir);
+  BuildSSA(&machine_ir);
+
+  EXPECT_TRUE(CheckSSA(&machine_ir, true));
+
+  // Both D and E must have Phi functions.
+  ASSERT_EQ(bb_D->live_in().size(), 1U);
+  EXPECT_NE(bb_D->live_in_reg_classes()[0], nullptr);
+  EXPECT_EQ(bb_D->live_in_reg_classes()[0], &kGeneralReg32);
+
+  ASSERT_EQ(bb_E->live_in().size(), 1U);
+  EXPECT_NE(bb_E->live_in_reg_classes()[0], nullptr);
+  EXPECT_EQ(bb_E->live_in_reg_classes()[0], &kGeneralReg32);
+
+  // Because E's Phi register was initially created when processing A's 8-bit merge job (before
+  // D's Phi register was created when processing B's 16-bit merge job), and because subsequent
+  // promotions of E (to 16-bit and 32-bit) reuse the existing Phi register without reallocating
+  // a new virtual register, E's Phi register index must be smaller than D's Phi register index.
+  // Without the `already_phi` register reuse optimization, E would be reallocated on promotion
+  // and would end up with a larger register index than D.
+  EXPECT_LT(bb_E->live_in()[0].GetVRegIndex(), bb_D->live_in()[0].GetVRegIndex());
+}
+
+TEST(BuildSSATest, TwoReg8_ConvergeToReg8) {
+  const auto& kGeneralReg8 = kRegisterClass<device_arch_info::GeneralReg8>;
+
+  Arena arena;
+  MachineIR machine_ir(&arena);
+  MachineIRBuilder builder(&machine_ir);
+
+  // Control flow graph:
+  //
+  //         [bb_top]
+  //        /        \
+  //       v          v
+  //    [bb_left]  [bb_right]
+  //     (8-bit)    (8-bit)
+  //       \          /
+  //        v        v
+  //        [bb_merge]
+  //            |
+  //            v
+  //        [bb_exit]
+
+  auto* bb_top = machine_ir.NewBasicBlock();
+  auto* bb_left = machine_ir.NewBasicBlock();
+  auto* bb_right = machine_ir.NewBasicBlock();
+  auto* bb_merge = machine_ir.NewBasicBlock();
+  auto* bb_exit = machine_ir.NewBasicBlock();
+
+  machine_ir.AddEdge(bb_top, bb_left);
+  machine_ir.AddEdge(bb_top, bb_right);
+  machine_ir.AddEdge(bb_left, bb_merge);
+  machine_ir.AddEdge(bb_right, bb_merge);
+  machine_ir.AddEdge(bb_merge, bb_exit);
+
+  MachineReg vreg = machine_ir.AllocVReg();
+  MachineReg dest_reg = machine_ir.AllocVReg();
+
+  builder.StartBasicBlock(bb_top);
+  builder.Gen<CondBranch>(CodeEmitter::Condition::kZero, bb_left, bb_right, kMachineRegFLAGS);
+
+  builder.StartBasicBlock(bb_left);
+  builder.Gen<PseudoDefReg>(vreg, kMeta<&kGeneralReg8>);
+  builder.Gen<Branch>(bb_merge);
+
+  builder.StartBasicBlock(bb_right);
+  builder.Gen<PseudoDefReg>(vreg, kMeta<&kGeneralReg8>);
+  builder.Gen<Branch>(bb_merge);
+
+  builder.StartBasicBlock(bb_merge);
+  builder.Gen<Branch>(bb_exit);
+
+  builder.StartBasicBlock(bb_exit);
+  builder.Gen<Copy>(dest_reg, vreg, kMeta<&kGeneralReg8>);
+  builder.Gen<Jump>(kNullGuestAddr);
+
+  EXPECT_EQ(CheckMachineIR(machine_ir), kMachineIRCheckSuccess);
+
+  BuildLiveInsLiveOuts(&machine_ir);
+  BuildSSA(&machine_ir);
+
+  EXPECT_TRUE(CheckSSA(&machine_ir, true));
+
+  ASSERT_EQ(bb_merge->live_in().size(), 1U);
+  EXPECT_NE(bb_merge->live_in_reg_classes()[0], nullptr);
+  EXPECT_EQ(bb_merge->live_in_reg_classes()[0], &kGeneralReg8);
+}
+
 TEST(BuildSSATest, MergeWithSelfLoop) {
   Arena arena;
   MachineIR machine_ir(&arena);
