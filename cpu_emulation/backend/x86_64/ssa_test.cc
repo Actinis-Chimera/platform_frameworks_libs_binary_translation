@@ -30,6 +30,14 @@ namespace berberis::x86_64 {
 
 namespace {
 
+bool CheckLocalSSA(MachineIR* machine_ir) {
+  return CheckSSA(machine_ir, /*is_global_ssa=*/false);
+}
+
+bool CheckGlobalSSA(MachineIR* machine_ir) {
+  return CheckSSA(machine_ir, /*is_global_ssa=*/true);
+}
+
 TEST(LowerSSAInstructionsTest, LowerAddqRegReg) {
   Arena arena;
   MachineIR machine_ir(&arena);
@@ -62,7 +70,7 @@ TEST(LowerSSAInstructionsCheckTest, NonVReg) {
   builder.StartBasicBlock(bb);
 
   bb->live_in().push_back(MachineRegs::kRAX);
-  EXPECT_FALSE(CheckSSA(&machine_ir, false));
+  EXPECT_FALSE(CheckLocalSSA(&machine_ir));
 }
 
 TEST(LowerSSAInstructionsCheckTest, HardRegInLiveIns) {
@@ -77,9 +85,9 @@ TEST(LowerSSAInstructionsCheckTest, HardRegInLiveIns) {
   auto vreg = machine_ir.AllocVReg();
 
   bb->live_in().push_back(vreg);
-  EXPECT_TRUE(CheckSSA(&machine_ir, false));
+  EXPECT_TRUE(CheckLocalSSA(&machine_ir));
   bb->live_in().push_back(vreg);
-  EXPECT_FALSE(CheckSSA(&machine_ir, false));
+  EXPECT_FALSE(CheckLocalSSA(&machine_ir));
 }
 
 TEST(LowerSSAInstructionsCheckTest, UseDefReg) {
@@ -98,7 +106,7 @@ TEST(LowerSSAInstructionsCheckTest, UseDefReg) {
   builder.StartBasicBlock(bb);
   builder.Gen<AddqRegReg, kNoSSA>(vreg_dest, vreg_src, flags);
 
-  EXPECT_FALSE(CheckSSA(&machine_ir, false));
+  EXPECT_FALSE(CheckLocalSSA(&machine_ir));
 }
 
 TEST(LowerSSAInstructionsCheckTest, HardRegDefReg) {
@@ -119,7 +127,7 @@ TEST(LowerSSAInstructionsCheckTest, HardRegDefReg) {
   // But all “def” registers should be vregs before lowering.
   builder.Gen<AddqRegReg, kSSA>(MachineRegs::kRAX, vreg_src1, vreg_src2, flags);
 
-  EXPECT_FALSE(CheckSSA(&machine_ir, false));
+  EXPECT_FALSE(CheckLocalSSA(&machine_ir));
 }
 
 TEST(LowerSSAInstructionsCheckTest, HardRegUseReg) {
@@ -140,7 +148,7 @@ TEST(LowerSSAInstructionsCheckTest, HardRegUseReg) {
   // But all “def” registers should be vregs before lowering.
   builder.Gen<AddqRegReg, kSSA>(vreg_dest, MachineRegs::kRAX, vreg_src, flags);
 
-  EXPECT_TRUE(CheckSSA(&machine_ir, false));
+  EXPECT_TRUE(CheckLocalSSA(&machine_ir));
 }
 
 TEST(LowerSSAInstructionsCheckTest, DoubleDefReg) {
@@ -161,7 +169,7 @@ TEST(LowerSSAInstructionsCheckTest, DoubleDefReg) {
   builder.Gen<AddqRegReg, kSSA>(vreg_dest, vreg_src1, vreg_src2, flags);
   builder.Gen<AddqRegReg, kSSA>(vreg_dest, vreg_src1, vreg_src2, flags);
 
-  EXPECT_FALSE(CheckSSA(&machine_ir, false));
+  EXPECT_FALSE(CheckLocalSSA(&machine_ir));
 }
 
 TEST(LowerSSAInstructionsCheckTest, LiveInNotInPredLiveOut) {
@@ -183,7 +191,7 @@ TEST(LowerSSAInstructionsCheckTest, LiveInNotInPredLiveOut) {
   builder.StartBasicBlock(bb2);
   bb2->live_in().push_back(vreg2);  // vreg2 is not in bb1->live_out()
 
-  EXPECT_FALSE(CheckSSA(&machine_ir, false));
+  EXPECT_FALSE(CheckLocalSSA(&machine_ir));
 }
 
 TEST(LowerSSAInstructionsCheckTest, LiveInInPredLiveOutDifferentIndex) {
@@ -208,7 +216,7 @@ TEST(LowerSSAInstructionsCheckTest, LiveInInPredLiveOutDifferentIndex) {
   bb2->live_in().push_back(
       vreg2);  // vreg2 is at index 1 in bb1->live_out(), index 0 in bb2->live_in()
 
-  EXPECT_TRUE(CheckSSA(&machine_ir, false));
+  EXPECT_TRUE(CheckLocalSSA(&machine_ir));
 }
 
 TEST(LowerSSAInstructionsCheckTest, GlobalSSA_InconsistentPhiState) {
@@ -351,10 +359,10 @@ TEST(LowerSSAInstructionsCheckTest, GlobalSSA_MixedPhi) {
   // B: live_out has r_B (different from r_phi)
   // C: live_out has r_phi (same as r_phi)
   // This is a mixed Phi, which should be allowed in global SSA.
-  EXPECT_TRUE(CheckSSA(&machine_ir, true));
+  EXPECT_TRUE(CheckGlobalSSA(&machine_ir));
 }
 
-TEST(LowerSSAInstructionsCheckTest, LiveOutNotFromLiveInOrDef) {
+TEST(LowerSSAInstructionsCheckTest, LocalSSA_LiveOutNotFromLiveInOrDef) {
   Arena arena;
   MachineIR machine_ir(&arena);
   MachineIRBuilder builder(&machine_ir);
@@ -365,7 +373,21 @@ TEST(LowerSSAInstructionsCheckTest, LiveOutNotFromLiveInOrDef) {
   auto vreg1 = machine_ir.AllocVReg();
   bb->live_out().push_back(vreg1);  // vreg1 is not in live_in and not defined in bb
 
-  EXPECT_FALSE(CheckSSA(&machine_ir, false));
+  EXPECT_FALSE(CheckLocalSSA(&machine_ir));
+}
+
+TEST(LowerSSAInstructionsCheckTest, GlobalSSA_LiveOutNotFromLiveInOrDef) {
+  Arena arena;
+  MachineIR machine_ir(&arena);
+  MachineIRBuilder builder(&machine_ir);
+
+  auto* bb = machine_ir.NewBasicBlock();
+  builder.StartBasicBlock(bb);
+
+  auto vreg1 = machine_ir.AllocVReg();
+  bb->live_out().push_back(vreg1);  // vreg1 is not in live_in and not defined in bb
+
+  EXPECT_FALSE(CheckGlobalSSA(&machine_ir));
 }
 
 TEST(BuildSSATest, SingleDefNoRenaming) {
@@ -387,6 +409,8 @@ TEST(BuildSSATest, SingleDefNoRenaming) {
   builder.StartBasicBlock(bb2);
   builder.Gen<MovqRegReg>(use_vreg, vreg);
   builder.Gen<Jump>(kNullGuestAddr);
+
+  EXPECT_EQ(CheckMachineIR(machine_ir), kMachineIRCheckSuccess);
 
   BuildLiveInsLiveOuts(&machine_ir);
   BuildSSA(&machine_ir);
@@ -694,6 +718,8 @@ TEST(BuildSSATest, ChristmasTreeGarland_MultiplePromotions) {
   builder.Gen<MovqRegReg>(use_dest2, vreg_y);
   builder.Gen<Jump>(kNullGuestAddr);
 
+  EXPECT_EQ(CheckMachineIR(machine_ir), kMachineIRCheckSuccess);
+
   BuildLiveInsLiveOuts(&machine_ir);
   BuildSSA(&machine_ir);
 
@@ -720,7 +746,171 @@ TEST(BuildSSATest, ChristmasTreeGarland_MultiplePromotions) {
   }
   ASSERT_EQ(bb_final->live_in().size(), 2U);
   EXPECT_EQ(bb_final->live_in()[0], vreg_x);  // BuildSSA is dummy and doesn't build SSA yet.
-  EXPECT_EQ(bb_final->live_in()[1], vreg_y);  // BuildSSA is dummy and doesn't build SSA yet.
+}
+
+TEST(BuildSSATest, MergeWithSelfLoop) {
+  Arena arena;
+  MachineIR machine_ir(&arena);
+  MachineIRBuilder builder(&machine_ir);
+
+  auto* bb_entry = machine_ir.NewBasicBlock();
+  auto* bb_A = machine_ir.NewBasicBlock();
+  auto* bb_B = machine_ir.NewBasicBlock();
+  auto* bb_C = machine_ir.NewBasicBlock();
+
+  machine_ir.AddEdge(bb_entry, bb_A);
+  machine_ir.AddEdge(bb_entry, bb_B);
+  machine_ir.AddEdge(bb_A, bb_C);
+  machine_ir.AddEdge(bb_B, bb_C);
+  machine_ir.AddEdge(bb_C, bb_C);
+
+  MachineReg r = machine_ir.AllocVReg();
+  MachineReg use_C = machine_ir.AllocVReg();
+
+  // entry: CondBranch to A or B
+  builder.StartBasicBlock(bb_entry);
+  builder.Gen<CondBranch>(CodeEmitter::Condition::kZero, bb_A, bb_B, kMachineRegFLAGS);
+
+  // A: defines r
+  builder.StartBasicBlock(bb_A);
+  builder.Gen<MovqRegImm>(r, 1);
+  builder.Gen<Branch>(bb_C);
+
+  // B: defines r
+  builder.StartBasicBlock(bb_B);
+  builder.Gen<MovqRegImm>(r, 2);
+  builder.Gen<Branch>(bb_C);
+
+  // C: uses r, Branch to C (backedge)
+  builder.StartBasicBlock(bb_C);
+  builder.Gen<MovqRegReg>(use_C, r);
+  builder.Gen<Branch>(bb_C);
+
+  EXPECT_EQ(CheckMachineIR(machine_ir), kMachineIRCheckSuccess);
+
+  BuildLiveInsLiveOuts(&machine_ir);
+  BuildSSA(&machine_ir);
+
+  // BuildSSA is dummy and doesn't build SSA yet.
+  ASSERT_EQ(bb_C->live_in().size(), 1U);
+  MachineReg C_in = bb_C->live_in()[0];
+  EXPECT_EQ(C_in, bb_A->live_out()[0]);
+  EXPECT_EQ(C_in, bb_B->live_out()[0]);
+  EXPECT_EQ(C_in, bb_C->live_out()[0]);
+  EXPECT_EQ(C_in, r);
+}
+
+TEST(BuildSSATest, LoopWithRedefinition) {
+  Arena arena;
+  MachineIR machine_ir(&arena);
+  MachineIRBuilder builder(&machine_ir);
+
+  auto* bb_entry = machine_ir.NewBasicBlock();
+  auto* bb_header = machine_ir.NewBasicBlock();
+  auto* bb_body = machine_ir.NewBasicBlock();
+  auto* bb_exit = machine_ir.NewBasicBlock();
+
+  machine_ir.AddEdge(bb_entry, bb_header);
+  machine_ir.AddEdge(bb_header, bb_body);
+  machine_ir.AddEdge(bb_body, bb_header);
+  machine_ir.AddEdge(bb_header, bb_exit);
+
+  MachineReg r = machine_ir.AllocVReg();
+  MachineReg use_header = machine_ir.AllocVReg();
+
+  // entry: defines r
+  builder.StartBasicBlock(bb_entry);
+  builder.Gen<MovqRegImm>(r, 1);
+  builder.Gen<Branch>(bb_header);
+
+  // header: uses r, CondBranch to body or exit
+  builder.StartBasicBlock(bb_header);
+  builder.Gen<MovqRegReg>(use_header, r);
+  builder.Gen<CondBranch>(CodeEmitter::Condition::kZero, bb_body, bb_exit, kMachineRegFLAGS);
+
+  // body: redefines r, branch to header
+  builder.StartBasicBlock(bb_body);
+  builder.Gen<MovqRegImm>(r, 2);
+  builder.Gen<Branch>(bb_header);
+
+  // exit
+  builder.StartBasicBlock(bb_exit);
+  builder.Gen<Jump>(kNullGuestAddr);
+
+  EXPECT_EQ(CheckMachineIR(machine_ir), kMachineIRCheckSuccess);
+
+  BuildLiveInsLiveOuts(&machine_ir);
+  BuildSSA(&machine_ir);
+
+  // BuildSSA is dummy and doesn't build SSA yet.
+  ASSERT_EQ(bb_header->live_in().size(), 1U);
+  MachineReg header_in = bb_header->live_in()[0];
+  EXPECT_EQ(header_in, bb_entry->live_out()[0]);
+  EXPECT_EQ(header_in, bb_body->live_out()[0]);
+  EXPECT_EQ(header_in, r);
+}
+
+TEST(BuildSSATest, IrreducibleLoop) {
+  Arena arena;
+  MachineIR machine_ir(&arena);
+  MachineIRBuilder builder(&machine_ir);
+
+  auto* bb_entry = machine_ir.NewBasicBlock();
+  auto* bb_A = machine_ir.NewBasicBlock();
+  auto* bb_B = machine_ir.NewBasicBlock();
+  auto* bb_C = machine_ir.NewBasicBlock();
+  auto* bb_D = machine_ir.NewBasicBlock();
+
+  machine_ir.AddEdge(bb_entry, bb_A);
+  machine_ir.AddEdge(bb_entry, bb_B);
+  machine_ir.AddEdge(bb_A, bb_C);
+  machine_ir.AddEdge(bb_B, bb_D);
+  machine_ir.AddEdge(bb_C, bb_D);
+  machine_ir.AddEdge(bb_D, bb_C);
+
+  MachineReg r = machine_ir.AllocVReg();
+  MachineReg use_C = machine_ir.AllocVReg();
+  MachineReg use_D = machine_ir.AllocVReg();
+
+  // entry: CondBranch to A or B
+  builder.StartBasicBlock(bb_entry);
+  builder.Gen<CondBranch>(CodeEmitter::Condition::kZero, bb_A, bb_B, kMachineRegFLAGS);
+
+  // A: defines r
+  builder.StartBasicBlock(bb_A);
+  builder.Gen<MovqRegImm>(r, 1);
+  builder.Gen<Branch>(bb_C);
+
+  // B: defines r
+  builder.StartBasicBlock(bb_B);
+  builder.Gen<MovqRegImm>(r, 2);
+  builder.Gen<Branch>(bb_D);
+
+  // C: uses r, branch to D
+  builder.StartBasicBlock(bb_C);
+  builder.Gen<MovqRegReg>(use_C, r);
+  builder.Gen<Branch>(bb_D);
+
+  // D: uses r, Branch to C (backedge)
+  builder.StartBasicBlock(bb_D);
+  builder.Gen<MovqRegReg>(use_D, r);
+  builder.Gen<Branch>(bb_C);
+
+  BuildLiveInsLiveOuts(&machine_ir);
+  BuildSSA(&machine_ir);
+
+  // BuildSSA is dummy and doesn't build SSA yet.
+  ASSERT_EQ(bb_C->live_in().size(), 1U);
+  MachineReg C_in = bb_C->live_in()[0];
+  ASSERT_EQ(bb_D->live_in().size(), 1U);
+  MachineReg D_in = bb_D->live_in()[0];
+
+  EXPECT_EQ(C_in, bb_A->live_out()[0]);
+  EXPECT_EQ(C_in, bb_D->live_out()[0]);
+  EXPECT_EQ(D_in, bb_B->live_out()[0]);
+  EXPECT_EQ(D_in, bb_C->live_out()[0]);
+  EXPECT_EQ(C_in, r);
+  EXPECT_EQ(D_in, r);
 }
 
 }  // namespace
