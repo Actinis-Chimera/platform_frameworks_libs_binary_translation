@@ -56,15 +56,22 @@ void GenCode(MachineIR* machine_ir, MachineCode* machine_code, const GenCodePara
   RemoveCriticalEdges(machine_ir);
 
   if (IsConfigFlagSet(kUseGlobalSSA)) {
+    // Calculate initial liveness across basic blocks before renaming.
     BuildLiveInsLiveOuts(machine_ir);
+    if (!CheckSSA(machine_ir, false)) {
+      FATAL("Incorrect local SSA IR before building global SSA:\n%s",
+            machine_ir->GetDebugString().c_str());
+    }
+    // Build global SSA form where Phi functions across block boundaries are implicitly
+    // represented via basic block arguments (matching live_in and live_out vectors).
+    BuildSSA(machine_ir);
+    // Note: CheckSSA is called inside LowerSSAInstructions below.
     if (IsConfigFlagSet(kVerboseTranslation) || IsConfigFlagSet(kPrintIRs)) {
       TRACE("MachineIR in SSA {\n");
       TRACE("%s", machine_ir->GetDebugString().c_str());
       TRACE("}\n\n");
     }
-    ClearLiveInLiveOut(machine_ir);
   }
-
   LowerSSAInstructions(machine_ir);
 
   if (!IsConfigFlagSet(kDisableHeavyOptimizations)) {
