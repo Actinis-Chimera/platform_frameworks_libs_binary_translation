@@ -25,23 +25,30 @@
 // Perform all the steps needed to exit generated code except return, which is
 // up to the users of this macro. The users of this macro may choose to perform
 // a sibling call as necessary.
+
+#if defined(__clang__) && __clang_major__ >= 23
+#define ASM_ADDR_MODIFIER "a"
+#else
+#define ASM_ADDR_MODIFIER ""
+#endif
+
 // clang-format off
 #if defined(NATIVE_BRIDGE_GUEST_ARCH_ARM64)
 #define END_GENERATED_CODE(EXIT_INSN)                                   \
   asm(                                                                  \
       /* Sync insn_addr. */                                             \
-      "mov %%rax, %[InsnAddr](%%rbp)\n"                                 \
-      "cmpb $0, %[OptimizedABIEnabledFlag](%%rbp)\n"                    \
+      "mov %%rax, %" ASM_ADDR_MODIFIER "[InsnAddr](%%rbp)\n"            \
+      "cmpb $0, %" ASM_ADDR_MODIFIER "[OptimizedABIEnabledFlag](%%rbp)\n" \
       "je 1f\n"                                                         \
-      "mov %%r8, %[X0](%%rbp)\n"                                        \
-      "mov %%r9, %[X1](%%rbp)\n"                                        \
-      "mov %%r10, %[X2](%%rbp)\n"                                       \
-      "mov %%r11, %[X3](%%rbp)\n"                                       \
-      "mov %%r12, %[X4](%%rbp)\n"                                       \
-      "mov %%r13, %[X5](%%rbp)\n"                                       \
+      "mov %%r8, %" ASM_ADDR_MODIFIER "[X0](%%rbp)\n"                   \
+      "mov %%r9, %" ASM_ADDR_MODIFIER "[X1](%%rbp)\n"                   \
+      "mov %%r10, %" ASM_ADDR_MODIFIER "[X2](%%rbp)\n"                  \
+      "mov %%r11, %" ASM_ADDR_MODIFIER "[X3](%%rbp)\n"                  \
+      "mov %%r12, %" ASM_ADDR_MODIFIER "[X4](%%rbp)\n"                  \
+      "mov %%r13, %" ASM_ADDR_MODIFIER "[X5](%%rbp)\n"                  \
       "1:\n"                                                            \
       /* Set kOutsideGeneratedCode residence. */                        \
-      "movb %[OutsideGeneratedCode], %[Residence](%%rbp)\n"             \
+      "movb %[OutsideGeneratedCode], %" ASM_ADDR_MODIFIER "[Residence](%%rbp)\n"            \
                                                                         \
       /* Set %rdi to the pointer to the guest state so that             \
        * we can perform a sibling call to functions like                \
@@ -75,9 +82,9 @@
 #define END_GENERATED_CODE(EXIT_INSN)                                   \
   asm(                                                                  \
       /* Sync insn_addr. */                                             \
-      "mov %%rax, %[InsnAddr](%%rbp)\n"                                 \
+      "mov %%rax, %" ASM_ADDR_MODIFIER "[InsnAddr](%%rbp)\n"            \
       /* Set kOutsideGeneratedCode residence. */                        \
-      "movb %[OutsideGeneratedCode], %[Residence](%%rbp)\n"             \
+      "movb %[OutsideGeneratedCode], %" ASM_ADDR_MODIFIER "[Residence](%%rbp)\n"            \
                                                                         \
       /* Set %rdi to the pointer to the guest state so that             \
        * we can perform a sibling call to functions like                \
@@ -194,12 +201,13 @@ extern "C" {
     "mov %%rdi, %%rbp\n"  // kStateRegister, kOmitFramePointer
 
     // Set insn_addr.
-    "mov %[InsnAddr](%%rbp), %%rax\n"
+    "mov %" ASM_ADDR_MODIFIER "[InsnAddr](%%rbp), %%rax\n"
 #if defined(NATIVE_BRIDGE_GUEST_ARCH_ARM64)
-    "movb $0, %[OptimizedABIEnabledFlag](%%rbp)\n"
+    "movb $0, %" ASM_ADDR_MODIFIER "[OptimizedABIEnabledFlag](%%rbp)\n"
 #endif  // defined(NATIVE_BRIDGE_GUEST_ARCH_ARM64)
+
     // Set kInsideGeneratedCode residence.
-    "movb %[InsideGeneratedCode], %[Residence](%%rbp)\n"
+    "movb %[InsideGeneratedCode], %" ASM_ADDR_MODIFIER "[Residence](%%rbp)\n"
 
     // Jump to entry
     "jmp *%%rsi"
@@ -223,9 +231,9 @@ extern "C" [[gnu::naked]] [[gnu::noinline]] void berberis_entry_Interpret() {
   // clang-format off
   asm(
     // Sync insn_addr.
-    "mov %%rax, %[InsnAddr](%%rbp)\n"
+    "mov %%rax, %" ASM_ADDR_MODIFIER "[InsnAddr](%%rbp)\n"
     // Set kOutsideGeneratedCode residence.
-    "movb %[OutsideGeneratedCode], %[Residence](%%rbp)\n"
+    "movb %[OutsideGeneratedCode], %" ASM_ADDR_MODIFIER "[Residence](%%rbp)\n"
 
     // rbp holds the pointer to state which is the argument to the call.
     "mov %%rbp, %%rdi\n"
@@ -237,9 +245,9 @@ extern "C" [[gnu::naked]] [[gnu::noinline]] void berberis_entry_Interpret() {
     "mov %%rax, %%rcx\n"
 
     // Set insn_addr.
-    "mov %[InsnAddr](%%rbp), %%rax\n"
+    "mov %" ASM_ADDR_MODIFIER "[InsnAddr](%%rbp), %%rax\n"
     // Set kInsideGeneratedCode residence.
-    "movb %[InsideGeneratedCode], %[Residence](%%rbp)\n"
+    "movb %[InsideGeneratedCode], %" ASM_ADDR_MODIFIER "[Residence](%%rbp)\n"
 
     "jmp *%%rcx\n"
     ::[InsnAddr] "p"(offsetof(berberis::ThreadState, cpu.insn_addr)),
