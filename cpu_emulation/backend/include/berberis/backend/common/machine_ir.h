@@ -346,6 +346,7 @@ class MachineBasicBlock {
         in_edges_(arena),
         out_edges_(arena),
         live_in_(arena),
+        live_in_reg_classes_(arena),
         live_out_(arena),
         is_recovery_(false),
         is_cold_{false} {}
@@ -370,6 +371,33 @@ class MachineBasicBlock {
   [[nodiscard]] const MachineRegVector& live_in() const { return live_in_; }
   [[nodiscard]] MachineRegVector& live_in() { return live_in_; }
 
+  [[nodiscard]] const auto& live_in_reg_classes() const { return live_in_reg_classes_; }
+  [[nodiscard]] auto& live_in_reg_classes() { return live_in_reg_classes_; }
+
+  // Design Considerations for IsLiveInPhi:
+  // 1. Currently, live_in_reg_classes_ is used as a marker about whether live_in[index]
+  //    is a Phi function (non-null means Phi). We may later declare that
+  //    live_in_reg_classes_ is not needed at all or don't keep it set to nullptr for non-Phi.
+  //    In that case, this function's implementation will need to change (e.g.,
+  //    by checking predecessor live_outs to dynamically determine if it's a Phi).
+  // 2. We haven't decided if the "mixed Phi" situation (showcased in the
+  //    BuildSSATest.MergeWithSelfLoop test, where some predecessor live_outs
+  //    match the live_in while others differ) is valid SSA or if it should be
+  //    avoided.
+  // 3. If we decide to avoid mixed Phis, we could fix them in:
+  //    - RemoveLoopGuestContextAccesses (or a separate pass) by inserting
+  //      copy instructions.
+  //    - BuildSSA: instead of relying on live_in_reg_classes_ or defining_bb to track Phi
+  //    insertion,
+  //      we could check if inserting a Phi made all live_out values different
+  //      from the live_in after PropagateRedefineInBasicBlocks. If not, we could
+  //      introduce a tiny basic block with just one Phi function.
+  //    - BuildSSA (alternative): build mixed live_in Phis first, and then
+  //      create "preloop" basic blocks containing all the Phis for the loop.
+  [[nodiscard]] bool IsLiveInPhi(size_t index) const {
+    return index < live_in_reg_classes_.size() && live_in_reg_classes_.at(index) != nullptr;
+  }
+
   [[nodiscard]] const MachineRegVector& live_out() const { return live_out_; }
   [[nodiscard]] MachineRegVector& live_out() { return live_out_; }
 
@@ -389,6 +417,7 @@ class MachineBasicBlock {
   MachineEdgeVector in_edges_;
   MachineEdgeVector out_edges_;
   MachineRegVector live_in_;
+  ArenaVector<const MachineRegClass*> live_in_reg_classes_;
   MachineRegVector live_out_;
   bool is_recovery_;
   bool is_cold_;

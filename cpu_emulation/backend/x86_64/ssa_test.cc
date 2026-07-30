@@ -103,7 +103,6 @@ TEST(LowerSSAInstructionsCheckTest, UseDefReg) {
   MachineReg vreg_src = machine_ir.AllocVReg();
   MachineReg flags = machine_ir.AllocVReg();
 
-  builder.StartBasicBlock(bb);
   builder.Gen<AddqRegReg, kNoSSA>(vreg_dest, vreg_src, flags);
 
   EXPECT_FALSE(CheckLocalSSA(&machine_ir));
@@ -122,7 +121,6 @@ TEST(LowerSSAInstructionsCheckTest, HardRegDefReg) {
   MachineReg vreg_src2 = machine_ir.AllocVReg();
   MachineReg flags = machine_ir.AllocVReg();
 
-  builder.StartBasicBlock(bb);
   // Note: we allow “use” for hardware register to access stack with bp, context with bp and so on.
   // But all “def” registers should be vregs before lowering.
   builder.Gen<AddqRegReg, kSSA>(MachineRegs::kRAX, vreg_src1, vreg_src2, flags);
@@ -143,7 +141,6 @@ TEST(LowerSSAInstructionsCheckTest, HardRegUseReg) {
   MachineReg vreg_src = machine_ir.AllocVReg();
   MachineReg flags = machine_ir.AllocVReg();
 
-  builder.StartBasicBlock(bb);
   // Note: we allow “use” for hardware register to access stack with bp, context with bp and so on.
   // But all “def” registers should be vregs before lowering.
   builder.Gen<AddqRegReg, kSSA>(vreg_dest, MachineRegs::kRAX, vreg_src, flags);
@@ -165,7 +162,6 @@ TEST(LowerSSAInstructionsCheckTest, DoubleDefReg) {
   MachineReg vreg_src2 = machine_ir.AllocVReg();
   MachineReg flags = machine_ir.AllocVReg();
 
-  builder.StartBasicBlock(bb);
   builder.Gen<AddqRegReg, kSSA>(vreg_dest, vreg_src1, vreg_src2, flags);
   builder.Gen<AddqRegReg, kSSA>(vreg_dest, vreg_src1, vreg_src2, flags);
 
@@ -244,10 +240,46 @@ TEST(LowerSSAInstructionsCheckTest, GlobalSSA_InconsistentPhiState) {
 
   builder.StartBasicBlock(bb3);
   bb3->live_in().push_back(vreg_phi);
+  bb3->live_in_reg_classes().push_back(&kGeneralReg64);
 
   EXPECT_FALSE(CheckSSA(&machine_ir, true));
 }
 
+TEST(LowerSSAInstructionsCheckTest, GlobalSSA_PhiMissingRegisterClass) {
+  Arena arena;
+  MachineIR machine_ir(&arena);
+  MachineIRBuilder builder(&machine_ir);
+
+  auto* bb1 = machine_ir.NewBasicBlock();
+  auto* bb2 = machine_ir.NewBasicBlock();
+  auto* bb3 = machine_ir.NewBasicBlock();
+  machine_ir.AddEdge(bb1, bb3);
+  machine_ir.AddEdge(bb2, bb3);
+
+  auto vreg_phi = machine_ir.AllocVReg();
+  auto vreg1 = machine_ir.AllocVReg();
+  auto vreg2 = machine_ir.AllocVReg();
+
+  builder.StartBasicBlock(bb1);
+  builder.Gen<MovqRegImm>(vreg1, 1);
+  bb1->live_out().push_back(vreg1);
+  builder.Gen<Branch>(bb3);
+
+  builder.StartBasicBlock(bb2);
+  builder.Gen<MovqRegImm>(vreg2, 2);
+  bb2->live_out().push_back(vreg2);
+  builder.Gen<Branch>(bb3);
+
+  builder.StartBasicBlock(bb3);
+  bb3->live_in().push_back(vreg_phi);
+  bb3->live_in_reg_classes().push_back(nullptr);  // Missing register class
+
+  EXPECT_FALSE(CheckSSA(&machine_ir, true));
+}
+
+// Verifies that CheckSSA fails if a non-Phi live-in entry has a non-null register class.
+// Non-Phi live-in entries represent simple live-in register propagation across control flow,
+// so they should not have an associated Phi register class in live_in_reg_classes.
 TEST(LowerSSAInstructionsCheckTest, GlobalSSA_NonPhiHasRegisterClass) {
   Arena arena;
   MachineIR machine_ir(&arena);
@@ -272,8 +304,9 @@ TEST(LowerSSAInstructionsCheckTest, GlobalSSA_NonPhiHasRegisterClass) {
 
   builder.StartBasicBlock(bb3);
   bb3->live_in().push_back(vreg1);
+  bb3->live_in_reg_classes().push_back(&kGeneralReg64);  // Unexpected register class
 
-  EXPECT_FALSE(CheckSSA(&machine_ir, true));
+  EXPECT_FALSE(CheckGlobalSSA(&machine_ir));
 }
 
 TEST(LowerSSAInstructionsCheckTest, GlobalSSA_PhiRegisterWrittenTwice) {
@@ -303,6 +336,7 @@ TEST(LowerSSAInstructionsCheckTest, GlobalSSA_PhiRegisterWrittenTwice) {
 
   builder.StartBasicBlock(bb3);
   bb3->live_in().push_back(vreg_phi);  // Defines vreg_phi via Phi function in bb3
+  bb3->live_in_reg_classes().push_back(&kGeneralReg64);
 
   EXPECT_FALSE(CheckSSA(&machine_ir, true));
 }
@@ -344,12 +378,13 @@ TEST(LowerSSAInstructionsCheckTest, GlobalSSA_MixedPhi) {
   bb_B->live_out().push_back(r_B);
   builder.Gen<Branch>(bb_C);
 
-  // C: live_in has r_phi
+  // C: live_in has r_phi (with reg class)
   // It uses r_phi
   // live_out has r_phi
   // Branch to C (backedge)
   builder.StartBasicBlock(bb_C);
   bb_C->live_in().push_back(r_phi);
+  bb_C->live_in_reg_classes().push_back(&x86_64::kGeneralReg64);
   builder.Gen<MovqRegReg>(use_C, r_phi);
   bb_C->live_out().push_back(r_phi);
   builder.Gen<Branch>(bb_C);
@@ -400,14 +435,14 @@ TEST(BuildSSATest, SingleDefNoRenaming) {
   machine_ir.AddEdge(bb1, bb2);
 
   MachineReg vreg = machine_ir.AllocVReg();
-  MachineReg use_vreg = machine_ir.AllocVReg();
+  MachineReg dest_vreg = machine_ir.AllocVReg();
 
   builder.StartBasicBlock(bb1);
   builder.Gen<MovqRegImm>(vreg, 0);
   builder.Gen<Branch>(bb2);
 
   builder.StartBasicBlock(bb2);
-  builder.Gen<MovqRegReg>(use_vreg, vreg);
+  builder.Gen<MovqRegReg>(dest_vreg, vreg);
   builder.Gen<Jump>(kNullGuestAddr);
 
   EXPECT_EQ(CheckMachineIR(machine_ir), kMachineIRCheckSuccess);
@@ -441,8 +476,8 @@ TEST(BuildSSATest, SplitBlock_NoBlockArgumentsNeeded) {
   machine_ir.AddEdge(bb1, bb3);
 
   MachineReg vreg = machine_ir.AllocVReg();
-  MachineReg use_vreg1 = machine_ir.AllocVReg();
-  MachineReg use_vreg2 = machine_ir.AllocVReg();
+  MachineReg dest_vreg1 = machine_ir.AllocVReg();
+  MachineReg dest_vreg2 = machine_ir.AllocVReg();
 
   builder.StartBasicBlock(bb0);
   builder.Gen<MovqRegImm>(vreg, 10);
@@ -453,11 +488,11 @@ TEST(BuildSSATest, SplitBlock_NoBlockArgumentsNeeded) {
   builder.Gen<CondBranch>(CodeEmitter::Condition::kZero, bb2, bb3, kMachineRegFLAGS);
 
   builder.StartBasicBlock(bb2);
-  builder.Gen<MovqRegReg>(use_vreg1, vreg);
+  builder.Gen<MovqRegReg>(dest_vreg1, vreg);
   builder.Gen<Jump>(kNullGuestAddr);
 
   builder.StartBasicBlock(bb3);
-  builder.Gen<MovqRegReg>(use_vreg2, vreg);
+  builder.Gen<MovqRegReg>(dest_vreg2, vreg);
   builder.Gen<Jump>(kNullGuestAddr);
 
   BuildLiveInsLiveOuts(&machine_ir);
@@ -468,13 +503,14 @@ TEST(BuildSSATest, SplitBlock_NoBlockArgumentsNeeded) {
   // merging.
   ASSERT_EQ(bb1->live_out().size(), 1U);
   MachineReg bb1_out = bb1->live_out()[0];
-  EXPECT_EQ(bb1_out, vreg);  // BuildSSA is dummy and doesn't build SSA yet.
+  EXPECT_NE(bb1_out, vreg);
+  EXPECT_EQ((*bb1->insn_list().begin())->RegAt(0), bb1_out);
 
   ASSERT_EQ(bb2->live_in().size(), 1U);
-  EXPECT_EQ(bb2->live_in()[0], vreg);
+  EXPECT_EQ(bb2->live_in()[0], bb1_out);
 
   ASSERT_EQ(bb3->live_in().size(), 1U);
-  EXPECT_EQ(bb3->live_in()[0], vreg);
+  EXPECT_EQ(bb3->live_in()[0], bb1_out);
 }
 
 TEST(BuildSSATest, MergeBlock_ConflictingPredecessors_CreatesPhiArgument) {
@@ -490,7 +526,7 @@ TEST(BuildSSATest, MergeBlock_ConflictingPredecessors_CreatesPhiArgument) {
   machine_ir.AddEdge(bb2, bb3);
 
   MachineReg vreg = machine_ir.AllocVReg();
-  MachineReg use_vreg = machine_ir.AllocVReg();
+  MachineReg dest_vreg = machine_ir.AllocVReg();
 
   builder.StartBasicBlock(bb1);
   builder.Gen<MovqRegImm>(vreg, 1);
@@ -501,7 +537,7 @@ TEST(BuildSSATest, MergeBlock_ConflictingPredecessors_CreatesPhiArgument) {
   builder.Gen<Branch>(bb3);
 
   builder.StartBasicBlock(bb3);
-  builder.Gen<MovqRegReg>(use_vreg, vreg);
+  builder.Gen<MovqRegReg>(dest_vreg, vreg);
   builder.Gen<Jump>(kNullGuestAddr);
 
   BuildLiveInsLiveOuts(&machine_ir);
@@ -515,13 +551,13 @@ TEST(BuildSSATest, MergeBlock_ConflictingPredecessors_CreatesPhiArgument) {
   ASSERT_EQ(bb2->live_out().size(), 1U);
   MachineReg bb2_out = bb2->live_out()[0];
 
-  EXPECT_EQ(bb1_out, bb2_out);  // BuildSSA is dummy and doesn't build SSA yet.
+  EXPECT_NE(bb1_out, bb2_out);
 
   ASSERT_EQ(bb3->live_in().size(), 1U);
   MachineReg bb3_in = bb3->live_in()[0];
 
-  EXPECT_EQ(bb3_in, bb1_out);  // BuildSSA is dummy and doesn't build SSA yet.
-  EXPECT_EQ(bb3_in, bb2_out);  // BuildSSA is dummy and doesn't build SSA yet.
+  EXPECT_NE(bb3_in, bb1_out);
+  EXPECT_NE(bb3_in, bb2_out);
   EXPECT_EQ(bb3->insn_list().front()->RegAt(1), bb3_in);
 }
 
@@ -541,7 +577,7 @@ TEST(BuildSSATest, MergeBlock_NoConflict_ReusesRegisterWithoutPhi) {
   machine_ir.AddEdge(bb2, bb3);
 
   MachineReg vreg = machine_ir.AllocVReg();
-  MachineReg use_vreg = machine_ir.AllocVReg();
+  MachineReg dest_vreg = machine_ir.AllocVReg();
 
   builder.StartBasicBlock(bb0);
   builder.Gen<MovqRegImm>(vreg, 0);
@@ -555,7 +591,7 @@ TEST(BuildSSATest, MergeBlock_NoConflict_ReusesRegisterWithoutPhi) {
   builder.Gen<Branch>(bb3);
 
   builder.StartBasicBlock(bb3);
-  builder.Gen<MovqRegReg>(use_vreg, vreg);
+  builder.Gen<MovqRegReg>(dest_vreg, vreg);
   builder.Gen<Jump>(kNullGuestAddr);
 
   BuildLiveInsLiveOuts(&machine_ir);
@@ -594,7 +630,7 @@ TEST(BuildSSATest, LoopCycle_NoPhiNeeded_ReusesRegister) {
   machine_ir.AddEdge(bb3, bb2);
 
   MachineReg vreg = machine_ir.AllocVReg();
-  MachineReg use_vreg = machine_ir.AllocVReg();
+  MachineReg dest_vreg = machine_ir.AllocVReg();
 
   builder.StartBasicBlock(bb0);
   builder.Gen<MovqRegImm>(vreg, 0);
@@ -606,7 +642,7 @@ TEST(BuildSSATest, LoopCycle_NoPhiNeeded_ReusesRegister) {
 
   // bb2 is a loop header receiving vreg from bb1 and bb3 (loop backedge).
   builder.StartBasicBlock(bb2);
-  builder.Gen<MovqRegReg>(use_vreg, vreg);
+  builder.Gen<MovqRegReg>(dest_vreg, vreg);
   builder.Gen<CondBranch>(CodeEmitter::Condition::kZero, bb3, bb4, kMachineRegFLAGS);
 
   // bb3 jumps back to bb2 without redefining vreg.
@@ -623,7 +659,7 @@ TEST(BuildSSATest, LoopCycle_NoPhiNeeded_ReusesRegister) {
   // argument.
   ASSERT_EQ(bb1->live_out().size(), 1U);
   MachineReg bb1_out = bb1->live_out()[0];
-  EXPECT_EQ(bb1_out, vreg);  // BuildSSA is dummy and doesn't build SSA yet.
+  EXPECT_NE(bb1_out, vreg);
 
   ASSERT_EQ(bb2->live_in().size(), 1U);
   EXPECT_EQ(bb2->live_in()[0], bb1_out);
@@ -724,27 +760,41 @@ TEST(BuildSSATest, ChristmasTreeGarland_MultiplePromotions) {
   BuildSSA(&machine_ir);
 
   // Verify that the resulting IR passes SSA check (`CheckSSA` returns true).
-  EXPECT_FALSE(CheckSSA(&machine_ir, true));  // BuildSSA is dummy and doesn't build SSA yet.
+  EXPECT_TRUE(CheckSSA(&machine_ir, true));
 
   // Verify each merge block (`bb_merge[i]`): each merge block meets exactly two paths (`bb_bulb[i]`
   // and `bb_trunk[i]`). Exactly one register argument has conflicting predecessor live_out values
   // (`phi-function` state, where `live_in_reg_classes()` is non-null), and exactly one argument is
   // cleanly forwarded without conflict (`promotion` state, where predecessor live_outs match
   // live_in and `live_in_reg_classes()` is nullptr).
+  auto IsLiveOutSameAsLiveIn = [](MachineEdge* edge, size_t index) {
+    return edge->src()->live_out().at(index) == edge->dst()->live_in().at(index);
+  };
+
   for (int i = 0; i < kTiers; ++i) {
     ASSERT_EQ(bb_merge[i]->live_in().size(), 2U);
-    for (size_t j = 0; j < 2; ++j) {
-      bool is_phi = true;
+    for (size_t vreg_index : {/* x */ 0, /* y */ 1}) {
+      bool is_phi = false;
       for (auto* edge : bb_merge[i]->in_edges()) {
-        if (edge->src()->live_out().at(j) == bb_merge[i]->live_in().at(j)) {
-          is_phi = false;
+        if (!IsLiveOutSameAsLiveIn(edge, vreg_index)) {
+          is_phi = true;
           break;
         }
       }
-      EXPECT_EQ(is_phi, false);  // BuildSSA is dummy and doesn't build SSA yet.
+      if (is_phi) {
+        ASSERT_LT(vreg_index, bb_merge[i]->live_in_reg_classes().size());
+        EXPECT_NE(bb_merge[i]->live_in_reg_classes().at(vreg_index), nullptr);
+      } else {
+        if (vreg_index < bb_merge[i]->live_in_reg_classes().size()) {
+          EXPECT_EQ(bb_merge[i]->live_in_reg_classes().at(vreg_index), nullptr);
+        }
+      }
+      EXPECT_EQ(is_phi, (i % 2 == static_cast<int>(vreg_index)));
     }
   }
-  EXPECT_EQ(bb_final->live_in()[1], vreg_y);  // BuildSSA is dummy and doesn't build SSA yet.
+  ASSERT_EQ(bb_final->live_in().size(), 2U);
+  EXPECT_NE(bb_final->live_in()[0], vreg_x);
+  EXPECT_NE(bb_final->live_in()[1], vreg_y);
 }
 
 TEST(BuildSSATest, MergeWithSelfLoop) {
@@ -790,13 +840,14 @@ TEST(BuildSSATest, MergeWithSelfLoop) {
   BuildLiveInsLiveOuts(&machine_ir);
   BuildSSA(&machine_ir);
 
-  // BuildSSA is dummy and doesn't build SSA yet.
+  // Verify that bb_C has a Phi function.
   ASSERT_EQ(bb_C->live_in().size(), 1U);
   MachineReg C_in = bb_C->live_in()[0];
-  EXPECT_EQ(C_in, bb_A->live_out()[0]);
-  EXPECT_EQ(C_in, bb_B->live_out()[0]);
-  EXPECT_EQ(C_in, bb_C->live_out()[0]);
-  EXPECT_EQ(C_in, r);
+
+  // The Phi register must be different from predecessor live_outs (except C itself!).
+  EXPECT_NE(C_in, bb_A->live_out()[0]);
+  EXPECT_NE(C_in, bb_B->live_out()[0]);
+  EXPECT_EQ(C_in, bb_C->live_out()[0]);  // C's live_out is the Phi itself
 }
 
 TEST(BuildSSATest, LoopWithRedefinition) {
@@ -841,12 +892,13 @@ TEST(BuildSSATest, LoopWithRedefinition) {
   BuildLiveInsLiveOuts(&machine_ir);
   BuildSSA(&machine_ir);
 
-  // BuildSSA is dummy and doesn't build SSA yet.
+  // Verify that bb_header has a Phi function.
   ASSERT_EQ(bb_header->live_in().size(), 1U);
   MachineReg header_in = bb_header->live_in()[0];
-  EXPECT_EQ(header_in, bb_entry->live_out()[0]);
-  EXPECT_EQ(header_in, bb_body->live_out()[0]);
-  EXPECT_EQ(header_in, r);
+
+  // The Phi register must be different from predecessor live_outs.
+  EXPECT_NE(header_in, bb_entry->live_out()[0]);
+  EXPECT_NE(header_in, bb_body->live_out()[0]);
 }
 
 TEST(BuildSSATest, IrreducibleLoop) {
@@ -898,18 +950,18 @@ TEST(BuildSSATest, IrreducibleLoop) {
   BuildLiveInsLiveOuts(&machine_ir);
   BuildSSA(&machine_ir);
 
-  // BuildSSA is dummy and doesn't build SSA yet.
+  // Verify that both bb_C and bb_D have Phi functions.
   ASSERT_EQ(bb_C->live_in().size(), 1U);
   MachineReg C_in = bb_C->live_in()[0];
   ASSERT_EQ(bb_D->live_in().size(), 1U);
   MachineReg D_in = bb_D->live_in()[0];
 
-  EXPECT_EQ(C_in, bb_A->live_out()[0]);
-  EXPECT_EQ(C_in, bb_D->live_out()[0]);
-  EXPECT_EQ(D_in, bb_B->live_out()[0]);
-  EXPECT_EQ(D_in, bb_C->live_out()[0]);
-  EXPECT_EQ(C_in, r);
-  EXPECT_EQ(D_in, r);
+  // The Phi registers must be different from predecessor live_outs.
+  EXPECT_NE(C_in, bb_A->live_out()[0]);
+  EXPECT_NE(C_in, bb_D->live_out()[0]);
+
+  EXPECT_NE(D_in, bb_B->live_out()[0]);
+  EXPECT_NE(D_in, bb_C->live_out()[0]);
 }
 
 // When a Phi function is installed at a merge point during Step 3 of BuildSSA, that Phi function
@@ -936,6 +988,21 @@ TEST(BuildSSATest, ReintroduceMergePointsInStep3) {
   auto* bb_E = machine_ir.NewBasicBlock();
   auto* bb_A2 = machine_ir.NewBasicBlock();
 
+  // Control flow graph structure:
+  //               bb_top0
+  //              /       \
+  //          bb_top     bb_E (def r=50)
+  //          /    \       |
+  //  (def r=10)   (def r=20)
+  //     bb_A1       bb_A2 |
+  //          \     /      |
+  //        bb_upstream    |
+  //          /     \      |
+  //       bb_C     bb_D <-+
+  //          \     /
+  //       bb_downstream
+  //            |
+  //         bb_exit (use r)
   machine_ir.AddEdge(bb_top0, bb_top);
   machine_ir.AddEdge(bb_top0, bb_E);
   machine_ir.AddEdge(bb_top, bb_A1);
@@ -950,7 +1017,7 @@ TEST(BuildSSATest, ReintroduceMergePointsInStep3) {
   machine_ir.AddEdge(bb_downstream, bb_exit);
 
   MachineReg r = machine_ir.AllocVReg();
-  MachineReg use_r = machine_ir.AllocVReg();
+  MachineReg dest_r = machine_ir.AllocVReg();
 
   builder.StartBasicBlock(bb_top0);
   builder.Gen<CondBranch>(CodeEmitter::Condition::kZero, bb_top, bb_E, kMachineRegFLAGS);
@@ -975,7 +1042,7 @@ TEST(BuildSSATest, ReintroduceMergePointsInStep3) {
   builder.Gen<Branch>(bb_exit);
 
   builder.StartBasicBlock(bb_exit);
-  builder.Gen<MovqRegReg>(use_r, r);
+  builder.Gen<MovqRegReg>(dest_r, r);
   builder.Gen<Jump>(kNullGuestAddr);
 
   builder.StartBasicBlock(bb_E);
@@ -991,18 +1058,16 @@ TEST(BuildSSATest, ReintroduceMergePointsInStep3) {
   BuildLiveInsLiveOuts(&machine_ir);
   BuildSSA(&machine_ir);
 
-  // BuildSSA is dummy and doesn't build SSA yet.
-  ASSERT_EQ(bb_upstream->live_in().size(), 1U);
-  MachineReg upstream_in = bb_upstream->live_in()[0];
-  EXPECT_EQ(upstream_in, bb_A1->live_out()[0]);
-  EXPECT_EQ(upstream_in, bb_A2->live_out()[0]);
-  EXPECT_EQ(upstream_in, r);
+  // Verify that the resulting IR passes SSA check
+  EXPECT_TRUE(CheckSSA(&machine_ir, true));
 
+  // Upstream, downstream, and D merge blocks must have Phi functions.
+  ASSERT_EQ(bb_upstream->live_in().size(), 1U);
+  EXPECT_NE(bb_upstream->live_in_reg_classes()[0], nullptr);
   ASSERT_EQ(bb_downstream->live_in().size(), 1U);
-  MachineReg downstream_in = bb_downstream->live_in()[0];
-  EXPECT_EQ(downstream_in, bb_C->live_out()[0]);
-  EXPECT_EQ(downstream_in, bb_D->live_out()[0]);
-  EXPECT_EQ(downstream_in, r);
+  EXPECT_NE(bb_downstream->live_in_reg_classes()[0], nullptr);
+  ASSERT_EQ(bb_D->live_in().size(), 1U);
+  EXPECT_NE(bb_D->live_in_reg_classes()[0], nullptr);
 }
 
 // This test constructs a control flow graph with two cascading merge blocks (bb_M and bb_N):
@@ -1093,11 +1158,11 @@ TEST(BuildSSATest, Step3_LIFO_Order_Propagates_Promoted_RegClass) {
   BuildLiveInsLiveOuts(&machine_ir);
   BuildSSA(&machine_ir);
 
-  EXPECT_FALSE(CheckSSA(&machine_ir, true));
+  EXPECT_EQ(CheckSSA(&machine_ir, true), true);
 
-  // BuildSSA doesn't build SSA yet in this commit if global SSA isn't enabled.
   ASSERT_EQ(bb_N->live_in().size(), 1U);
-  EXPECT_EQ(bb_N->live_in()[0], vreg);
+  EXPECT_NE(bb_N->live_in_reg_classes()[0], nullptr);
+  EXPECT_EQ(bb_N->live_in_reg_classes()[0], &kGeneralReg32);
 }
 
 TEST(BuildSSATest, PathologicalMergeConflict) {
@@ -1254,12 +1319,20 @@ TEST(BuildSSATest, PathologicalMergeConflict) {
   BuildLiveInsLiveOuts(&machine_ir);
   BuildSSA(&machine_ir);
 
-  // BuildSSA is dummy and doesn't build SSA yet.
+  // Verify that the resulting IR passes SSA check
+  EXPECT_TRUE(CheckSSA(&machine_ir, true));
+
+  // Verify that bb_dest has a Phi function merging the two paths.
   ASSERT_EQ(bb_dest->live_in().size(), 1U);
   MachineReg dest_in = bb_dest->live_in()[0];
-  EXPECT_EQ(dest_in, bb_pred1->live_out()[0]);
-  EXPECT_EQ(dest_in, bb_pred2->live_out()[0]);
-  EXPECT_EQ(dest_in, r);
+
+  // The Phi register must be different from predecessor live_outs.
+  EXPECT_NE(dest_in, bb_pred1->live_out()[0]);
+  EXPECT_NE(dest_in, bb_pred2->live_out()[0]);
+
+  // And the live_in_reg_classes must be non-null for the Phi.
+  ASSERT_EQ(bb_dest->live_in_reg_classes().size(), 1U);
+  EXPECT_NE(bb_dest->live_in_reg_classes()[0], nullptr);
 }
 
 }  // namespace
