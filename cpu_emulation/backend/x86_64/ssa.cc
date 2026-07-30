@@ -184,6 +184,15 @@ struct ProcessMergePointJob {
   const MachineRegClass* reg_class;
 };
 
+bool AllPredecessorsPassRegAt(MachineBasicBlock* dst_bb, size_t reg_idx, MachineReg reg) {
+  for (auto& in_edge : dst_bb->in_edges()) {
+    if (in_edge->src()->live_out().at(reg_idx) != reg) {
+      return false;
+    }
+  }
+  return true;
+}
+
 // Helper to propagate a register rename (`from` -> `to`) across basic blocks.
 // Propagation replaces `from` with `to` globally throughout the control flow graph as far as
 // possible:
@@ -231,12 +240,7 @@ void PropagateRedefine(MachineBasicBlock* start_bb,
         // We need to at least process reg_class at the merge point later, even if
         // there are no need to propagate register.
         merge_point_jobs->push_back({dst_bb, reg_idx, reg_class});
-        for (auto& in_edge : dst_bb->in_edges()) {
-          if (in_edge->src()->live_out().at(reg_idx) != from) {
-            propagate = false;
-            break;
-          }
-        }
+        propagate = AllPredecessorsPassRegAt(dst_bb, reg_idx, from);
         it = dst_bb->live_in().begin() + reg_idx;
       } else {
         it = Find(dst_bb->live_in(), from);
@@ -250,6 +254,47 @@ void PropagateRedefine(MachineBasicBlock* start_bb,
       }
     }
     *live_out_it = to;
+  }
+}
+
+// Helper to propagate a promoted register class across merge blocks without modifying virtual
+// register numbers or instruction operands.
+// When a Phi function's register class is promoted during Step 3 (`already_phi`), its existing
+// virtual register is preserved. We only need to push the promoted register class to downstream
+// merge points so that their Phi functions can also be promoted if necessary.
+void PropagateRegClass(MachineBasicBlock* start_bb,
+                       const MachineRegClass* reg_class,
+                       MachineReg reg,
+                       ArenaVector<ProcessMergePointJob>* merge_point_jobs,
+                       ArenaVector<MachineBasicBlock*>* blocks_to_process) {
+  CHECK(blocks_to_process->empty());
+  blocks_to_process->push_back(start_bb);
+  while (!blocks_to_process->empty()) {
+    MachineBasicBlock* curr_bb = blocks_to_process->back();
+    blocks_to_process->pop_back();
+    auto live_out_it = Find(curr_bb->live_out(), reg);
+    if (live_out_it == curr_bb->live_out().end()) {
+      continue;
+    }
+    size_t reg_idx = std::distance(curr_bb->live_out().begin(), live_out_it);
+    for (auto& edge : curr_bb->out_edges()) {
+      MachineBasicBlock* dst_bb = edge->dst();
+      bool propagate = true;
+      if (dst_bb->in_edges().size() > 1) {
+        // We need to at least process reg_class at the merge point later, even if
+        // there are no need to propagate register.
+        merge_point_jobs->push_back({dst_bb, reg_idx, reg_class});
+        propagate = AllPredecessorsPassRegAt(dst_bb, reg_idx, reg);
+      } else {
+        auto it = Find(dst_bb->live_in(), reg);
+        if (it == dst_bb->live_in().end()) {
+          continue;
+        }
+      }
+      if (propagate) {
+        blocks_to_process->push_back(dst_bb);
+      }
+    }
   }
 }
 
@@ -324,18 +369,25 @@ void BuildSSA(MachineIR* machine_ir) {
       }
     }
     if (has_different) {
+      bool already_phi = job.index < job.bb->live_in_reg_classes().size() &&
+                         job.bb->live_in_reg_classes().at(job.index);
       if (UpdateLiveInRegClassAndReturnIfChanged(job.bb, job.index, job.reg_class)) {
         // Setting the register class in live_in_reg_classes for the first time effectively creates
         // and instantiates the Phi function at this basic block argument position.
         auto prev_phi_dst = job.bb->live_in().at(job.index);
-        auto phi_dst = machine_ir->AllocVReg();
-        job.bb->live_in().at(job.index) = phi_dst;
-        PropagateRedefine(job.bb,
-                          job.bb->live_in_reg_classes().at(job.index),
-                          prev_phi_dst,
-                          phi_dst,
-                          &merge_point_jobs,
-                          &preallocated_bb_vector);
+        if (already_phi) {
+          PropagateRegClass(
+              job.bb, job.reg_class, prev_phi_dst, &merge_point_jobs, &preallocated_bb_vector);
+        } else {
+          auto phi_dst = machine_ir->AllocVReg();
+          job.bb->live_in().at(job.index) = phi_dst;
+          PropagateRedefine(job.bb,
+                            job.bb->live_in_reg_classes().at(job.index),
+                            prev_phi_dst,
+                            phi_dst,
+                            &merge_point_jobs,
+                            &preallocated_bb_vector);
+        }
       }
     }
   }
