@@ -206,4 +206,98 @@ TEST(Arm64InsnTest, Adds32_ShiftedImm) {
   EXPECT_EQ(flags3, MakeNZCV(0b1000));
 }
 
+// --- ADD (Extended register) ---
+
+TEST(Arm64InsnTest, Add64_ExtendedReg_Uxtb) {
+  constexpr auto add_64_uxtb = ASM_INSN_WRAP_FUNC_R_RES_RR_ARG("add %x0, %x1, %w2, uxtb");
+  EXPECT_EQ(add_64_uxtb(100ULL, 0x1234'5678ULL), 100ULL + 0x78ULL);
+}
+
+TEST(Arm64InsnTest, Add64_ExtendedReg_Uxtb_Shift) {
+  constexpr auto add_64_uxtb_shift = ASM_INSN_WRAP_FUNC_R_RES_RR_ARG("add %x0, %x1, %w2, uxtb #2");
+  EXPECT_EQ(add_64_uxtb_shift(100ULL, 0x1234'5678ULL), 100ULL + (0x78ULL << 2));
+}
+
+TEST(Arm64InsnTest, Add64_ExtendedReg_Uxth_Shift) {
+  constexpr auto add_64_uxth_shift = ASM_INSN_WRAP_FUNC_R_RES_RR_ARG("add %x0, %x1, %w2, uxth #1");
+  EXPECT_EQ(add_64_uxth_shift(100ULL, 0x1234'5678ULL), 100ULL + (0x5678ULL << 1));
+}
+
+TEST(Arm64InsnTest, Add64_ExtendedReg_Uxtw_Shift) {
+  constexpr auto add_64_uxtw_shift = ASM_INSN_WRAP_FUNC_R_RES_RR_ARG("add %x0, %x1, %w2, uxtw #3");
+  EXPECT_EQ(add_64_uxtw_shift(100ULL, 0x1000ULL), 100ULL + (0x1000ULL << 3));
+}
+
+TEST(Arm64InsnTest, Add64_ExtendedReg_Uxtx_Shift) {
+  constexpr auto add_64_uxtx_shift = ASM_INSN_WRAP_FUNC_R_RES_RR_ARG("add %x0, %x1, %x2, uxtx #2");
+  EXPECT_EQ(add_64_uxtx_shift(100ULL, 0x1000ULL), 100ULL + (0x1000ULL << 2));
+}
+
+TEST(Arm64InsnTest, Add64_ExtendedReg_Sxtb) {
+  constexpr auto add_64_sxtb = ASM_INSN_WRAP_FUNC_R_RES_RR_ARG("add %x0, %x1, %w2, sxtb");
+  EXPECT_EQ(add_64_sxtb(100ULL, 0xffULL), 99ULL);
+}
+
+TEST(Arm64InsnTest, Add64_ExtendedReg_Sxtb_Shift) {
+  constexpr auto add_64_sxtb_shift = ASM_INSN_WRAP_FUNC_R_RES_RR_ARG("add %x0, %x1, %w2, sxtb #2");
+  EXPECT_EQ(add_64_sxtb_shift(100ULL, 0x85ULL), static_cast<uint64_t>(100LL + (-123LL << 2)));
+}
+
+TEST(Arm64InsnTest, Add64_ExtendedReg_Sxth_Shift) {
+  constexpr auto add_64_sxth_shift = ASM_INSN_WRAP_FUNC_R_RES_RR_ARG("add %x0, %x1, %w2, sxth #2");
+  EXPECT_EQ(add_64_sxth_shift(1000ULL, 0xfffeULL), 1000ULL + static_cast<uint64_t>(-2LL << 2));
+}
+
+TEST(Arm64InsnTest, Add64_ExtendedReg_Sxtw_Shift) {
+  constexpr auto add_64_sxtw_shift = ASM_INSN_WRAP_FUNC_R_RES_RR_ARG("add %x0, %x1, %w2, sxtw #2");
+  EXPECT_EQ(add_64_sxtw_shift(1000ULL, 0xffff'fff0ULL),
+            1000ULL + static_cast<uint64_t>(-16LL << 2));
+}
+
+TEST(Arm64InsnTest, Add64_ExtendedReg_Sxtx_Shift) {
+  constexpr auto add_64_sxtx_shift = ASM_INSN_WRAP_FUNC_R_RES_RR_ARG("add %x0, %x1, %x2, sxtx #1");
+  EXPECT_EQ(add_64_sxtx_shift(1000ULL, static_cast<uint64_t>(-50LL)), 900ULL);
+}
+
+TEST(Arm64InsnTest, Add32_ExtendedReg_Uxtb_Shift) {
+  constexpr auto add_32_uxtb_shift = ASM_INSN_WRAP_FUNC_R_RES_RR_ARG("add %w0, %w1, %w2, uxtb #2");
+  EXPECT_EQ(static_cast<uint32_t>(add_32_uxtb_shift(100U, 0x1234'5678U)), 100U + (0x78U << 2));
+}
+
+TEST(Arm64InsnTest, Add32_ExtendedReg_Sxth_Shift) {
+  constexpr auto add_32_sxth_shift = ASM_INSN_WRAP_FUNC_R_RES_RR_ARG("add %w0, %w1, %w2, sxth #1");
+  EXPECT_EQ(static_cast<uint32_t>(add_32_sxth_shift(100U, 0xfffeU)),
+            static_cast<uint32_t>(100 + (-2 << 1)));
+}
+
+// --- ADDS (Extended register and set flags) ---
+
+TEST(Arm64InsnTest, Adds64_ExtendedReg_Uxtb) {
+  constexpr auto adds_64_uxtb = ASM_INSN_WRAP_FUNC_RF_RES_RRF_ARG("adds %x0, %x2, %w3, uxtb #2");
+  auto [res, flags] = adds_64_uxtb(10ULL, 0x1234'5678ULL, MakeNZCV(0b0000));
+  EXPECT_EQ(res, 10ULL + (0x78ULL << 2));
+  EXPECT_EQ(flags, MakeNZCV(0b0000));
+}
+
+TEST(Arm64InsnTest, Adds64_ExtendedReg_Sxtb) {
+  constexpr auto adds_64_sxtb = ASM_INSN_WRAP_FUNC_RF_RES_RRF_ARG("adds %x0, %x2, %w3, sxtb #2");
+  auto [res, flags] = adds_64_sxtb(492ULL, 0x85ULL, MakeNZCV(0b0000));
+  EXPECT_EQ(res, 0ULL);
+  EXPECT_EQ(flags, MakeNZCV(0b0110));
+}
+
+TEST(Arm64InsnTest, Adds32_ExtendedReg_Uxtb) {
+  constexpr auto adds_32_uxtb = ASM_INSN_WRAP_FUNC_RF_RES_RRF_ARG("adds %w0, %w2, %w3, uxtb #1");
+  auto [res, flags] = adds_32_uxtb(20U, 0x1234'5678U, MakeNZCV(0b0000));
+  EXPECT_EQ(static_cast<uint32_t>(res), 20U + (0x78U << 1));
+  EXPECT_EQ(flags, MakeNZCV(0b0000));
+}
+
+TEST(Arm64InsnTest, Adds32_ExtendedReg_Sxth) {
+  constexpr auto adds_32_sxth = ASM_INSN_WRAP_FUNC_RF_RES_RRF_ARG("adds %w0, %w2, %w3, sxth #2");
+  auto [res, flags] = adds_32_sxth(8U, 0xfffeU, MakeNZCV(0b0000));
+  EXPECT_EQ(static_cast<uint32_t>(res), 0U);
+  EXPECT_EQ(flags, MakeNZCV(0b0110));
+}
+
 }  // namespace

@@ -174,4 +174,58 @@ TEST(Arm64InsnTest, Subs32_ShiftedImm) {
   EXPECT_EQ(flags3, MakeNZCV(0b1000));
 }
 
+// --- SUB (Extended register) ---
+
+TEST(Arm64InsnTest, Sub64_ExtendedReg_Uxtb_Shift) {
+  constexpr auto sub_64_uxtb_shift = ASM_INSN_WRAP_FUNC_R_RES_RR_ARG("sub %x0, %x1, %w2, uxtb #2");
+  EXPECT_EQ(sub_64_uxtb_shift(500ULL, 0x1234'5678ULL), 500ULL - (0x78ULL << 2));
+}
+
+TEST(Arm64InsnTest, Sub64_ExtendedReg_Sxtw_Shift) {
+  constexpr auto sub_64_sxtw_shift = ASM_INSN_WRAP_FUNC_R_RES_RR_ARG("sub %x0, %x1, %w2, sxtw #1");
+  EXPECT_EQ(sub_64_sxtw_shift(1000ULL, 0xffff'fff0ULL),
+            1000ULL - static_cast<uint64_t>(-16LL << 1));
+}
+
+TEST(Arm64InsnTest, Sub32_ExtendedReg_Uxtb_Shift) {
+  constexpr auto sub_32_uxtb_shift = ASM_INSN_WRAP_FUNC_R_RES_RR_ARG("sub %w0, %w1, %w2, uxtb #1");
+  EXPECT_EQ(static_cast<uint32_t>(sub_32_uxtb_shift(200U, 0x50U)), 200U - (0x50U << 1));
+}
+
+TEST(Arm64InsnTest, Sub32_ExtendedReg_Sxth_Shift) {
+  constexpr auto sub_32_sxth_shift = ASM_INSN_WRAP_FUNC_R_RES_RR_ARG("sub %w0, %w1, %w2, sxth #2");
+  EXPECT_EQ(static_cast<uint32_t>(sub_32_sxth_shift(100U, 0xfffeU)),
+            static_cast<uint32_t>(100 - (-2 << 2)));
+}
+
+// --- SUBS (Extended register and set flags) ---
+
+TEST(Arm64InsnTest, Subs64_ExtendedReg_Uxtb) {
+  constexpr auto subs_64_uxtb = ASM_INSN_WRAP_FUNC_RF_RES_RRF_ARG("subs %x0, %x2, %w3, uxtb #2");
+  auto [res, flags] = subs_64_uxtb(500ULL, 0x1234'5678ULL, MakeNZCV(0b0000));
+  EXPECT_EQ(res, 500ULL - (0x78ULL << 2));
+  EXPECT_EQ(flags, MakeNZCV(0b0010));
+}
+
+TEST(Arm64InsnTest, Subs64_ExtendedReg_Sxtw) {
+  constexpr auto subs_64_sxtw = ASM_INSN_WRAP_FUNC_RF_RES_RRF_ARG("subs %x0, %x2, %w3, sxtw #2");
+  auto [res, flags] = subs_64_sxtw(100ULL, 25ULL, MakeNZCV(0b0000));
+  EXPECT_EQ(res, 0ULL);
+  EXPECT_EQ(flags, MakeNZCV(0b0110));
+}
+
+TEST(Arm64InsnTest, Subs32_ExtendedReg_Uxtb) {
+  constexpr auto subs_32_uxtb = ASM_INSN_WRAP_FUNC_RF_RES_RRF_ARG("subs %w0, %w2, %w3, uxtb #1");
+  auto [res, flags] = subs_32_uxtb(200U, 0x50U, MakeNZCV(0b0000));
+  EXPECT_EQ(static_cast<uint32_t>(res), 40U);
+  EXPECT_EQ(flags, MakeNZCV(0b0010));
+}
+
+TEST(Arm64InsnTest, Subs32_ExtendedReg_Sxtb) {
+  constexpr auto subs_32_sxtb = ASM_INSN_WRAP_FUNC_RF_RES_RRF_ARG("subs %w0, %w2, %w3, sxtb #2");
+  auto [res, flags] = subs_32_sxtb(0U, 0x05U, MakeNZCV(0b0000));
+  EXPECT_EQ(static_cast<uint32_t>(res), static_cast<uint32_t>(-20));
+  EXPECT_EQ(flags, MakeNZCV(0b1000));
+}
+
 }  // namespace

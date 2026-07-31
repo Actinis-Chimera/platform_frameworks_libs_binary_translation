@@ -34,6 +34,9 @@ constexpr auto Cmn32ShiftedImm = ASM_INSN_WRAP_FUNC_F_RES_RF_ARG("cmn %w1, #20, 
 constexpr auto Cmn64ShiftedBy2 = ASM_INSN_WRAP_FUNC_F_RES_RRF_ARG("cmn %x1, %x2, lsl #2");
 constexpr auto Cmn32ShiftedBy2 = ASM_INSN_WRAP_FUNC_F_RES_RRF_ARG("cmn %w1, %w2, lsl #2");
 
+constexpr auto Cmn64ExtendedUxtb = ASM_INSN_WRAP_FUNC_F_RES_RRF_ARG("cmn %x1, %w2, uxtb #2");
+constexpr auto Cmn32ExtendedSxth = ASM_INSN_WRAP_FUNC_F_RES_RRF_ARG("cmn %w1, %w2, sxth #1");
+
 TEST(Arm64InsnTest, Cmn64_Register) {
   // No flags
   EXPECT_EQ(Cmn64(10, 20, MakeNZCV(0b0000)), MakeNZCV(0b0000));
@@ -103,6 +106,17 @@ TEST(Arm64InsnTest, Cmn32_ShiftedRegister) {
   EXPECT_EQ(Cmn32ShiftedBy2(10, 5, MakeNZCV(0b0000)), MakeNZCV(0b0000));
   // -20 + (5 << 2) = 0 with carry
   EXPECT_EQ(Cmn32ShiftedBy2(-20, 5, MakeNZCV(0b0000)), MakeNZCV(0b0110));
+}
+
+TEST(Arm64InsnTest, Cmn64_ExtendedRegister) {
+  // -480 + (0x78 << 2) = -480 + 480 = 0 with carry
+  EXPECT_EQ(Cmn64ExtendedUxtb(static_cast<uint64_t>(-480LL), 0x1234'5678ULL, MakeNZCV(0b0000)),
+            MakeNZCV(0b0110));
+}
+
+TEST(Arm64InsnTest, Cmn32_ExtendedRegister) {
+  // 4 + (-2 << 1) = 4 - 4 = 0 with carry
+  EXPECT_EQ(Cmn32ExtendedSxth(4U, 0xfffeU, MakeNZCV(0b0000)), MakeNZCV(0b0110));
 }
 
 }  // namespace
