@@ -46,6 +46,16 @@ TEST(Arm64InsnTest, Sub32_Imm) {
   EXPECT_EQ(static_cast<uint32_t>(sub_32_imm(25U)), 15U);
 }
 
+TEST(Arm64InsnTest, Sub64_ShiftedImm) {
+  constexpr auto sub_64_shifted_imm = ASM_INSN_WRAP_FUNC_R_RES_R_ARG("sub %x0, %x1, #10, lsl #12");
+  EXPECT_EQ(sub_64_shifted_imm(50000ULL), 50000ULL - (10ULL << 12));
+}
+
+TEST(Arm64InsnTest, Sub32_ShiftedImm) {
+  constexpr auto sub_32_shifted_imm = ASM_INSN_WRAP_FUNC_R_RES_R_ARG("sub %w0, %w1, #10, lsl #12");
+  EXPECT_EQ(static_cast<uint32_t>(sub_32_shifted_imm(50000U)), 50000U - (10U << 12));
+}
+
 // --- SUBS (Subtract and set flags) ---
 
 TEST(Arm64InsnTest, Subs64) {
@@ -122,6 +132,46 @@ TEST(Arm64InsnTest, Subs32_Imm) {
   auto [res2, flags2] = subs_32_imm(5U, MakeNZCV(0b0000));
   EXPECT_EQ(static_cast<uint32_t>(res2), static_cast<uint32_t>(-5));
   EXPECT_EQ(flags2, MakeNZCV(0b1000));
+}
+
+TEST(Arm64InsnTest, Subs64_ShiftedImm) {
+  constexpr auto subs_64_shifted_imm =
+      ASM_INSN_WRAP_FUNC_RF_RES_RF_ARG("subs %x0, %x2, #10, lsl #12");
+
+  // (10 << 12) + 20 - (10 << 12) = 20. C=1.
+  auto [res1, flags1] = subs_64_shifted_imm((10ULL << 12) + 20ULL, MakeNZCV(0b0000));
+  EXPECT_EQ(res1, 20ULL);
+  EXPECT_EQ(flags1, MakeNZCV(0b0010));
+
+  // (10 << 12) - (10 << 12) = 0. Z=1, C=1.
+  auto [res2, flags2] = subs_64_shifted_imm(10ULL << 12, MakeNZCV(0b0000));
+  EXPECT_EQ(res2, 0ULL);
+  EXPECT_EQ(flags2, MakeNZCV(0b0110));
+
+  // 5 - (10 << 12) = negative. N=1, C=0.
+  auto [res3, flags3] = subs_64_shifted_imm(5ULL, MakeNZCV(0b0000));
+  EXPECT_EQ(res3, static_cast<uint64_t>(5LL - (10LL << 12)));
+  EXPECT_EQ(flags3, MakeNZCV(0b1000));
+}
+
+TEST(Arm64InsnTest, Subs32_ShiftedImm) {
+  constexpr auto subs_32_shifted_imm =
+      ASM_INSN_WRAP_FUNC_RF_RES_RF_ARG("subs %w0, %w2, #10, lsl #12");
+
+  // (10 << 12) + 20 - (10 << 12) = 20. C=1.
+  auto [res1, flags1] = subs_32_shifted_imm((10U << 12) + 20U, MakeNZCV(0b0000));
+  EXPECT_EQ(static_cast<uint32_t>(res1), 20U);
+  EXPECT_EQ(flags1, MakeNZCV(0b0010));
+
+  // (10 << 12) - (10 << 12) = 0. Z=1, C=1.
+  auto [res2, flags2] = subs_32_shifted_imm(10U << 12, MakeNZCV(0b0000));
+  EXPECT_EQ(static_cast<uint32_t>(res2), 0U);
+  EXPECT_EQ(flags2, MakeNZCV(0b0110));
+
+  // 5 - (10 << 12) = negative. N=1, C=0.
+  auto [res3, flags3] = subs_32_shifted_imm(5U, MakeNZCV(0b0000));
+  EXPECT_EQ(static_cast<uint32_t>(res3), static_cast<uint32_t>(5 - (10 << 12)));
+  EXPECT_EQ(flags3, MakeNZCV(0b1000));
 }
 
 }  // namespace

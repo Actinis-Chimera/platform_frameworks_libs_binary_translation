@@ -652,24 +652,29 @@ SUPPORT_INSTRUCTION(xtn2, Xtn2);
 SUPPORT_INSTRUCTION(zip1, Zip1);
 SUPPORT_INSTRUCTION(zip2, Zip2);
 
-#define SUPPORT_ARITH_INSTRUCTION(AsmName, VixlName)                                \
-  template <>                                                                       \
-  class VixlInstruction<#AsmName> {                                                 \
-   public:                                                                          \
-    static decltype(auto) operator()(auto&& assembler,                              \
-                                     const auto& rd,                                \
-                                     const auto& rn,                                \
-                                     const auto& rm) {                              \
-      return assembler.VixlName(rd, rn, rm);                                        \
-    }                                                                               \
-    static decltype(auto) operator()(auto&& assembler,                              \
-                                     const auto& rd,                                \
-                                     const auto& rn,                                \
-                                     const auto& rm,                                \
-                                     vixl::aarch64::Shift shift,                    \
-                                     unsigned amount) {                             \
-      return assembler.VixlName(rd, rn, vixl::aarch64::Operand(rm, shift, amount)); \
-    }                                                                               \
+#define SUPPORT_ARITH_INSTRUCTION(AsmName, VixlName)                                  \
+  template <>                                                                         \
+  class VixlInstruction<#AsmName> {                                                   \
+   public:                                                                            \
+    static decltype(auto) operator()(auto&& assembler,                                \
+                                     const auto& rd,                                  \
+                                     const auto& rn,                                  \
+                                     const auto& rm) {                                \
+      return assembler.VixlName(rd, rn, rm);                                          \
+    }                                                                                 \
+    static decltype(auto) operator()(auto&& assembler,                                \
+                                     const auto& rd,                                  \
+                                     const auto& rn,                                  \
+                                     const auto& rm,                                  \
+                                     vixl::aarch64::Shift shift,                      \
+                                     unsigned amount) {                               \
+      if constexpr (std::is_integral_v<std::decay_t<decltype(rm)>>) {                 \
+        VIXL_ASSERT(shift == vixl::aarch64::LSL);                                     \
+        return assembler.VixlName(rd, rn, vixl::aarch64::Operand(rm << amount));      \
+      } else {                                                                        \
+        return assembler.VixlName(rd, rn, vixl::aarch64::Operand(rm, shift, amount)); \
+      }                                                                               \
+    }                                                                                 \
   }
 
 SUPPORT_ARITH_INSTRUCTION(adc, Adc);
@@ -699,7 +704,12 @@ SUPPORT_ARITH_INSTRUCTION(subs, Subs);
                                      const auto& rn,                                     \
                                      vixl::aarch64::Shift shift,                         \
                                      unsigned amount) {                                  \
-      return assembler.VixlName(rd, vixl::aarch64::Operand(rn, shift, amount));          \
+      if constexpr (std::is_integral_v<std::decay_t<decltype(rn)>>) {                    \
+        VIXL_ASSERT(shift == vixl::aarch64::LSL);                                        \
+        return assembler.VixlName(rd, vixl::aarch64::Operand(rn << amount));             \
+      } else {                                                                           \
+        return assembler.VixlName(rd, vixl::aarch64::Operand(rn, shift, amount));        \
+      }                                                                                  \
     }                                                                                    \
   }
 

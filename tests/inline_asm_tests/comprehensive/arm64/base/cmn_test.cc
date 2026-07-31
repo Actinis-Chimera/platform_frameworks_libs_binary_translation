@@ -28,6 +28,9 @@ constexpr auto Cmn32 = ASM_INSN_WRAP_FUNC_F_RES_RRF_ARG("cmn %w1, %w2");
 constexpr auto Cmn64Imm20 = ASM_INSN_WRAP_FUNC_F_RES_RF_ARG("cmn %x1, #20");
 constexpr auto Cmn32Imm20 = ASM_INSN_WRAP_FUNC_F_RES_RF_ARG("cmn %w1, #20");
 
+constexpr auto Cmn64ShiftedImm = ASM_INSN_WRAP_FUNC_F_RES_RF_ARG("cmn %x1, #20, lsl #12");
+constexpr auto Cmn32ShiftedImm = ASM_INSN_WRAP_FUNC_F_RES_RF_ARG("cmn %w1, #20, lsl #12");
+
 constexpr auto Cmn64ShiftedBy2 = ASM_INSN_WRAP_FUNC_F_RES_RRF_ARG("cmn %x1, %x2, lsl #2");
 constexpr auto Cmn32ShiftedBy2 = ASM_INSN_WRAP_FUNC_F_RES_RRF_ARG("cmn %w1, %w2, lsl #2");
 
@@ -75,6 +78,17 @@ TEST(Arm64InsnTest, Cmn64_Immediate) {
 TEST(Arm64InsnTest, Cmn32_Immediate) {
   EXPECT_EQ(Cmn32Imm20(10, MakeNZCV(0b0000)), MakeNZCV(0b0000));
   EXPECT_EQ(Cmn32Imm20(-20, MakeNZCV(0b0000)), MakeNZCV(0b0110));
+}
+
+TEST(Arm64InsnTest, Cmn64_ShiftedImmediate) {
+  EXPECT_EQ(Cmn64ShiftedImm(10, MakeNZCV(0b0000)), MakeNZCV(0b0000));
+  EXPECT_EQ(Cmn64ShiftedImm(-(20LL << 12), MakeNZCV(0b0000)), MakeNZCV(0b0110));
+}
+
+TEST(Arm64InsnTest, Cmn32_ShiftedImmediate) {
+  EXPECT_EQ(Cmn32ShiftedImm(10, MakeNZCV(0b0000)), MakeNZCV(0b0000));
+  EXPECT_EQ(Cmn32ShiftedImm(static_cast<uint32_t>(-(20 << 12)), MakeNZCV(0b0000)),
+            MakeNZCV(0b0110));
 }
 
 TEST(Arm64InsnTest, Cmn64_ShiftedRegister) {
