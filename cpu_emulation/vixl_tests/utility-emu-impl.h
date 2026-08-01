@@ -127,6 +127,14 @@ SUPPORT_INSTRUCTION(cmlt, Cmlt);
 SUPPORT_INSTRUCTION(cmtst, Cmtst);
 SUPPORT_INSTRUCTION(cneg, Cneg);
 SUPPORT_INSTRUCTION(cnt, Cnt);
+SUPPORT_INSTRUCTION(crc32b, Crc32b);
+SUPPORT_INSTRUCTION(crc32cb, Crc32cb);
+SUPPORT_INSTRUCTION(crc32ch, Crc32ch);
+SUPPORT_INSTRUCTION(crc32cw, Crc32cw);
+SUPPORT_INSTRUCTION(crc32cx, Crc32cx);
+SUPPORT_INSTRUCTION(crc32h, Crc32h);
+SUPPORT_INSTRUCTION(crc32w, Crc32w);
+SUPPORT_INSTRUCTION(crc32x, Crc32x);
 SUPPORT_INSTRUCTION(csel, Csel);
 SUPPORT_INSTRUCTION(cset, Cset);
 SUPPORT_INSTRUCTION(csetm, Csetm);
@@ -652,24 +660,37 @@ SUPPORT_INSTRUCTION(xtn2, Xtn2);
 SUPPORT_INSTRUCTION(zip1, Zip1);
 SUPPORT_INSTRUCTION(zip2, Zip2);
 
-#define SUPPORT_ARITH_INSTRUCTION(AsmName, VixlName)                                \
-  template <>                                                                       \
-  class VixlInstruction<#AsmName> {                                                 \
-   public:                                                                          \
-    static decltype(auto) operator()(auto&& assembler,                              \
-                                     const auto& rd,                                \
-                                     const auto& rn,                                \
-                                     const auto& rm) {                              \
-      return assembler.VixlName(rd, rn, rm);                                        \
-    }                                                                               \
-    static decltype(auto) operator()(auto&& assembler,                              \
-                                     const auto& rd,                                \
-                                     const auto& rn,                                \
-                                     const auto& rm,                                \
-                                     vixl::aarch64::Shift shift,                    \
-                                     unsigned amount) {                             \
-      return assembler.VixlName(rd, rn, vixl::aarch64::Operand(rm, shift, amount)); \
-    }                                                                               \
+#define SUPPORT_ARITH_INSTRUCTION(AsmName, VixlName)                                  \
+  template <>                                                                         \
+  class VixlInstruction<#AsmName> {                                                   \
+   public:                                                                            \
+    static decltype(auto) operator()(auto&& assembler,                                \
+                                     const auto& rd,                                  \
+                                     const auto& rn,                                  \
+                                     const auto& rm) {                                \
+      return assembler.VixlName(rd, rn, rm);                                          \
+    }                                                                                 \
+    static decltype(auto) operator()(auto&& assembler,                                \
+                                     const auto& rd,                                  \
+                                     const auto& rn,                                  \
+                                     const auto& rm,                                  \
+                                     vixl::aarch64::Shift shift,                      \
+                                     unsigned amount) {                               \
+      if constexpr (std::is_integral_v<std::decay_t<decltype(rm)>>) {                 \
+        VIXL_ASSERT(shift == vixl::aarch64::LSL);                                     \
+        return assembler.VixlName(rd, rn, vixl::aarch64::Operand(rm << amount));      \
+      } else {                                                                        \
+        return assembler.VixlName(rd, rn, vixl::aarch64::Operand(rm, shift, amount)); \
+      }                                                                               \
+    }                                                                                 \
+    static decltype(auto) operator()(auto&& assembler,                                \
+                                     const auto& rd,                                  \
+                                     const auto& rn,                                  \
+                                     const auto& rm,                                  \
+                                     vixl::aarch64::Extend extend,                    \
+                                     unsigned amount = 0) {                           \
+      return assembler.VixlName(rd, rn, vixl::aarch64::Operand(rm, extend, amount));  \
+    }                                                                                 \
   }
 
 SUPPORT_ARITH_INSTRUCTION(adc, Adc);
@@ -699,7 +720,19 @@ SUPPORT_ARITH_INSTRUCTION(subs, Subs);
                                      const auto& rn,                                     \
                                      vixl::aarch64::Shift shift,                         \
                                      unsigned amount) {                                  \
-      return assembler.VixlName(rd, vixl::aarch64::Operand(rn, shift, amount));          \
+      if constexpr (std::is_integral_v<std::decay_t<decltype(rn)>>) {                    \
+        VIXL_ASSERT(shift == vixl::aarch64::LSL);                                        \
+        return assembler.VixlName(rd, vixl::aarch64::Operand(rn << amount));             \
+      } else {                                                                           \
+        return assembler.VixlName(rd, vixl::aarch64::Operand(rn, shift, amount));        \
+      }                                                                                  \
+    }                                                                                    \
+    static decltype(auto) operator()(auto&& assembler,                                   \
+                                     const auto& rd,                                     \
+                                     const auto& rn,                                     \
+                                     vixl::aarch64::Extend extend,                       \
+                                     unsigned amount = 0) {                              \
+      return assembler.VixlName(rd, vixl::aarch64::Operand(rn, extend, amount));         \
     }                                                                                    \
   }
 
@@ -1490,6 +1523,9 @@ class InterpretArmGenCode {
                           } else if constexpr (auto result = TryGetShift<kOperand>();
                                                !std::is_same_v<std::monostate, decltype(result)>) {
                             return result;
+                          } else if constexpr (auto result = TryGetExtend<kOperand>();
+                                               !std::is_same_v<std::monostate, decltype(result)>) {
+                            return result;
                           } else if constexpr (auto result = TryGetLabel<kOperand>();
                                                !std::is_same_v<std::monostate, decltype(result)>) {
                             return result;
@@ -1942,6 +1978,67 @@ class InterpretArmGenCode {
                                                                       vixl::aarch64::ROR,
                                                                       vixl::aarch64::MSL};
       return std::tuple{kShifts[kShiftAmount->prefix_counter % 5], kShiftAmount->value};
+    } else {
+      return std::monostate{};
+    }
+  }
+
+  template <StringLiteral kOperand>
+  static constexpr auto TryGetExtend() {
+    if constexpr (constexpr auto kExtendAmount = NumberAfterPrefix<kOperand,
+                                                                   unsigned,
+                                                                   "UXTB#",
+                                                                   "UXTH#",
+                                                                   "UXTW#",
+                                                                   "UXTX#",
+                                                                   "SXTB#",
+                                                                   "SXTH#",
+                                                                   "SXTW#",
+                                                                   "SXTX#",
+                                                                   "uxtb#",
+                                                                   "uxth#",
+                                                                   "uxtw#",
+                                                                   "uxtx#",
+                                                                   "sxtb#",
+                                                                   "sxth#",
+                                                                   "sxtw#",
+                                                                   "sxtx#">();
+                  kExtendAmount.has_value()) {
+      static_assert(std::string_view{kExtendAmount->suffix} == "");
+      static_assert(kExtendAmount->prefix_counter <= 15);
+      static constexpr std::array<vixl::aarch64::Extend, 8> kExtends = {vixl::aarch64::UXTB,
+                                                                        vixl::aarch64::UXTH,
+                                                                        vixl::aarch64::UXTW,
+                                                                        vixl::aarch64::UXTX,
+                                                                        vixl::aarch64::SXTB,
+                                                                        vixl::aarch64::SXTH,
+                                                                        vixl::aarch64::SXTW,
+                                                                        vixl::aarch64::SXTX};
+      return std::tuple{kExtends[kExtendAmount->prefix_counter % 8], kExtendAmount->value};
+    } else if constexpr (std::string_view(kOperand) == "UXTB" ||
+                         std::string_view(kOperand) == "uxtb") {
+      return std::tuple{vixl::aarch64::UXTB, 0U};
+    } else if constexpr (std::string_view(kOperand) == "UXTH" ||
+                         std::string_view(kOperand) == "uxth") {
+      return std::tuple{vixl::aarch64::UXTH, 0U};
+    } else if constexpr (std::string_view(kOperand) == "UXTW" ||
+                         std::string_view(kOperand) == "uxtw") {
+      return std::tuple{vixl::aarch64::UXTW, 0U};
+    } else if constexpr (std::string_view(kOperand) == "UXTX" ||
+                         std::string_view(kOperand) == "uxtx") {
+      return std::tuple{vixl::aarch64::UXTX, 0U};
+    } else if constexpr (std::string_view(kOperand) == "SXTB" ||
+                         std::string_view(kOperand) == "sxtb") {
+      return std::tuple{vixl::aarch64::SXTB, 0U};
+    } else if constexpr (std::string_view(kOperand) == "SXTH" ||
+                         std::string_view(kOperand) == "sxth") {
+      return std::tuple{vixl::aarch64::SXTH, 0U};
+    } else if constexpr (std::string_view(kOperand) == "SXTW" ||
+                         std::string_view(kOperand) == "sxtw") {
+      return std::tuple{vixl::aarch64::SXTW, 0U};
+    } else if constexpr (std::string_view(kOperand) == "SXTX" ||
+                         std::string_view(kOperand) == "sxtx") {
+      return std::tuple{vixl::aarch64::SXTX, 0U};
     } else {
       return std::monostate{};
     }

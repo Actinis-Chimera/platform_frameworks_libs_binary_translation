@@ -22,13 +22,13 @@
 
 namespace {
 
-// --- CRC32 (ISO 3309 polynomial 0x04C11DB7) Wrappers ---
+// --- CRC32 (ISO 3309 polynomial 0x04C11DB7) Wrappers. ---
 constexpr auto Crc32b = ASM_INSN_WRAP_FUNC_R_RES_RR_ARG("crc32b %w0, %w1, %w2");
 constexpr auto Crc32h = ASM_INSN_WRAP_FUNC_R_RES_RR_ARG("crc32h %w0, %w1, %w2");
 constexpr auto Crc32w = ASM_INSN_WRAP_FUNC_R_RES_RR_ARG("crc32w %w0, %w1, %w2");
 constexpr auto Crc32x = ASM_INSN_WRAP_FUNC_R_RES_RR_ARG("crc32x %w0, %w1, %x2");
 
-// --- CRC32C (Castagnoli polynomial 0x1EDC6F41) Wrappers ---
+// --- CRC32C (Castagnoli polynomial 0x1EDC6F41) Wrappers. ---
 constexpr auto Crc32cb = ASM_INSN_WRAP_FUNC_R_RES_RR_ARG("crc32cb %w0, %w1, %w2");
 constexpr auto Crc32ch = ASM_INSN_WRAP_FUNC_R_RES_RR_ARG("crc32ch %w0, %w1, %w2");
 constexpr auto Crc32cw = ASM_INSN_WRAP_FUNC_R_RES_RR_ARG("crc32cw %w0, %w1, %w2");
@@ -84,6 +84,44 @@ TEST(Arm64InsnTest, Crc32c_Composition) {
   uint32_t step_w1 = Crc32cw(init, 0x7856'3412U);
   uint32_t step_w2 = Crc32cw(step_w1, 0xfedc'ba98U);
   EXPECT_EQ(step_w2, Crc32cx(init, 0xfedc'ba98'7856'3412ULL));
+}
+
+TEST(Arm64InsnTest, Crc32_StandardVectors) {
+  // Single-byte "1" (0x31).
+  EXPECT_EQ(Crc32b(0xffff'ffffU, 0x31U) ^ 0xffff'ffffU, 0x83dc'efb7U);
+
+  // Two bytes "12" (0x3231).
+  EXPECT_EQ(Crc32h(0xffff'ffffU, 0x3231U) ^ 0xffff'ffffU, 0x4f53'44cdU);
+
+  // Four bytes "1234" (0x3433'3231).
+  EXPECT_EQ(Crc32w(0xffff'ffffU, 0x3433'3231U) ^ 0xffff'ffffU, 0x9be3'e0a3U);
+
+  // Eight bytes "12345678" (0x3837'3635'3433'3231).
+  EXPECT_EQ(Crc32x(0xffff'ffffU, 0x3837'3635'3433'3231ULL) ^ 0xffff'ffffU, 0x9ae0'daafU);
+
+  // Nine bytes "123456789" using doubleword + byte.
+  uint32_t crc = Crc32x(0xffff'ffffU, 0x3837'3635'3433'3231ULL);
+  crc = Crc32b(crc, 0x39U);
+  EXPECT_EQ(crc ^ 0xffff'ffffU, 0xcbf4'3926U);
+}
+
+TEST(Arm64InsnTest, Crc32c_StandardVectors) {
+  // Single-byte "1" (0x31).
+  EXPECT_EQ(Crc32cb(0xffff'ffffU, 0x31U) ^ 0xffff'ffffU, 0x90f5'99e3U);
+
+  // Two bytes "12" (0x3231).
+  EXPECT_EQ(Crc32ch(0xffff'ffffU, 0x3231U) ^ 0xffff'ffffU, 0x7355'c460U);
+
+  // Four bytes "1234" (0x3433'3231).
+  EXPECT_EQ(Crc32cw(0xffff'ffffU, 0x3433'3231U) ^ 0xffff'ffffU, 0xf63a'f4eeU);
+
+  // Eight bytes "12345678" (0x3837'3635'3433'3231).
+  EXPECT_EQ(Crc32cx(0xffff'ffffU, 0x3837'3635'3433'3231ULL) ^ 0xffff'ffffU, 0x6087'809aU);
+
+  // Nine bytes "123456789" using doubleword + byte.
+  uint32_t crc = Crc32cx(0xffff'ffffU, 0x3837'3635'3433'3231ULL);
+  crc = Crc32cb(crc, 0x39U);
+  EXPECT_EQ(crc ^ 0xffff'ffffU, 0xe306'9283U);
 }
 
 }  // namespace
