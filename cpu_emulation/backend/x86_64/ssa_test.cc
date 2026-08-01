@@ -1016,6 +1016,9 @@ TEST(BuildSSATest, MergeWithSelfLoop) {
   BuildLiveInsLiveOuts(&machine_ir);
   BuildSSA(&machine_ir);
 
+  // Verify that the resulting IR passes SSA check
+  EXPECT_TRUE(CheckSSA(&machine_ir, true));
+
   // Verify that bb_C has a Phi function.
   ASSERT_EQ(bb_C->live_in().size(), 1U);
   MachineReg C_in = bb_C->live_in()[0];
@@ -1024,6 +1027,10 @@ TEST(BuildSSATest, MergeWithSelfLoop) {
   EXPECT_NE(C_in, bb_A->live_out()[0]);
   EXPECT_NE(C_in, bb_B->live_out()[0]);
   EXPECT_EQ(C_in, bb_C->live_out()[0]);  // C's live_out is the Phi itself
+
+  // And the live_in_reg_classes must be non-null for the Phi.
+  ASSERT_EQ(bb_C->live_in_reg_classes().size(), 1U);
+  EXPECT_NE(bb_C->live_in_reg_classes()[0], nullptr);
 }
 
 TEST(BuildSSATest, LoopWithRedefinition) {
@@ -1068,6 +1075,9 @@ TEST(BuildSSATest, LoopWithRedefinition) {
   BuildLiveInsLiveOuts(&machine_ir);
   BuildSSA(&machine_ir);
 
+  // Verify that the resulting IR passes SSA check
+  EXPECT_TRUE(CheckSSA(&machine_ir, true));
+
   // Verify that bb_header has a Phi function.
   ASSERT_EQ(bb_header->live_in().size(), 1U);
   MachineReg header_in = bb_header->live_in()[0];
@@ -1075,6 +1085,10 @@ TEST(BuildSSATest, LoopWithRedefinition) {
   // The Phi register must be different from predecessor live_outs.
   EXPECT_NE(header_in, bb_entry->live_out()[0]);
   EXPECT_NE(header_in, bb_body->live_out()[0]);
+
+  // And the live_in_reg_classes must be non-null for the Phi.
+  ASSERT_EQ(bb_header->live_in_reg_classes().size(), 1U);
+  EXPECT_NE(bb_header->live_in_reg_classes()[0], nullptr);
 }
 
 TEST(BuildSSATest, IrreducibleLoop) {
@@ -1126,6 +1140,9 @@ TEST(BuildSSATest, IrreducibleLoop) {
   BuildLiveInsLiveOuts(&machine_ir);
   BuildSSA(&machine_ir);
 
+  // Verify that the resulting IR passes SSA check
+  EXPECT_TRUE(CheckSSA(&machine_ir, true));
+
   // Verify that both bb_C and bb_D have Phi functions.
   ASSERT_EQ(bb_C->live_in().size(), 1U);
   MachineReg C_in = bb_C->live_in()[0];
@@ -1138,6 +1155,91 @@ TEST(BuildSSATest, IrreducibleLoop) {
 
   EXPECT_NE(D_in, bb_B->live_out()[0]);
   EXPECT_NE(D_in, bb_C->live_out()[0]);
+
+  // And they must have reg classes.
+  ASSERT_EQ(bb_C->live_in_reg_classes().size(), 1U);
+  EXPECT_NE(bb_C->live_in_reg_classes()[0], nullptr);
+  ASSERT_EQ(bb_D->live_in_reg_classes().size(), 1U);
+  EXPECT_NE(bb_D->live_in_reg_classes()[0], nullptr);
+}
+
+TEST(BuildSSATest, DuplicateDefsInSameBlock) {
+  Arena arena;
+  MachineIR machine_ir(&arena);
+  MachineIRBuilder builder(&machine_ir);
+
+  auto* bb = machine_ir.NewBasicBlock();
+
+  MachineReg r = machine_ir.AllocVReg();
+  MachineReg use_r = machine_ir.AllocVReg();
+
+  builder.StartBasicBlock(bb);
+  builder.Gen<MovqRegImm>(r, 1);
+  builder.Gen<MovqRegImm>(r, 2);  // Duplicate def in same block
+  builder.Gen<MovqRegReg>(use_r, r);
+  builder.Gen<Jump>(kNullGuestAddr);
+
+  BuildLiveInsLiveOuts(&machine_ir);
+  BuildSSA(&machine_ir);
+
+  // Verify that the resulting IR passes SSA check
+  EXPECT_TRUE(CheckSSA(&machine_ir, true));
+
+  // The second definition must have been renamed.
+  auto insn_it = bb->insn_list().begin();
+  MachineReg def1 = (*insn_it)->RegAt(0);
+
+  ++insn_it;
+  MachineReg def2 = (*insn_it)->RegAt(0);
+  EXPECT_NE(def1, def2);
+
+  // Use of r should use the second def (def2).
+  ++insn_it;
+  MachineReg use = (*insn_it)->RegAt(1);
+  EXPECT_EQ(use, def2);
+}
+
+TEST(BuildSSATest, SelfLoopNonsense) {
+  Arena arena;
+  MachineIR machine_ir(&arena);
+  MachineIRBuilder builder(&machine_ir);
+
+  auto* bb = machine_ir.NewBasicBlock();
+  machine_ir.AddEdge(bb, bb);
+
+  MachineReg x = machine_ir.AllocVReg();
+
+  builder.StartBasicBlock(bb);
+  builder.Gen<MovqRegReg>(x, x);
+  builder.Gen<MovqRegReg>(x, x);
+  builder.Gen<Branch>(bb);
+
+  BuildLiveInsLiveOuts(&machine_ir);
+  BuildSSA(&machine_ir);
+
+  EXPECT_TRUE(CheckSSA(&machine_ir, true));
+
+  ASSERT_EQ(bb->live_in().size(), 1U);
+  MachineReg x_2 = bb->live_in()[0];
+
+  ASSERT_EQ(bb->live_out().size(), 1U);
+  EXPECT_EQ(bb->live_out()[0], x_2);
+
+  auto insn_it = bb->insn_list().begin();
+
+  EXPECT_EQ((*insn_it)->opcode(), kMachineOpMovqRegReg);
+  MachineReg def1 = (*insn_it)->RegAt(0);
+  MachineReg use1 = (*insn_it)->RegAt(1);
+  EXPECT_EQ(use1, x_2);
+
+  ++insn_it;
+  EXPECT_EQ((*insn_it)->opcode(), kMachineOpMovqRegReg);
+  MachineReg def2 = (*insn_it)->RegAt(0);
+  MachineReg use2 = (*insn_it)->RegAt(1);
+  EXPECT_EQ(def2, x_2);
+  EXPECT_EQ(use2, def1);
+
+  EXPECT_NE(def1, x_2);
 }
 
 // When a Phi function is installed at a merge point during Step 3 of BuildSSA, that Phi function
