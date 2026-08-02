@@ -21,8 +21,24 @@
 
 namespace berberis::x86_64 {
 
+enum SSACheckStatus {
+  kSSACheckSuccess,
+  kSSANonVRegInLiveIn,
+  kSSADuplicateLiveIn,
+  kSSALiveInNotInPredLiveOut,
+  kSSAPredLiveOutTooShort,
+  kSSAPhiMissingRegisterClass,
+  kSSAPhiRegisterWrittenTwice,
+  kSSANonPhiHasRegisterClass,
+  kSSAUseDefReg,
+  kSSANonVRegDef,
+  kSSADoubleDefReg,
+  kSSANonVRegInLiveOut,
+  kSSALiveOutNotFromLiveInOrDef,
+};
+
 void BuildSSA(MachineIR* machine_ir);
-bool CheckSSA(MachineIR* machine_ir, bool is_global_ssa);
+[[nodiscard]] SSACheckStatus CheckSSA(MachineIR* machine_ir, bool is_global_ssa);
 void ConvertSSAToNonSSA(MachineIR* machine_ir);
 void LowerSSAInstructions(MachineIR* machine_ir);
 
