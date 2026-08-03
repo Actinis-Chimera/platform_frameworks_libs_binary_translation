@@ -668,7 +668,7 @@ def main(argv):
 #error This file is supposed to be included from berberis/intrinsics/macro_assembler-inl.h
 #endif
 """, file=out_file)
-      for name in instruction_names:
+      for name in sorted(instruction_names):
         print('using Assembler::%s;' % name, file=out_file)
 
 if __name__ == '__main__':
