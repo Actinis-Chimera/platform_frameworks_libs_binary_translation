@@ -901,6 +901,14 @@ class VixlInstruction<"cinv"> {
 };
 
 template <>
+class VixlInstruction<"hint"> {
+ public:
+  static decltype(auto) operator()(auto&& assembler, uint64_t imm7) {
+    return assembler.hint(static_cast<int>(imm7));
+  }
+};
+
+template <>
 class VixlInstruction<"movk"> {
  public:
   static decltype(auto) operator()(auto&& assembler,

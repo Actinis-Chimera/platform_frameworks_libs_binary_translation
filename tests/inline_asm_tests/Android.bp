@@ -87,6 +87,7 @@ filegroup {
         "comprehensive/arm64/base/eon_test.cc",
         "comprehensive/arm64/base/eor_orr_orn_test.cc",
         "comprehensive/arm64/base/extr_test.cc",
+        "comprehensive/arm64/base/hint_test.cc",
         "comprehensive/arm64/base/ldadd_test.cc",
         "comprehensive/arm64/base/ldclr_test.cc",
         "comprehensive/arm64/base/ldeor_test.cc",
