@@ -749,10 +749,16 @@ SUPPORT_COMPAR_INSTRUCTION(tst, Tst);
   class VixlInstruction<"b." #CondName> {                                             \
    public:                                                                            \
     static decltype(auto) operator()(auto&& assembler, vixl::aarch64::Label* label) { \
-      return assembler.B(label, vixl::aarch64::VixlCond);                             \
+      if constexpr (vixl::aarch64::VixlCond == vixl::aarch64::al ||                   \
+                    vixl::aarch64::VixlCond == vixl::aarch64::nv) {                   \
+        return assembler.b(label, vixl::aarch64::VixlCond);                           \
+      } else {                                                                        \
+        return assembler.B(label, vixl::aarch64::VixlCond);                           \
+      }                                                                               \
     }                                                                                 \
   }
 
+SUPPORT_COND_BRANCH(al, al);
 SUPPORT_COND_BRANCH(eq, eq);
 SUPPORT_COND_BRANCH(ge, ge);
 SUPPORT_COND_BRANCH(gt, gt);
@@ -764,6 +770,7 @@ SUPPORT_COND_BRANCH(ls, ls);
 SUPPORT_COND_BRANCH(lt, lt);
 SUPPORT_COND_BRANCH(mi, mi);
 SUPPORT_COND_BRANCH(ne, ne);
+SUPPORT_COND_BRANCH(nv, nv);
 SUPPORT_COND_BRANCH(pl, pl);
 SUPPORT_COND_BRANCH(vc, vc);
 SUPPORT_COND_BRANCH(vs, vs);

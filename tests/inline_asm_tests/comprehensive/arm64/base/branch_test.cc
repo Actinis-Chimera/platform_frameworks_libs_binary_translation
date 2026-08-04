@@ -22,7 +22,7 @@
 
 namespace {
 
-// --- B (Unconditional Branch) Tests ---
+// --- B (Unconditional Branch) Tests. ---
 
 TEST(Arm64InsnTest, B_Unconditional) {
   constexpr auto B = ASM_INSN_WRAP_FUNC_R_RES(
@@ -46,7 +46,7 @@ TEST(Arm64InsnTest, B_Backward) {
   EXPECT_EQ(B(), 3U);
 }
 
-// --- B.cond (Conditional Branch) Tests ---
+// --- B.cond (Conditional Branch) Tests. ---
 
 TEST(Arm64InsnTest, B_cond_EQ_branched) {
   constexpr auto B_eq = ASM_INSN_WRAP_FUNC_EARLY_CLOBBER_R_RES_RR_ARG(
@@ -88,7 +88,25 @@ TEST(Arm64InsnTest, B_cond_NE_fallback) {
   EXPECT_EQ(B_ne(10ULL, 10ULL), 2U);
 }
 
-// --- BL (Branch with Link) and RET Tests ---
+TEST(Arm64InsnTest, B_cond_AL) {
+  constexpr auto B_al = ASM_INSN_WRAP_FUNC_R_RES(
+      "mov %x0, #1\n\t"
+      "b.al 2f\n\t"
+      "mov %x0, #2\n\t"
+      "2:\n\t");
+  EXPECT_EQ(B_al(), 1U);
+}
+
+TEST(Arm64InsnTest, B_cond_NV) {
+  constexpr auto B_nv = ASM_INSN_WRAP_FUNC_R_RES(
+      "mov %x0, #1\n\t"
+      "b.nv 2f\n\t"
+      "mov %x0, #2\n\t"
+      "2:\n\t");
+  EXPECT_EQ(B_nv(), 1U);
+}
+
+// --- BL (Branch with Link) and RET Tests. ---
 
 TEST(Arm64InsnTest, Bl_And_Ret) {
   constexpr auto Bl = ASM_INSN_WRAP_FUNC_R_RES_CLOBBER(
@@ -104,7 +122,7 @@ TEST(Arm64InsnTest, Bl_And_Ret) {
   EXPECT_EQ(Bl(), 3U);
 }
 
-// --- BR (Branch to Register) Tests ---
+// --- BR (Branch to Register) Tests. ---
 
 TEST(Arm64InsnTest, Br) {
   constexpr auto Br = ASM_INSN_WRAP_FUNC_R_RES_CLOBBER(
@@ -117,7 +135,7 @@ TEST(Arm64InsnTest, Br) {
   EXPECT_EQ(Br(), 1U);
 }
 
-// --- BLR (Branch with Link to Register) Tests ---
+// --- BLR (Branch with Link to Register) Tests. ---
 
 TEST(Arm64InsnTest, Blr) {
   constexpr auto Blr = ASM_INSN_WRAP_FUNC_R_RES_CLOBBER(
@@ -134,7 +152,7 @@ TEST(Arm64InsnTest, Blr) {
   EXPECT_EQ(Blr(), 3U);
 }
 
-// --- CBZ (Compare and Branch on Zero) Tests ---
+// --- CBZ (Compare and Branch on Zero) Tests. ---
 
 constexpr auto Cbz64 = ASM_INSN_WRAP_FUNC_EARLY_CLOBBER_R_RES_R_ARG(
     "mov %x0, #1\n\t"
@@ -164,7 +182,7 @@ TEST(Arm64InsnTest, Cbz_NonZero_32) {
   EXPECT_EQ(Cbz32(10U), 2U);
 }
 
-// --- CBNZ (Compare and Branch on Non-Zero) Tests ---
+// --- CBNZ (Compare and Branch on Non-Zero) Tests. ---
 
 constexpr auto Cbnz64 = ASM_INSN_WRAP_FUNC_EARLY_CLOBBER_R_RES_R_ARG(
     "mov %x0, #1\n\t"
@@ -194,7 +212,7 @@ TEST(Arm64InsnTest, Cbnz_NonZero_32) {
   EXPECT_EQ(Cbnz32(10U), 1U);
 }
 
-// --- TBZ (Test and Branch on Zero) Tests ---
+// --- TBZ (Test and Branch on Zero) Tests. ---
 
 constexpr auto Tbz64 = ASM_INSN_WRAP_FUNC_EARLY_CLOBBER_R_RES_R_ARG(
     "mov %x0, #1\n\t"
@@ -224,7 +242,7 @@ TEST(Arm64InsnTest, Tbz_BitOne_32) {
   EXPECT_EQ(Tbz32(8U), 2U);
 }
 
-// --- TBNZ (Test and Branch on Non-Zero) Tests ---
+// --- TBNZ (Test and Branch on Non-Zero) Tests. ---
 
 constexpr auto Tbnz64 = ASM_INSN_WRAP_FUNC_EARLY_CLOBBER_R_RES_R_ARG(
     "mov %x0, #1\n\t"
