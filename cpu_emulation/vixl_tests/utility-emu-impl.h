@@ -553,6 +553,7 @@ SUPPORT_INSTRUCTION(stxrh, Stxrh);
 SUPPORT_INSTRUCTION(subhn, Subhn);
 SUPPORT_INSTRUCTION(subhn2, Subhn2);
 SUPPORT_INSTRUCTION(suqadd, Suqadd);
+SUPPORT_INSTRUCTION(svc, Svc);
 SUPPORT_INSTRUCTION(swp, Swp);
 SUPPORT_INSTRUCTION(swpa, Swpa);
 SUPPORT_INSTRUCTION(swpab, Swpab);
@@ -900,6 +901,14 @@ class VixlInstruction<"cinv"> {
 };
 
 template <>
+class VixlInstruction<"hint"> {
+ public:
+  static decltype(auto) operator()(auto&& assembler, uint64_t imm7) {
+    return assembler.hint(static_cast<int>(imm7));
+  }
+};
+
+template <>
 class VixlInstruction<"movk"> {
  public:
   static decltype(auto) operator()(auto&& assembler,
@@ -963,6 +972,16 @@ class VixlInstruction<"movz"> {
 };
 
 enum UnsupportedSystemRegister { kUnsupportedFPSR };
+
+// System register encodings not defined in vixl::aarch64::SystemRegister.
+constexpr auto kTPIDR_EL0 = static_cast<vixl::aarch64::SystemRegister>(
+    vixl::aarch64::SystemRegisterEncoder<3, 3, 13, 0, 2>::value);
+constexpr auto kCTR_EL0 = static_cast<vixl::aarch64::SystemRegister>(
+    vixl::aarch64::SystemRegisterEncoder<3, 3, 0, 0, 1>::value);
+constexpr auto kCNTFRQ_EL0 = static_cast<vixl::aarch64::SystemRegister>(
+    vixl::aarch64::SystemRegisterEncoder<3, 3, 14, 0, 0>::value);
+constexpr auto kCNTVCT_EL0 = static_cast<vixl::aarch64::SystemRegister>(
+    vixl::aarch64::SystemRegisterEncoder<3, 3, 14, 0, 2>::value);
 
 template <>
 class VixlInstruction<"mrs"> {
@@ -1588,6 +1607,16 @@ class InterpretArmGenCode {
       return std::tuple{kUnsupportedFPSR};
     } else if constexpr (std::string_view(kOperand) == "fpcr") {
       return std::tuple{vixl::aarch64::FPCR};
+    } else if constexpr (std::string_view(kOperand) == "tpidr_el0") {
+      return std::tuple{kTPIDR_EL0};
+    } else if constexpr (std::string_view(kOperand) == "ctr_el0") {
+      return std::tuple{kCTR_EL0};
+    } else if constexpr (std::string_view(kOperand) == "dczid_el0") {
+      return std::tuple{vixl::aarch64::DCZID_EL0};
+    } else if constexpr (std::string_view(kOperand) == "cntfrq_el0") {
+      return std::tuple{kCNTFRQ_EL0};
+    } else if constexpr (std::string_view(kOperand) == "cntvct_el0") {
+      return std::tuple{kCNTVCT_EL0};
     } else if constexpr (std::string_view(kOperand) == "xzr") {
       return std::tuple{vixl::aarch64::xzr};
     } else if constexpr (std::string_view(kOperand) == "wzr") {
