@@ -901,10 +901,55 @@ class VixlInstruction<"cinv"> {
 };
 
 template <>
+class VixlInstruction<"dmb"> {
+ public:
+  static decltype(auto) operator()(auto&& assembler,
+                                   vixl::aarch64::BarrierDomain domain,
+                                   vixl::aarch64::BarrierType type) {
+    return assembler.dmb(domain, type);
+  }
+  static decltype(auto) operator()(auto&& assembler, uint64_t imm4) {
+    VIXL_ASSERT((imm4 >> 4) == 0ULL);
+    return assembler.dmb(static_cast<vixl::aarch64::BarrierDomain>((imm4 >> 2) & 3),
+                         static_cast<vixl::aarch64::BarrierType>(imm4 & 3));
+  }
+};
+
+template <>
+class VixlInstruction<"dsb"> {
+ public:
+  static decltype(auto) operator()(auto&& assembler,
+                                   vixl::aarch64::BarrierDomain domain,
+                                   vixl::aarch64::BarrierType type) {
+    return assembler.dsb(domain, type);
+  }
+  static decltype(auto) operator()(auto&& assembler, uint64_t imm4) {
+    VIXL_ASSERT((imm4 >> 4) == 0ULL);
+    return assembler.dsb(static_cast<vixl::aarch64::BarrierDomain>((imm4 >> 2) & 3),
+                         static_cast<vixl::aarch64::BarrierType>(imm4 & 3));
+  }
+};
+
+template <>
 class VixlInstruction<"hint"> {
  public:
   static decltype(auto) operator()(auto&& assembler, uint64_t imm7) {
     return assembler.hint(static_cast<int>(imm7));
+  }
+};
+
+template <>
+class VixlInstruction<"isb"> {
+ public:
+  static decltype(auto) operator()(auto&& assembler) { return assembler.isb(); }
+  static decltype(auto) operator()(auto&& assembler,
+                                   vixl::aarch64::BarrierDomain,
+                                   vixl::aarch64::BarrierType) {
+    return assembler.isb();
+  }
+  static decltype(auto) operator()(auto&& assembler, uint64_t imm0) {
+    VIXL_ASSERT(imm0 == 0ULL);
+    return assembler.isb();
   }
 };
 
@@ -1623,6 +1668,30 @@ class InterpretArmGenCode {
       return std::tuple{vixl::aarch64::wzr};
     } else if constexpr (std::string_view(kOperand) == ".") {  // 0 immediate - used to signify PC
       return std::tuple{0};
+    } else if constexpr (std::string_view(kOperand) == "sy") {
+      return std::tuple{vixl::aarch64::FullSystem, vixl::aarch64::BarrierAll};
+    } else if constexpr (std::string_view(kOperand) == "st") {
+      return std::tuple{vixl::aarch64::FullSystem, vixl::aarch64::BarrierWrites};
+    } else if constexpr (std::string_view(kOperand) == "ld") {
+      return std::tuple{vixl::aarch64::FullSystem, vixl::aarch64::BarrierReads};
+    } else if constexpr (std::string_view(kOperand) == "ish") {
+      return std::tuple{vixl::aarch64::InnerShareable, vixl::aarch64::BarrierAll};
+    } else if constexpr (std::string_view(kOperand) == "ishst") {
+      return std::tuple{vixl::aarch64::InnerShareable, vixl::aarch64::BarrierWrites};
+    } else if constexpr (std::string_view(kOperand) == "ishld") {
+      return std::tuple{vixl::aarch64::InnerShareable, vixl::aarch64::BarrierReads};
+    } else if constexpr (std::string_view(kOperand) == "nsh") {
+      return std::tuple{vixl::aarch64::NonShareable, vixl::aarch64::BarrierAll};
+    } else if constexpr (std::string_view(kOperand) == "nshst") {
+      return std::tuple{vixl::aarch64::NonShareable, vixl::aarch64::BarrierWrites};
+    } else if constexpr (std::string_view(kOperand) == "nshld") {
+      return std::tuple{vixl::aarch64::NonShareable, vixl::aarch64::BarrierReads};
+    } else if constexpr (std::string_view(kOperand) == "osh") {
+      return std::tuple{vixl::aarch64::OuterShareable, vixl::aarch64::BarrierAll};
+    } else if constexpr (std::string_view(kOperand) == "oshst") {
+      return std::tuple{vixl::aarch64::OuterShareable, vixl::aarch64::BarrierWrites};
+    } else if constexpr (std::string_view(kOperand) == "oshld") {
+      return std::tuple{vixl::aarch64::OuterShareable, vixl::aarch64::BarrierReads};
     } else {
       return std::monostate{};
     }

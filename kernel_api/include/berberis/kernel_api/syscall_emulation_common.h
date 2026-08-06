@@ -45,13 +45,6 @@ namespace berberis {
 
 void ConvertHostStatToGuestArch(const struct stat& host_stat, GuestAddr guest_stat);
 
-inline long RunGuestSyscall___NR_clone3(long arg_1, long arg_2) {
-  UNUSED(arg_1, arg_2);
-  TRACE("unimplemented syscall __NR_clone3");
-  errno = ENOSYS;
-  return -1;
-}
-
 inline long RunGuestSyscall___NR_close(long arg_1) {
   // TODO(b/346604197): Enable on arm64 once guest_os_primitives is ported.
 #ifdef __aarch64__
@@ -69,6 +62,18 @@ inline long RunGuestSyscall___NR_execve(long arg_1, long arg_2, long arg_3) {
   return static_cast<long>(ExecveForGuest(std::bit_cast<const char*>(arg_1),     // filename
                                           std::bit_cast<char* const*>(arg_2),    // argv
                                           std::bit_cast<char* const*>(arg_3)));  // envp
+}
+
+inline long RunGuestSyscall___NR_execveat(long arg_1,
+                                          long arg_2,
+                                          long arg_3,
+                                          long arg_4,
+                                          long arg_5) {
+  return static_cast<long>(ExecveatForGuest(static_cast<int>(arg_1),             // dirfd
+                                            std::bit_cast<const char*>(arg_2),   // pathname
+                                            std::bit_cast<char* const*>(arg_3),  // argv
+                                            std::bit_cast<char* const*>(arg_4),  // envp
+                                            static_cast<int>(arg_5)));           // flags
 }
 
 inline long RunGuestSyscall___NR_faccessat(long arg_1, long arg_2, long arg_3) {

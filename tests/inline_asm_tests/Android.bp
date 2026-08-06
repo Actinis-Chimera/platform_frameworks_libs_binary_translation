@@ -76,6 +76,7 @@ filegroup {
         "comprehensive/arm64/base/adr_test.cc",
         "comprehensive/arm64/base/ands_test.cc",
         "comprehensive/arm64/base/asr_test.cc",
+        "comprehensive/arm64/base/barrier_test.cc",
         "comprehensive/arm64/base/bics_test.cc",
         "comprehensive/arm64/base/bitfield_test.cc",
         "comprehensive/arm64/base/branch_test.cc",

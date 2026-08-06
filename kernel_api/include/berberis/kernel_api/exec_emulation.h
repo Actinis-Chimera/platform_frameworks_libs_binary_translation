@@ -25,6 +25,12 @@ char** DemangleGuestEnvp(char** dst, char** envp);
 
 int ExecveForGuest(const char* filename, char* const argv[], char* const envp[]);
 
+int ExecveatForGuest(int dirfd,
+                     const char* pathname,
+                     char* const argv[],
+                     char* const envp[],
+                     int flags);
+
 }  // namespace berberis
 
 #endif  // BERBERIS_KERNEL_API_EXEC_EMULATION_H_
