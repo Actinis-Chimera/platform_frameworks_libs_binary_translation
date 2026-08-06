@@ -77,6 +77,38 @@ TEST(Arm64InsnTest, VIXL_TEST_DISABLE(Ldxrh_Stxrh)) {
   EXPECT_EQ(val, 0x5678U);
 }
 
+// --- CLREX (Clear Exclusive) ---
+
+TEST(Arm64InsnTest, Ldxr_Clrex_Stxr_64) {
+  constexpr auto kLdxr64 = ASM_INSN_WRAP_FUNC_R_EARLYCLOBBER_RES_RR_ARG_MEMORY("ldxr %x0, [%x2]");
+  constexpr auto kClrex = ASM_INSN_WRAP_FUNC_EARLY_CLOBBER_R_RES_R_ARG(
+      "clrex\n\t"
+      "mov %x0, %x1");
+  constexpr auto kStxr64 =
+      ASM_INSN_WRAP_FUNC_R_EARLYCLOBBER_RES_RR_ARG_MEMORY("stxr %w0, %x1, [%x2]");
+  uint64_t val = 0x1122'3344'5566'7788ULL;
+
+  EXPECT_EQ(kLdxr64(0ULL, &val), 0x1122'3344'5566'7788ULL);
+  EXPECT_EQ(kClrex(42ULL), 42ULL);
+  EXPECT_EQ(kStxr64(0xaabb'ccdd'1234'5678ULL, &val), 1U);
+  EXPECT_EQ(val, 0x1122'3344'5566'7788ULL);
+}
+
+TEST(Arm64InsnTest, Ldxr_Clrex_Stxr_32) {
+  constexpr auto kLdxr32 = ASM_INSN_WRAP_FUNC_R_EARLYCLOBBER_RES_RR_ARG_MEMORY("ldxr %w0, [%x2]");
+  constexpr auto kClrex = ASM_INSN_WRAP_FUNC_EARLY_CLOBBER_R_RES_R_ARG(
+      "clrex\n\t"
+      "mov %x0, %x1");
+  constexpr auto kStxr32 =
+      ASM_INSN_WRAP_FUNC_R_EARLYCLOBBER_RES_RR_ARG_MEMORY("stxr %w0, %w1, [%x2]");
+  uint32_t val = 0x1234'5678U;
+
+  EXPECT_EQ(kLdxr32(0U, &val), 0x1234'5678ULL);
+  EXPECT_EQ(kClrex(42ULL), 42ULL);
+  EXPECT_EQ(kStxr32(0xdead'beefU, &val), 1U);
+  EXPECT_EQ(val, 0x1234'5678U);
+}
+
 // --- LDAXR and STLXR (Load-Acquire / Store-Release Exclusive Register) ---
 
 TEST(Arm64InsnTest, VIXL_TEST_DISABLE(Ldaxr_Stlxr_64)) {

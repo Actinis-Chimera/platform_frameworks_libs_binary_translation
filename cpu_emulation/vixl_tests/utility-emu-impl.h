@@ -903,6 +903,16 @@ class VixlInstruction<"cinv"> {
 };
 
 template <>
+class VixlInstruction<"clrex"> {
+ public:
+  static decltype(auto) operator()(auto&& assembler) { return assembler.Clrex(); }
+  static decltype(auto) operator()(auto&& assembler, uint64_t imm4) {
+    VIXL_ASSERT((imm4 >> 4) == 0ULL);
+    return assembler.clrex(static_cast<int>(imm4));
+  }
+};
+
+template <>
 class VixlInstruction<"dmb"> {
  public:
   static decltype(auto) operator()(auto&& assembler,
