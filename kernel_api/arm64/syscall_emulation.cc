@@ -49,13 +49,6 @@ int FstatatForGuest(int dirfd, const char* path, struct stat* buf, int flags) {
   return syscall(__NR_newfstatat, dirfd, real_path ? real_path : path, buf, flags);
 }
 
-long RunGuestSyscall___NR_execveat(long arg_1, long arg_2, long arg_3, long arg_4, long arg_5) {
-  UNUSED(arg_1, arg_2, arg_3, arg_4, arg_5);
-  TRACE("unimplemented syscall __NR_execveat");
-  errno = ENOSYS;
-  return -1;
-}
-
 // This needs to be implemented only in arm64->x86_64 translation since it has different names:
 // sys_fadvise64_64 on arm64 but sys_fadvise64 on x86_64, thus not being generated automatically
 
