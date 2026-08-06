@@ -110,13 +110,6 @@ long RunGuestSyscall___NR_epoll_wait(long arg_1, long arg_2, long arg_3, long ar
   return RunGuestSyscall___NR_epoll_pwait(arg_1, arg_2, arg_3, arg_4, 0L, 0L);
 }
 
-long RunGuestSyscall___NR_execveat(long arg_1, long arg_2, long arg_3, long arg_4, long arg_5) {
-  UNUSED(arg_1, arg_2, arg_3, arg_4, arg_5);
-  TRACE("unimplemented syscall __NR_execveat");
-  errno = ENOSYS;
-  return -1;
-}
-
 long RunGuestSyscall___NR_fcntl64(long arg_1, long arg_2, long arg_3) {
   return berberis::GuestFcntl(arg_1, arg_2, arg_3);
 }
