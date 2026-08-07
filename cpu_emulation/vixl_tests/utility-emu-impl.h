@@ -225,12 +225,10 @@ SUPPORT_INSTRUCTION(ld4r, Ld4r);
 SUPPORT_INSTRUCTION(ldnp, Ldnp);
 SUPPORT_INSTRUCTION(ldp, Ldp);
 SUPPORT_INSTRUCTION(ldpsw, Ldpsw);
-SUPPORT_INSTRUCTION(ldr, Ldr);
 SUPPORT_INSTRUCTION(ldrb, Ldrb);
 SUPPORT_INSTRUCTION(ldrh, Ldrh);
 SUPPORT_INSTRUCTION(ldrsb, Ldrsb);
 SUPPORT_INSTRUCTION(ldrsh, Ldrsh);
-SUPPORT_INSTRUCTION(ldrsw, Ldrsw);
 SUPPORT_INSTRUCTION(ldadd, Ldadd);
 SUPPORT_INSTRUCTION(ldadda, Ldadda);
 SUPPORT_INSTRUCTION(ldaddab, Ldaddab);
@@ -370,7 +368,6 @@ SUPPORT_INSTRUCTION(not, Not);
 SUPPORT_INSTRUCTION(pmul, Pmul);
 SUPPORT_INSTRUCTION(pmull, Pmull);
 SUPPORT_INSTRUCTION(pmull2, Pmull2);
-SUPPORT_INSTRUCTION(prfm, Prfm);
 SUPPORT_INSTRUCTION(prfum, prfum);
 SUPPORT_INSTRUCTION(raddhn, Raddhn);
 SUPPORT_INSTRUCTION(raddhn2, Raddhn2);
@@ -781,6 +778,14 @@ SUPPORT_COND_BRANCH(vc, vc);
 SUPPORT_COND_BRANCH(vs, vs);
 
 template <>
+class VixlInstruction<".word"> {
+ public:
+  static decltype(auto) operator()(auto&& assembler, uint64_t imm32) {
+    assembler.dc32(static_cast<uint32_t>(imm32));
+  }
+};
+
+template <>
 class VixlInstruction<"adr"> {
  public:
   static decltype(auto) operator()(auto&& assembler, const auto& rd, vixl::aarch64::Label* label) {
@@ -968,6 +973,42 @@ class VixlInstruction<"isb"> {
 };
 
 template <>
+class VixlInstruction<"ldr"> {
+ public:
+  static decltype(auto) operator()(auto&& assembler,
+                                   const auto& rt,
+                                   const vixl::aarch64::MemOperand& src) {
+    return assembler.Ldr(rt, src);
+  }
+  static decltype(auto) operator()(auto&& assembler, const auto& rt, vixl::aarch64::Label* label) {
+    VIXL_ASSERT(label->IsBound());
+    int64_t offset_bytes =
+        static_cast<int64_t>(assembler.template GetLabelAddress<uintptr_t>(label)) -
+        static_cast<int64_t>(assembler.template GetCursorAddress<uintptr_t>());
+    VIXL_ASSERT((offset_bytes & 3) == 0);
+    assembler.ldr(rt, offset_bytes >> 2);
+  }
+};
+
+template <>
+class VixlInstruction<"ldrsw"> {
+ public:
+  static decltype(auto) operator()(auto&& assembler,
+                                   const auto& rt,
+                                   const vixl::aarch64::MemOperand& src) {
+    return assembler.Ldrsw(rt, src);
+  }
+  static decltype(auto) operator()(auto&& assembler, const auto& rt, vixl::aarch64::Label* label) {
+    VIXL_ASSERT(label->IsBound());
+    int64_t offset_bytes =
+        static_cast<int64_t>(assembler.template GetLabelAddress<uintptr_t>(label)) -
+        static_cast<int64_t>(assembler.template GetCursorAddress<uintptr_t>());
+    VIXL_ASSERT((offset_bytes & 3) == 0);
+    assembler.ldrsw(rt, offset_bytes >> 2);
+  }
+};
+
+template <>
 class VixlInstruction<"movk"> {
  public:
   static decltype(auto) operator()(auto&& assembler,
@@ -1027,6 +1068,26 @@ class VixlInstruction<"movz"> {
   }
   static decltype(auto) operator()(auto&& assembler, const auto& rd, uint64_t imm) {
     return assembler.movz(rd, imm);
+  }
+};
+
+template <>
+class VixlInstruction<"prfm"> {
+ public:
+  static decltype(auto) operator()(auto&& assembler,
+                                   vixl::aarch64::PrefetchOperation op,
+                                   const vixl::aarch64::MemOperand& addr) {
+    return assembler.Prfm(op, addr);
+  }
+  static decltype(auto) operator()(auto&& assembler,
+                                   vixl::aarch64::PrefetchOperation op,
+                                   vixl::aarch64::Label* label) {
+    VIXL_ASSERT(label->IsBound());
+    int64_t offset_bytes =
+        static_cast<int64_t>(assembler.template GetLabelAddress<uintptr_t>(label)) -
+        static_cast<int64_t>(assembler.template GetCursorAddress<uintptr_t>());
+    VIXL_ASSERT((offset_bytes & 3) == 0);
+    assembler.prfm(op, offset_bytes >> 2);
   }
 };
 
@@ -2105,7 +2166,7 @@ class InterpretArmGenCode {
 
   template <StringLiteral kOperand>
   static constexpr auto TryGetImmediate() {
-    if constexpr (constexpr auto kValue = NumberAfterPrefix<kOperand, uint64_t, "#">();
+    if constexpr (constexpr auto kValue = NumberAfterPrefix<kOperand, uint64_t, "#", "">();
                   kValue.has_value() && std::string_view{kValue->suffix} == "") {
       return std::tuple{kValue->value};
     } else if constexpr (kOperand.value[0] == '#') {
@@ -2210,7 +2271,8 @@ class InterpretArmGenCode {
   template <StringLiteral kOperand>
   auto TryGetLabel() {
     if constexpr (constexpr auto kLabel = NumberAfterPrefix<kOperand, unsigned>();
-                  kLabel.has_value()) {
+                  kLabel.has_value() &&
+                  (kLabel->suffix.value[0] == 'b' || kLabel->suffix.value[0] == 'f')) {
       static_assert(kLabel->value < kMaxLabels);
       constexpr int64_t offset = ParseLabelSuffix<kLabel->suffix>();
       if constexpr (offset == 0) {
