@@ -31,30 +31,31 @@ namespace {
 // --- HINT Instructions ---
 
 TEST(Arm64InsnTest, Hint_Nop) {
-  constexpr auto kHint0 = ASM_INSN_WRAP_FUNC_R_RES_R_ARG(
+  constexpr auto kHint0 = ASM_INSN_WRAP_FUNC_EARLY_CLOBBER_R_RES_R_ARG(
       "hint #0\n\t"  // NOP.
       "mov %x0, %x1");
   EXPECT_EQ(kHint0(42ULL), 42ULL);
 }
 
 TEST(Arm64InsnTest, VIXL_TEST_DISABLE(Hint_Yield)) {
-  constexpr auto kHint1 = ASM_INSN_WRAP_FUNC_R_RES_R_ARG(
+  constexpr auto kHint1 = ASM_INSN_WRAP_FUNC_EARLY_CLOBBER_R_RES_R_ARG(
       "hint #1\n\t"  // YIELD.
       "mov %x0, %x1");
   EXPECT_EQ(kHint1(100ULL), 100ULL);
 }
 
 TEST(Arm64InsnTest, VIXL_TEST_DISABLE(Hint_Sev)) {
-  constexpr auto kHint4 = ASM_INSN_WRAP_FUNC_R_RES_R_ARG(
+  constexpr auto kHint4 = ASM_INSN_WRAP_FUNC_EARLY_CLOBBER_R_RES_R_ARG(
       "hint #4\n\t"  // SEV.
       "mov %x0, %x1");
   EXPECT_EQ(kHint4(400ULL), 400ULL);
 }
 
 TEST(Arm64InsnTest, VIXL_TEST_DISABLE(Hint_Sevl)) {
-  constexpr auto kHint5 = ASM_INSN_WRAP_FUNC_R_RES_R_ARG(
+  constexpr auto kHint5 = ASM_INSN_WRAP_FUNC_EARLY_CLOBBER_R_RES_R_ARG(
       "hint #5\n\t"  // SEVL.
       "mov %x0, %x1");
   EXPECT_EQ(kHint5(500ULL), 500ULL);
 }
+
 }  // namespace
