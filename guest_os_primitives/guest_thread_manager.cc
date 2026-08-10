@@ -198,8 +198,6 @@ GuestThread* AttachCurrentThread(bool register_dtor, bool* attached) {
   // The following code is not reentrant!
   ScopedSignalBlocker signal_blocker;
 
-  ResetGuestThreadManagerIfHostForkDetected();
-
   pid_t tid = GettidSyscall();
   GuestThread* thread = GuestThreadMap::GetInstance()->FindThread(tid);
   if (thread) {
@@ -207,6 +205,8 @@ GuestThread* AttachCurrentThread(bool register_dtor, bool* attached) {
     *attached = false;
     return thread;
   }
+
+  ResetGuestThreadManagerIfHostForkDetected();
 
   // Copy host stack size attributes.
   size_t stack_size;
