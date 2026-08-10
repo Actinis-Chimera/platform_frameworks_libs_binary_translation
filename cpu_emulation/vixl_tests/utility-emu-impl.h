@@ -141,6 +141,7 @@ SUPPORT_INSTRUCTION(csetm, Csetm);
 SUPPORT_INSTRUCTION(csinc, Csinc);
 SUPPORT_INSTRUCTION(csinv, Csinv);
 SUPPORT_INSTRUCTION(csneg, Csneg);
+SUPPORT_INSTRUCTION(dc, Dc);
 SUPPORT_INSTRUCTION(dup, Dup);
 SUPPORT_INSTRUCTION(ext, Ext);
 SUPPORT_INSTRUCTION(extr, Extr);
@@ -211,6 +212,7 @@ SUPPORT_INSTRUCTION(frsqrte, Frsqrte);
 SUPPORT_INSTRUCTION(frsqrts, Frsqrts);
 SUPPORT_INSTRUCTION(fsqrt, Fsqrt);
 SUPPORT_INSTRUCTION(fsub, Fsub);
+SUPPORT_INSTRUCTION(ic, Ic);
 SUPPORT_INSTRUCTION(ins, Mov);
 SUPPORT_INSTRUCTION(ld1, Ld1);
 SUPPORT_INSTRUCTION(ld1r, Ld1r);
@@ -897,6 +899,16 @@ class VixlInstruction<"cinv"> {
                                    const auto& rn,
                                    vixl::aarch64::Condition cond) {
     return assembler.Csinv(rd, rn, rn, vixl::aarch64::InvertCondition(cond));
+  }
+};
+
+template <>
+class VixlInstruction<"clrex"> {
+ public:
+  static decltype(auto) operator()(auto&& assembler) { return assembler.Clrex(); }
+  static decltype(auto) operator()(auto&& assembler, uint64_t imm4) {
+    VIXL_ASSERT((imm4 >> 4) == 0ULL);
+    return assembler.clrex(static_cast<int>(imm4));
   }
 };
 
@@ -1692,6 +1704,14 @@ class InterpretArmGenCode {
       return std::tuple{vixl::aarch64::OuterShareable, vixl::aarch64::BarrierWrites};
     } else if constexpr (std::string_view(kOperand) == "oshld") {
       return std::tuple{vixl::aarch64::OuterShareable, vixl::aarch64::BarrierReads};
+    } else if constexpr (std::string_view(kOperand) == "cvac") {
+      return std::tuple{vixl::aarch64::CVAC};
+    } else if constexpr (std::string_view(kOperand) == "cvau") {
+      return std::tuple{vixl::aarch64::CVAU};
+    } else if constexpr (std::string_view(kOperand) == "civac") {
+      return std::tuple{vixl::aarch64::CIVAC};
+    } else if constexpr (std::string_view(kOperand) == "ivau") {
+      return std::tuple{vixl::aarch64::IVAU};
     } else {
       return std::monostate{};
     }

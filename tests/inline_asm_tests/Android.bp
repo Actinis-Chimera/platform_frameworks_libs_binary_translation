@@ -121,6 +121,7 @@ filegroup {
         "comprehensive/arm64/base/subs_test.cc",
         "comprehensive/arm64/base/svc_test.cc",
         "comprehensive/arm64/base/swp_test.cc",
+        "comprehensive/arm64/base/system_test.cc",
         "comprehensive/arm64/base/tst_test.cc",
         "comprehensive/arm64/base/ubfm_test.cc",
         "comprehensive/arm64/base/umaddl_umnegl_umsubl_umulh_test.cc",
