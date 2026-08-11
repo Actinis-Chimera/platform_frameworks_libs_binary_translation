@@ -701,8 +701,12 @@
         std::tuple{reinterpret_cast<uint64_t>(ptr)});                          \
   }
 
-#define ASM_INSN_WRAP_FUNC_RR_EARLYCLOBBER_RES_R_ARG_MEMORY(ASM) \
-  ASM_INSN_WRAP_FUNC_XX_RES_R_ARG_MEMORY(ASM)
+#define ASM_INSN_WRAP_FUNC_RR_EARLYCLOBBER_RES_R_ARG_MEMORY(ASM)                 \
+  [](auto* ptr) {                                                                \
+    using T = std::remove_reference_t<decltype(*ptr)>;                           \
+    return berberis::InterpretArm<ASM, "=&r:=&r:r", "memory", std::tuple<T, T>>( \
+        std::tuple{reinterpret_cast<uint64_t>(ptr)});                            \
+  }
 
 #define ASM_INSN_WRAP_FUNC_XX_RES_R_ARG_MEMORY(ASM)                                          \
   [](auto* ptr) -> std::tuple<uint64_t, uint64_t> {                                          \
@@ -722,14 +726,17 @@
         std::tuple{arg1, arg2, reinterpret_cast<uint64_t>(ptr)}));                              \
   }
 
-#define ASM_INSN_WRAP_FUNC_R_EARLYCLOBBER_RES_RR_ARG_MEMORY(ASM)                              \
-  [](auto arg, auto* ptr) -> uint64_t {                                                       \
-    return std::get<0>(berberis::InterpretArm<ASM, "=r:r:r", "memory", std::tuple<uint64_t>>( \
-        std::tuple{arg, reinterpret_cast<uint64_t>(ptr)}));                                   \
+#define ASM_INSN_WRAP_FUNC_R_EARLYCLOBBER_RES_RR_ARG_MEMORY(ASM)                               \
+  [](auto arg, auto* ptr) -> uint64_t {                                                        \
+    return std::get<0>(berberis::InterpretArm<ASM, "=&r:r:r", "memory", std::tuple<uint64_t>>( \
+        std::tuple{arg, reinterpret_cast<uint64_t>(ptr)}));                                    \
   }
 
-#define ASM_INSN_WRAP_FUNC_R_EARLYCLOBBER_RES_RRR_ARG_MEMORY(ASM) \
-  ASM_INSN_WRAP_FUNC_R_RES_RRR_ARG_MEMORY(ASM)
+#define ASM_INSN_WRAP_FUNC_R_EARLYCLOBBER_RES_RRR_ARG_MEMORY(ASM)                                \
+  [](auto arg1, auto arg2, auto* ptr) {                                                          \
+    return std::get<0>(berberis::InterpretArm<ASM, "=&r:r:r:r", "memory", std::tuple<uint32_t>>( \
+        std::tuple{arg1, arg2, reinterpret_cast<uint64_t>(ptr)}));                               \
+  }
 
 #define ASM_INSN_WRAP_FUNC_RR_RES_RRRRR_ARG_CLOBBER(ASM, CLOBBERS)                       \
   [](auto arg1, auto arg2, auto arg3, auto arg4, auto* ptr)                              \
