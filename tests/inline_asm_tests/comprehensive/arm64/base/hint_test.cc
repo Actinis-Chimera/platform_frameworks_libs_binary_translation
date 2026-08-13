@@ -58,4 +58,18 @@ TEST(Arm64InsnTest, VIXL_TEST_DISABLE(Hint_Sevl)) {
   EXPECT_EQ(kHint5(500ULL), 500ULL);
 }
 
+TEST(Arm64InsnTest, Hint_Csdb_20) {
+  constexpr auto kHint20 = ASM_INSN_WRAP_FUNC_EARLY_CLOBBER_R_RES_R_ARG(
+      "hint #20\n\t"  // CSDB hint (> 5), decodes as kNop.
+      "mov %x0, %x1");
+  EXPECT_EQ(kHint20(200ULL), 200ULL);
+}
+
+TEST(Arm64InsnTest, Hint_Unallocated_32) {
+  constexpr auto kHint32 = ASM_INSN_WRAP_FUNC_EARLY_CLOBBER_R_RES_R_ARG(
+      "hint #32\n\t"  // Unallocated hint (> 5), decodes as kNop.
+      "mov %x0, %x1");
+  EXPECT_EQ(kHint32(320ULL), 320ULL);
+}
+
 }  // namespace

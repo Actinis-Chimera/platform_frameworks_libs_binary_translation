@@ -370,6 +370,8 @@ SUPPORT_INSTRUCTION(not, Not);
 SUPPORT_INSTRUCTION(pmul, Pmul);
 SUPPORT_INSTRUCTION(pmull, Pmull);
 SUPPORT_INSTRUCTION(pmull2, Pmull2);
+SUPPORT_INSTRUCTION(prfm, Prfm);
+SUPPORT_INSTRUCTION(prfum, prfum);
 SUPPORT_INSTRUCTION(raddhn, Raddhn);
 SUPPORT_INSTRUCTION(raddhn2, Raddhn2);
 SUPPORT_INSTRUCTION(rbit, Rbit);
@@ -1712,6 +1714,42 @@ class InterpretArmGenCode {
       return std::tuple{vixl::aarch64::CIVAC};
     } else if constexpr (std::string_view(kOperand) == "ivau") {
       return std::tuple{vixl::aarch64::IVAU};
+    } else if constexpr (std::string_view(kOperand) == "pldl1keep") {
+      return std::tuple{vixl::aarch64::PLDL1KEEP};
+    } else if constexpr (std::string_view(kOperand) == "pldl1strm") {
+      return std::tuple{vixl::aarch64::PLDL1STRM};
+    } else if constexpr (std::string_view(kOperand) == "pldl2keep") {
+      return std::tuple{vixl::aarch64::PLDL2KEEP};
+    } else if constexpr (std::string_view(kOperand) == "pldl2strm") {
+      return std::tuple{vixl::aarch64::PLDL2STRM};
+    } else if constexpr (std::string_view(kOperand) == "pldl3keep") {
+      return std::tuple{vixl::aarch64::PLDL3KEEP};
+    } else if constexpr (std::string_view(kOperand) == "pldl3strm") {
+      return std::tuple{vixl::aarch64::PLDL3STRM};
+    } else if constexpr (std::string_view(kOperand) == "plil1keep") {
+      return std::tuple{vixl::aarch64::PLIL1KEEP};
+    } else if constexpr (std::string_view(kOperand) == "plil1strm") {
+      return std::tuple{vixl::aarch64::PLIL1STRM};
+    } else if constexpr (std::string_view(kOperand) == "plil2keep") {
+      return std::tuple{vixl::aarch64::PLIL2KEEP};
+    } else if constexpr (std::string_view(kOperand) == "plil2strm") {
+      return std::tuple{vixl::aarch64::PLIL2STRM};
+    } else if constexpr (std::string_view(kOperand) == "plil3keep") {
+      return std::tuple{vixl::aarch64::PLIL3KEEP};
+    } else if constexpr (std::string_view(kOperand) == "plil3strm") {
+      return std::tuple{vixl::aarch64::PLIL3STRM};
+    } else if constexpr (std::string_view(kOperand) == "pstl1keep") {
+      return std::tuple{vixl::aarch64::PSTL1KEEP};
+    } else if constexpr (std::string_view(kOperand) == "pstl1strm") {
+      return std::tuple{vixl::aarch64::PSTL1STRM};
+    } else if constexpr (std::string_view(kOperand) == "pstl2keep") {
+      return std::tuple{vixl::aarch64::PSTL2KEEP};
+    } else if constexpr (std::string_view(kOperand) == "pstl2strm") {
+      return std::tuple{vixl::aarch64::PSTL2STRM};
+    } else if constexpr (std::string_view(kOperand) == "pstl3keep") {
+      return std::tuple{vixl::aarch64::PSTL3KEEP};
+    } else if constexpr (std::string_view(kOperand) == "pstl3strm") {
+      return std::tuple{vixl::aarch64::PSTL3STRM};
     } else {
       return std::monostate{};
     }

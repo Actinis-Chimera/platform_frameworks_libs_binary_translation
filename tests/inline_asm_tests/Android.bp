@@ -109,6 +109,7 @@ filegroup {
         "comprehensive/arm64/base/mul_test.cc",
         "comprehensive/arm64/base/mvn_test.cc",
         "comprehensive/arm64/base/neg_test.cc",
+        "comprehensive/arm64/base/prefetch_test.cc",
         "comprehensive/arm64/base/rbit_test.cc",
         "comprehensive/arm64/base/rev_ror_test.cc",
         "comprehensive/arm64/base/sbc_test.cc",
