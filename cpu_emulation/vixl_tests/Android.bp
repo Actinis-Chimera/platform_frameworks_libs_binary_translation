@@ -16,6 +16,29 @@ package {
     default_applicable_licenses: ["Android-Apache-2.0"],
 }
 
+cc_library_host_shared {
+    name: "libberberis_vixl_executor_bridge",
+    defaults: ["berberis_arm64_defaults"],
+    srcs: [
+        "vixl_executor.cc",
+    ],
+    header_libs: [
+        "libberberis_guest_state_arm_or_arm64_headers",
+    ],
+    shared_libs: [
+        "liblog",
+    ],
+    static_libs: [
+        "libvixld",
+    ],
+    cppflags: [
+        "-DVIXL_DEBUG",
+        "-DVIXL_INCLUDE_SIMULATOR_AARCH64",
+        "-DVIXL_INCLUDE_TARGET_A64",
+    ],
+    version_script: "libberberis_vixl_executor_bridge.map",
+}
+
 cc_test_host {
     name: "berberis_vixl_tests",
     defaults: ["berberis_arm64_defaults"],
