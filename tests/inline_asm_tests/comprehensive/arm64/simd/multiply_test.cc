@@ -73,7 +73,21 @@ TEST(Arm64InsnTest, MulAddF64x2) {
   ASSERT_EQ(AsmFmla(arg1, arg2, arg3), MakeF64x2(5.0f, 5.0f));
 }
 
-TEST(Arm64InsnTest, VIXL_TEST_DISABLE(MulExtendedF32IndexedElem)) {
+// --- FMULX / FMUL (scalar, element) ---
+// Enabled on VIXL with early-clobber to avoid the upstream VIXL simulator in-place register
+// aliasing bug.
+TEST(Arm64InsnTest, MulExtendedF32IndexedElem) {
+  constexpr auto AsmFmulx =
+      ASM_INSN_WRAP_FUNC_EARLY_CLOBBER_W_RES_WX_ARG("fmulx %s0, %s1, %2.s[2]");
+  __uint128_t arg1 = MakeF32x4(2.0f, 3.0f, 5.0f, 7.0f);
+  __uint128_t arg2 = MakeF32x4(11.0f, 13.0f, 17.0f, 19.0f);
+  ASSERT_EQ(AsmFmulx(arg1, arg2), std::bit_cast<uint32_t>(34.0f));
+}
+
+// Disabled on VIXL: standard output constraint without early-clobber allows destination/source
+// register collisions which triggers the upstream VIXL simulator aliasing bug (clearing dst before
+// reading src2).
+TEST(Arm64InsnTest, VIXL_TEST_DISABLE(MulExtendedF32IndexedElem_NoEarlyClobber)) {
   constexpr auto AsmFmulx = ASM_INSN_WRAP_FUNC_W_RES_WX_ARG("fmulx %s0, %s1, %2.s[2]");
   __uint128_t arg1 = MakeF32x4(2.0f, 3.0f, 5.0f, 7.0f);
   __uint128_t arg2 = MakeF32x4(11.0f, 13.0f, 17.0f, 19.0f);
@@ -94,14 +108,35 @@ TEST(Arm64InsnTest, MulExtendedF32x4IndexedElem) {
   ASSERT_EQ(AsmFmulx(arg1, arg2), MakeF32x4(34.0f, 51.0f, 85.0f, 119.0f));
 }
 
-TEST(Arm64InsnTest, VIXL_TEST_DISABLE(MulExtendedF64IndexedElem)) {
+TEST(Arm64InsnTest, MulExtendedF64IndexedElem) {
+  constexpr auto AsmFmulx =
+      ASM_INSN_WRAP_FUNC_EARLY_CLOBBER_W_RES_WX_ARG("fmulx %d0, %d1, %2.d[1]");
+  __uint128_t arg1 = MakeF64x2(2.0, 3.0);
+  __uint128_t arg2 = MakeF64x2(5.0, 4.0);
+  ASSERT_EQ(AsmFmulx(arg1, arg2), std::bit_cast<uint64_t>(8.0));
+}
+
+// Disabled on VIXL: standard output constraint without early-clobber allows destination/source
+// register collisions which triggers the upstream VIXL simulator aliasing bug (clearing dst before
+// reading src2).
+TEST(Arm64InsnTest, VIXL_TEST_DISABLE(MulExtendedF64IndexedElem_NoEarlyClobber)) {
   constexpr auto AsmFmulx = ASM_INSN_WRAP_FUNC_W_RES_WX_ARG("fmulx %d0, %d1, %2.d[1]");
   __uint128_t arg1 = MakeF64x2(2.0, 3.0);
   __uint128_t arg2 = MakeF64x2(5.0, 4.0);
   ASSERT_EQ(AsmFmulx(arg1, arg2), std::bit_cast<uint64_t>(8.0));
 }
 
-TEST(Arm64InsnTest, VIXL_TEST_DISABLE(MulF32IndexedElem)) {
+TEST(Arm64InsnTest, MulF32IndexedElem) {
+  constexpr auto AsmFmul = ASM_INSN_WRAP_FUNC_EARLY_CLOBBER_W_RES_WX_ARG("fmul %s0, %s1, %2.s[2]");
+  __uint128_t arg1 = MakeF32x4(2.0f, 3.0f, 5.0f, 7.0f);
+  __uint128_t arg2 = MakeF32x4(11.0f, 13.0f, 17.0f, 19.0f);
+  ASSERT_EQ(AsmFmul(arg1, arg2), std::bit_cast<uint32_t>(34.0f));
+}
+
+// Disabled on VIXL: standard output constraint without early-clobber allows destination/source
+// register collisions which triggers the upstream VIXL simulator aliasing bug (clearing dst before
+// reading src2).
+TEST(Arm64InsnTest, VIXL_TEST_DISABLE(MulF32IndexedElem_NoEarlyClobber)) {
   constexpr auto AsmFmul = ASM_INSN_WRAP_FUNC_W_RES_WX_ARG("fmul %s0, %s1, %2.s[2]");
   __uint128_t arg1 = MakeF32x4(2.0f, 3.0f, 5.0f, 7.0f);
   __uint128_t arg2 = MakeF32x4(11.0f, 13.0f, 17.0f, 19.0f);
@@ -122,7 +157,17 @@ TEST(Arm64InsnTest, MulF32x4ByScalar) {
   ASSERT_EQ(res, MakeF32x4(18.0f, 27.0f, 36.0f, 45.0f));
 }
 
-TEST(Arm64InsnTest, VIXL_TEST_DISABLE(MulF64IndexedElem)) {
+TEST(Arm64InsnTest, MulF64IndexedElem) {
+  constexpr auto AsmFmul = ASM_INSN_WRAP_FUNC_EARLY_CLOBBER_W_RES_WX_ARG("fmul %d0, %d1, %2.d[1]");
+  __uint128_t arg1 = MakeF64x2(2.0, 3.0);
+  __uint128_t arg2 = MakeF64x2(5.0, 4.0);
+  ASSERT_EQ(AsmFmul(arg1, arg2), std::bit_cast<uint64_t>(8.0));
+}
+
+// Disabled on VIXL: standard output constraint without early-clobber allows destination/source
+// register collisions which triggers the upstream VIXL simulator aliasing bug (clearing dst before
+// reading src2).
+TEST(Arm64InsnTest, VIXL_TEST_DISABLE(MulF64IndexedElem_NoEarlyClobber)) {
   constexpr auto AsmFmul = ASM_INSN_WRAP_FUNC_W_RES_WX_ARG("fmul %d0, %d1, %2.d[1]");
   __uint128_t arg1 = MakeF64x2(2.0, 3.0);
   __uint128_t arg2 = MakeF64x2(5.0, 4.0);
