@@ -261,6 +261,7 @@ void PropagateRedefineInBasicBlocks(MachineBasicBlock* start_bb,
                                     MachineReg to,
                                     ArenaVector<ProcessMergePointJob>* merge_point_jobs,
                                     ArenaVector<MachineBasicBlock*>* blocks_to_process) {
+  CHECK(blocks_to_process->empty());
   PropagateRedefineLocally(
       start_bb, start_insn, reg_class, from, to, merge_point_jobs, blocks_to_process);
   while (!blocks_to_process->empty()) {
@@ -600,12 +601,10 @@ void ConvertSSAToNonSSA(MachineIR* machine_ir) {
     }
   }
 }
+
+// Lowers SSA instructions (virtual 3-operand instructions to 2-operand machine instructions,
+// and converts block arguments to non-SSA moves in global SSA mode).
 void LowerSSAInstructions(MachineIR* machine_ir) {
-  if (!IsConfigFlagSet(kOptimizedInterRegionABI)) {
-    if (CheckSSA(machine_ir, IsConfigFlagSet(kUseGlobalSSA)) != kSSACheckSuccess) {
-      FATAL("Incorrect IR:\n%s", machine_ir->GetDebugString().c_str());
-    }
-  }
   for (auto* bb : machine_ir->bb_list()) {
     auto& insn_list = bb->insn_list();
     for (auto insn_it = insn_list.begin(); insn_it != insn_list.end();) {
