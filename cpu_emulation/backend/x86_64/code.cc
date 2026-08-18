@@ -18,6 +18,7 @@
 
 #include "berberis/backend/common/machine_ir.h"
 #include "berberis/backend/x86_64/machine_ir.h"
+#include "berberis/base/algorithm.h"
 #include "berberis/base/checks.h"
 #include "berberis/device_arch_info/x86_64/device_arch_info.h"
 #include "berberis/guest_state/guest_addr.h"
@@ -389,6 +390,75 @@ bool MachineBasicBlock::operator==(const MachineBasicBlock& other) const {
   }
   if (!std::ranges::equal(
           insn_list_, other.insn_list_, [](const auto* a, const auto* b) { return *a == *b; })) {
+    return false;
+  }
+  return true;
+}
+
+MachineIR::MachineIR(Arena* arena, const MachineIR& other)
+    : num_bb_(other.num_bb_),
+      arena_(arena),
+      num_vreg_(other.num_vreg_),
+      num_arg_slots_(other.num_arg_slots_),
+      num_spill_slots_(other.num_spill_slots_),
+      bb_list_(arena),
+      contains_calls_(other.contains_calls_) {
+  if (other.bb_list().empty()) {
+    return;
+  }
+
+  ArenaVector<MachineBasicBlock*> bb_map(other.num_bb_, nullptr, arena);
+
+  for (const auto* src_bb : other.bb_list()) {
+    auto* new_bb = src_bb->Clone(arena);
+    bb_list_.push_back(new_bb);
+    bb_map.at(src_bb->id()) = new_bb;
+  }
+
+  // Fix up basic block references in cloned branch and recovery instructions.
+  for (auto* new_bb : bb_list_) {
+    for (auto* new_insn : new_bb->insn_list()) {
+      if (new_insn->opcode() == kMachineOpBranch) {
+        auto* branch = static_cast<Branch*>(new_insn);
+        if (branch->then_bb()) {
+          branch->set_then_bb(bb_map.at(branch->then_bb()->id()));
+        }
+      } else if (new_insn->opcode() == kMachineOpCondBranch) {
+        auto* cond_branch = static_cast<CondBranch*>(new_insn);
+        if (cond_branch->then_bb()) {
+          cond_branch->set_then_bb(bb_map.at(cond_branch->then_bb()->id()));
+        }
+        if (cond_branch->else_bb()) {
+          cond_branch->set_else_bb(bb_map.at(cond_branch->else_bb()->id()));
+        }
+      }
+      if (new_insn->recovery_bb()) {
+        new_insn->set_recovery_bb(bb_map.at(new_insn->recovery_bb()->id()));
+      }
+    }
+  }
+
+  // Clone edges.
+  for (const auto* src_bb : other.bb_list()) {
+    auto* new_src = bb_map.at(src_bb->id());
+    for (const auto* src_edge : src_bb->out_edges()) {
+      auto* new_dst = bb_map.at(src_edge->dst()->id());
+      AddEdge(new_src, new_dst);
+    }
+  }
+}
+
+bool MachineIR::operator==(const MachineIR& other) const {
+  if (this == &other) {
+    return true;
+  }
+  if (num_bb_ != other.num_bb_ || num_vreg_ != other.num_vreg_ ||
+      num_arg_slots_ != other.num_arg_slots_ || num_spill_slots_ != other.num_spill_slots_ ||
+      contains_calls_ != other.contains_calls_) {
+    return false;
+  }
+  if (!std::ranges::equal(
+          bb_list_, other.bb_list_, [](const auto* a, const auto* b) { return *a == *b; })) {
     return false;
   }
   return true;
