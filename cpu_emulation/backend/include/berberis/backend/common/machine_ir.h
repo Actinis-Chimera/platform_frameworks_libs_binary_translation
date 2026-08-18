@@ -201,6 +201,22 @@ class MachineRegKind {
   // TODO(b/232598137): Rename to IsUse.
   [[nodiscard]] constexpr bool IsInput() const { return access_ == kUse || access_ == kUseDef; }
 
+  [[nodiscard]] constexpr bool operator==(const MachineRegKind& other) const {
+    if (access_ != other.access_) {
+      return false;
+    }
+    if (reg_class_ == other.reg_class_) {
+      return true;
+    }
+    if (!reg_class_ || !other.reg_class_) {
+      return false;
+    }
+    // Register classes in Berberis are typically canonical singletons, but when comparing distinct
+    // instances (e.g. in tests), verify that both the register set and the operand size match.
+    return reg_class_->RegSize() == other.reg_class_->RegSize() &&
+           reg_class_->HasSameRegs(other.reg_class_);
+  }
+
  private:
   const MachineRegClass* reg_class_;
   enum StandardAccess access_;
@@ -261,6 +277,8 @@ class MachineInsn {
 
   void set_recovery_pc(GuestAddr pc) { recovery_info_.pc = pc; }
 
+  [[nodiscard]] virtual bool operator==(const MachineInsn& other) const;
+
  protected:
   MachineInsn(const MachineInsn&) = default;
   MachineInsn(const MachineInsn& insn, MachineReg* regs) : MachineInsn(insn) { regs_ = regs; }
@@ -281,6 +299,7 @@ class MachineInsn {
   friend class MachineIR;
   virtual MachineInsn* Clone(Arena* arena) const = 0;
   virtual ArenaList<MachineInsn*> Lower(Arena* arena) const = 0;
+  [[nodiscard]] virtual bool IsEqualSpecific(const MachineInsn& /*other*/) const { return true; }
   // We either recover by building explicit recovery blocks or by storing recovery pc.
   // TODO(b/200327919): Convert this to union? We'll need to know which one is used during
   // initialization and in has_side_effects.
@@ -423,6 +442,17 @@ class MachineBasicBlock {
   bool is_cold_;
 };
 
+[[nodiscard]] inline bool AreBasicBlocksEqual(const MachineBasicBlock* bb1,
+                                              const MachineBasicBlock* bb2) {
+  if (bb1 == bb2) {
+    return true;
+  }
+  if (!bb1 || !bb2) {
+    return false;
+  }
+  return bb1->id() == bb2->id();
+}
+
 using MachineBasicBlockList = ArenaList<MachineBasicBlock*>;
 
 class MachineIR {
@@ -536,6 +566,7 @@ class Branch final : public MachineInsn {
   Branch(const Branch&) = default;
   MachineInsn* Clone(Arena* arena) const override;
   MachineInsnList Lower(Arena* arena) const override;
+  [[nodiscard]] bool IsEqualSpecific(const MachineInsn& other) const override;
   const MachineBasicBlock* then_bb_;
 };
 
@@ -563,9 +594,10 @@ class CondBranch final : public MachineInsn {
   friend CondBranch* NewInArena<CondBranch, const CondBranch&>(
       Arena*,
       const CondBranch&);
-  CondBranch(const CondBranch&) = default;
+  CondBranch(const CondBranch&);
   MachineInsn* Clone(Arena* arena) const override;
   MachineInsnList Lower(Arena* arena) const override;
+  [[nodiscard]] bool IsEqualSpecific(const MachineInsn& other) const override;
   CodeEmitter::Condition cond_;
   const MachineBasicBlock* then_bb_;
   const MachineBasicBlock* else_bb_;
@@ -601,9 +633,10 @@ class Jump final : public MachineInsn {
 
  private:
   friend Jump* NewInArena<Jump, const Jump&>(Arena*, const Jump&);
-  Jump(const Jump&) = default;
+  Jump(const Jump&);
   MachineInsn* Clone(Arena* arena) const override;
   MachineInsnList Lower(Arena* arena) const override;
+  [[nodiscard]] bool IsEqualSpecific(const MachineInsn& other) const override;
   GuestAddr target_;
   Kind kind_;
   GuestAddr return_address_ = kNullGuestAddr;
@@ -642,6 +675,7 @@ class IndirectJump final : public MachineInsn {
   IndirectJump(const IndirectJump&);
   MachineInsn* Clone(Arena* arena) const override;
   MachineInsnList Lower(Arena* arena) const override;
+  [[nodiscard]] bool IsEqualSpecific(const MachineInsn& other) const override;
   Kind kind_;
   GuestAddr return_address_ = kNullGuestAddr;
   // Target and ABI outputs.

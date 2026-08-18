@@ -14,6 +14,8 @@
  * limitations under the License.
  */
 
+#include <algorithm>
+
 #include "berberis/backend/common/machine_ir.h"
 #include "berberis/backend/x86_64/machine_ir.h"
 #include "berberis/base/checks.h"
@@ -81,6 +83,18 @@ MachineInsnList Enter::Lower(Arena* arena) const {
   return {1, NewInArena<Enter, const Enter&>(arena, *this), arena};
 }
 
+bool MachineInsnX86_64::IsEqualSpecific(const MachineInsn& other) const {
+  const auto& other_insn_x86_64 = static_cast<const MachineInsnX86_64&>(other);
+  return x86_64_insn_info_.scale_ == other_insn_x86_64.x86_64_insn_info_.scale_ &&
+         x86_64_insn_info_.scale2_ == other_insn_x86_64.x86_64_insn_info_.scale2_ &&
+         x86_64_insn_info_.scale3_ == other_insn_x86_64.x86_64_insn_info_.scale3_ &&
+         x86_64_insn_info_.cond_ == other_insn_x86_64.x86_64_insn_info_.cond_ &&
+         x86_64_insn_info_.disp_ == other_insn_x86_64.x86_64_insn_info_.disp_ &&
+         x86_64_insn_info_.disp2_ == other_insn_x86_64.x86_64_insn_info_.disp2_ &&
+         x86_64_insn_info_.disp3_ == other_insn_x86_64.x86_64_insn_info_.disp3_ &&
+         x86_64_insn_info_.imm_ == other_insn_x86_64.x86_64_insn_info_.imm_;
+}
+
 }  // namespace x86_64
 
 const MachineOpcode Branch::kOpcode = kMachineOpBranch;
@@ -96,6 +110,11 @@ MachineInsn* Branch::Clone(Arena* arena) const {
 
 MachineInsnList Branch::Lower(Arena* arena) const {
   return {1, NewInArena<Branch, const Branch&>(arena, *this), arena};
+}
+
+bool Branch::IsEqualSpecific(const MachineInsn& other) const {
+  const auto& other_branch = static_cast<const Branch&>(other);
+  return AreBasicBlocksEqual(then_bb_, other_branch.then_bb_);
 }
 
 const MachineOpcode CondBranch::kOpcode = kMachineOpCondBranch;
@@ -114,12 +133,26 @@ CondBranch::CondBranch(Assembler::Condition cond,
       else_bb_(else_bb),
       eflags_(eflags) {}
 
+CondBranch::CondBranch(const CondBranch& other)
+    : MachineInsn(other, &eflags_),
+      cond_(other.cond_),
+      then_bb_(other.then_bb_),
+      else_bb_(other.else_bb_),
+      eflags_(other.eflags_) {}
+
 MachineInsn* CondBranch::Clone(Arena* arena) const {
   return NewInArena<CondBranch, const CondBranch&>(arena, *this);
 }
 
 MachineInsnList CondBranch::Lower(Arena* arena) const {
   return {1, NewInArena<CondBranch, const CondBranch&>(arena, *this), arena};
+}
+
+bool CondBranch::IsEqualSpecific(const MachineInsn& other) const {
+  const auto& other_cond_branch = static_cast<const CondBranch&>(other);
+  return cond_ == other_cond_branch.cond_ && eflags_ == other_cond_branch.eflags_ &&
+         AreBasicBlocksEqual(then_bb_, other_cond_branch.then_bb_) &&
+         AreBasicBlocksEqual(else_bb_, other_cond_branch.else_bb_);
 }
 
 Jump::Jump(GuestAddr target, Kind kind, GuestAddr return_address)
@@ -138,12 +171,26 @@ Jump::Jump(GuestAddr target, WithOptimizedABI, Kind kind, GuestAddr return_addre
   CHECK(kind == Kind::kCall || return_address == kNullGuestAddr);
 }
 
+Jump::Jump(const Jump& other)
+    : MachineInsn(other, args_),
+      target_(other.target_),
+      kind_(other.kind_),
+      return_address_(other.return_address_) {
+  std::copy(std::begin(other.args_), std::end(other.args_), std::begin(args_));
+}
+
 MachineInsn* Jump::Clone(Arena* arena) const {
   return NewInArena<Jump, const Jump&>(arena, *this);
 }
 
 MachineInsnList Jump::Lower(Arena* arena) const {
   return {1, NewInArena<Jump, const Jump&>(arena, *this), arena};
+}
+
+bool Jump::IsEqualSpecific(const MachineInsn& other) const {
+  const auto& other_jump = static_cast<const Jump&>(other);
+  return target_ == other_jump.target_ && kind_ == other_jump.kind_ &&
+         return_address_ == other_jump.return_address_;
 }
 
 IndirectJump::IndirectJump(MachineReg target, Kind kind, GuestAddr return_address)
@@ -172,9 +219,7 @@ IndirectJump::IndirectJump(MachineReg target, WithOptimizedABI, Kind kind, Guest
 
 IndirectJump::IndirectJump(const IndirectJump& insn)
     : MachineInsn(insn, regs_), kind_(insn.kind_), return_address_(insn.return_address_) {
-  for (size_t i = 0; i < arraysize(regs_); i++) {
-    regs_[i] = insn.regs_[i];
-  }
+  std::copy(std::begin(insn.regs_), std::end(insn.regs_), std::begin(regs_));
 }
 
 MachineInsn* IndirectJump::Clone(Arena* arena) const {
@@ -183,6 +228,12 @@ MachineInsn* IndirectJump::Clone(Arena* arena) const {
 
 MachineInsnList IndirectJump::Lower(Arena* arena) const {
   return {1, NewInArena<IndirectJump, const IndirectJump&>(arena, *this), arena};
+}
+
+bool IndirectJump::IsEqualSpecific(const MachineInsn& other) const {
+  const auto& other_indirect_jump = static_cast<const IndirectJump&>(other);
+  return kind_ == other_indirect_jump.kind_ &&
+         return_address_ == other_indirect_jump.return_address_;
 }
 
 const MachineOpcode Copy::kOpcode = kMachineOpCopy;
@@ -246,6 +297,39 @@ MachineInsn* PseudoDefReg::Clone(Arena* arena) const {
 
 MachineInsnList PseudoDefReg::Lower(Arena* arena) const {
   return {1, NewInArena<PseudoDefReg, const PseudoDefReg&>(arena, *this), arena};
+}
+
+bool MachineInsn::operator==(const MachineInsn& other) const {
+  if (this == &other) {
+    return true;
+  }
+  if (opcode_ != other.opcode_) {
+    return false;
+  }
+  if (num_reg_operands_ != other.num_reg_operands_) {
+    return false;
+  }
+  if (kind_ != other.kind_) {
+    return false;
+  }
+  if (recovery_info_.pc != other.recovery_info_.pc) {
+    return false;
+  }
+  if (!AreBasicBlocksEqual(recovery_info_.bb, other.recovery_info_.bb)) {
+    return false;
+  }
+  if ((reg_kinds_ == nullptr) != (other.reg_kinds_ == nullptr)) {
+    return false;
+  }
+  for (int i = 0; i < num_reg_operands_; ++i) {
+    if (regs_[i] != other.regs_[i]) {
+      return false;
+    }
+    if (reg_kinds_ && reg_kinds_[i] != other.reg_kinds_[i]) {
+      return false;
+    }
+  }
+  return IsEqualSpecific(other);
 }
 
 }  // namespace berberis
