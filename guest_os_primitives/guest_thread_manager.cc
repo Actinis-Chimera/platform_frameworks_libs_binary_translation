@@ -99,6 +99,9 @@ GuestThread* GetCurrentGuestThread() {
 }
 
 void ResetCurrentGuestThreadAfterFork(GuestThread* thread) {
+#if defined(__ANDROID__)
+  g_cached_pid.store(getpid(), std::memory_order_relaxed);
+#endif
   GuestThreadMap::GetInstance()->ResetThreadTable(GettidSyscall(), thread);
 #if defined(__BIONIC__)
   // Force (host) bionic to update cached tid if necessary
