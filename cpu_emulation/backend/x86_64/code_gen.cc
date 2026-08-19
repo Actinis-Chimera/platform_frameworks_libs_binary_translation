@@ -55,12 +55,25 @@ void GenCode(MachineIR* machine_ir, MachineCode* machine_code, const GenCodePara
   // Required unconditionally by RenameVRegs.
   RemoveCriticalEdges(machine_ir);
 
-  if (!IsConfigFlagSet(kUseGlobalSSA)) {
-    LowerSSAInstructions(machine_ir);
+  // In non-global SSA mode, validate local SSA invariants before optimization passes.
+  // Note: Optimized inter-region ABI does not comply with local SSA invariants (due to entry block
+  // register pre-allocations), so local CheckSSA is skipped.
+  // In global SSA mode, local CheckSSA is not run here because the full CheckSSA is performed after
+  // BuildSSA below.
+  if (!IsConfigFlagSet(kOptimizedInterRegionABI) && !IsConfigFlagSet(kUseGlobalSSA)) {
+    if (CheckSSA(machine_ir, false) != kSSACheckSuccess) {
+      FATAL("Incorrect IR:\n%s", machine_ir->GetDebugString().c_str());
+    }
   }
 
   if (!IsConfigFlagSet(kDisableHeavyOptimizations)) {
     MoveColdBlocksToEnd(machine_ir);
+    // RemoveLoopGuestContextAccesses breaks SSA (both locally and globally) by hoisting/sinking
+    // guest context accesses across block boundaries without updating SSA phi functions or
+    // maintaining dominance invariants. Therefore, it must run before BuildSSA. Furthermore, it
+    // only manipulates instructions without use_def operands (such as 2-operand mov instructions)
+    // which are natively SSA-compliant (kSSAMode == false) and have no virtual SSA siblings, so it
+    // can safely run on unlowered IR before BuildSSA.
     RemoveLoopGuestContextAccesses(machine_ir);
   }
 
@@ -70,18 +83,28 @@ void GenCode(MachineIR* machine_ir, MachineCode* machine_code, const GenCodePara
     // Build global SSA form where Phi functions across block boundaries are implicitly
     // represented via basic block arguments (matching live_in and live_out vectors).
     BuildSSA(machine_ir);
-    // Note: CheckSSA is called inside LowerSSAInstructions below.
-    if (IsConfigFlagSet(kVerboseTranslation) || IsConfigFlagSet(kPrintIRs)) {
+    // Note: Optimized inter-region ABI is not currently used or tested together with kUseGlobalSSA.
+    // TODO(b/232598137): Investigate combining kOptimizedInterRegionABI with kUseGlobalSSA.
+    if (!IsConfigFlagSet(kOptimizedInterRegionABI)) {
+      if (CheckSSA(machine_ir, true) != kSSACheckSuccess) {
+        FATAL("Incorrect IR:\n%s", machine_ir->GetDebugString().c_str());
+      }
+    }
+    if (IsConfigFlagSet(kVerboseTranslation)) {
       TRACE("MachineIR in SSA {\n");
       TRACE("%s", machine_ir->GetDebugString().c_str());
       TRACE("}\n\n");
     }
-    // Note: CheckSSA is called at the start of LowerSSAInstructions below.
-    LowerSSAInstructions(machine_ir);
   } else {
-    // Required unconditionally for the correct work of AllocRegs (in non-SSA mode).
+    // Either BuildSSA (which runs BuildLiveInsLiveOuts) in global SSA mode or RenameVRegs in
+    // non-SSA mode is required unconditionally for AllocRegs to operate correctly with accurate
+    // basic block liveness information.
+    // TODO(b/232598137): BuildLiveInsLiveOuts alone might be sufficient for AllocRegs without local
+    // vregs renaming in RenameVRegs, but removing RenameVRegs requires performance evaluation.
     RenameVRegs(machine_ir);
   }
+
+  LowerSSAInstructions(machine_ir);
 
   if (!IsConfigFlagSet(kDisableHeavyOptimizations)) {
     RemoveLocalGuestContextAccesses(machine_ir);

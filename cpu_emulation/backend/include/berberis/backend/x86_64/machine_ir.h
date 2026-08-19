@@ -409,6 +409,11 @@ class MachineInsn final : public MachineInsnX86_64 {
   using BindingsTuple = Type<&kBindingsInfo>;
 
  private:
+  // We enforce that instructions without kUseDef operands (natively SSA-compliant instructions)
+  // have exactly one representation (with kSSAMode == false) and no virtual SSA siblings, whereas
+  // instructions with kUseDef operands must explicitly specify either kSSA or kNoSSA.
+  // Optimization passes (such as RemoveLoopGuestContextAccesses) rely on this property to inspect
+  // and manipulate instructions without kUseDef operands safely both before and after SSA lowering.
   static_assert((std::is_same_v<decltype(kSSAMode), bool> && kSSAMode == false) ||
                     (std::is_same_v<decltype(kSSAMode), enum SSAMode> && kSSAMode == kNoSSA) ||
                     (std::is_same_v<decltype(kSSAMode), enum SSAMode> && kSSAMode == kSSA),
