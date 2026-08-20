@@ -101,6 +101,212 @@ TEST(MachineReg, CreateSpilledRegByIndexOnTheBound) {
   EXPECT_DEATH((void)MachineReg::CreateSpilledRegFromIndex(kSpilledRegMaxIndex + 1), "");
 }
 
+TEST(MachineRegKind, Compare) {
+  static constexpr MachineRegClass kClassA = {"A", 8, 0x1, 1, {MachineReg{1}}};
+  static constexpr MachineRegClass kClassA_Same = {"A_copy", 8, 0x1, 1, {MachineReg{1}}};
+  static constexpr MachineRegClass kClassA_DiffSize = {"A_32", 4, 0x1, 1, {MachineReg{1}}};
+  static constexpr MachineRegClass kClassB = {"B", 8, 0x2, 1, {MachineReg{2}}};
+  MachineRegKind k1(&kClassA, MachineRegKind::kDef);
+  MachineRegKind k2(&kClassA, MachineRegKind::kDef);
+  MachineRegKind k_same(&kClassA_Same, MachineRegKind::kDef);
+  MachineRegKind k_diff_size(&kClassA_DiffSize, MachineRegKind::kDef);
+  MachineRegKind k3(&kClassA, MachineRegKind::kUse);
+  MachineRegKind k4(&kClassB, MachineRegKind::kDef);
+  EXPECT_EQ(k1, k2);
+  EXPECT_EQ(k1, k_same);
+  EXPECT_NE(k1, k_diff_size);
+  EXPECT_NE(k1, k3);
+  EXPECT_NE(k1, k4);
+}
+
+TEST(MachineInsn, CloneAndCompareBranch) {
+  Arena arena;
+  MachineIR machine_ir(&arena, 0, 0);
+  auto* bb1 = machine_ir.NewBasicBlock();
+  auto* bb2 = machine_ir.NewBasicBlock();
+  auto* branch = machine_ir.NewInsn<Branch>(bb1);
+
+  auto* cloned = static_cast<Branch*>(machine_ir.CloneInsn(branch));
+  EXPECT_EQ(*branch, *cloned);
+  EXPECT_EQ(cloned->then_bb(), bb1);
+
+  cloned->set_then_bb(bb2);
+  EXPECT_NE(*branch, *cloned);
+
+  cloned->set_then_bb(nullptr);
+  EXPECT_NE(*branch, *cloned);
+
+  // Verify recovery info comparison and independence.
+  cloned->set_then_bb(bb1);
+  EXPECT_EQ(*branch, *cloned);
+
+  branch->set_recovery_pc(100);
+  EXPECT_NE(*branch, *cloned);
+  cloned->set_recovery_pc(100);
+  EXPECT_EQ(*branch, *cloned);
+
+  branch->set_recovery_bb(bb1);
+  EXPECT_NE(*branch, *cloned);
+  cloned->set_recovery_bb(bb1);
+  EXPECT_EQ(*branch, *cloned);
+}
+
+TEST(MachineInsn, CloneAndCompareCondBranch) {
+  Arena arena;
+  MachineIR machine_ir(&arena, 0, 0);
+  auto* bb1 = machine_ir.NewBasicBlock();
+  auto* bb2 = machine_ir.NewBasicBlock();
+  auto* bb3 = machine_ir.NewBasicBlock();
+  MachineReg flags_reg{10};
+  auto* cond_branch =
+      machine_ir.NewInsn<CondBranch>(CodeEmitter::Condition::kZero, bb1, bb2, flags_reg);
+
+  auto* cloned = static_cast<CondBranch*>(machine_ir.CloneInsn(cond_branch));
+  EXPECT_EQ(*cond_branch, *cloned);
+  EXPECT_EQ(cloned->cond(), CodeEmitter::Condition::kZero);
+  EXPECT_EQ(cloned->then_bb(), bb1);
+  EXPECT_EQ(cloned->else_bb(), bb2);
+  EXPECT_EQ(cloned->eflags(), flags_reg);
+
+  // Verify cloned instruction's register operands are independent.
+  cloned->SetRegAt(0, MachineReg{20});
+  EXPECT_EQ(cloned->eflags(), MachineReg{20});
+  EXPECT_EQ(cond_branch->eflags(), flags_reg);
+  EXPECT_NE(*cond_branch, *cloned);
+
+  // Reset and test condition difference.
+  cloned->SetRegAt(0, flags_reg);
+  EXPECT_EQ(*cond_branch, *cloned);
+  cloned->set_cond(CodeEmitter::Condition::kNotZero);
+  EXPECT_NE(*cond_branch, *cloned);
+
+  // Reset and test then_bb difference.
+  cloned->set_cond(CodeEmitter::Condition::kZero);
+  EXPECT_EQ(*cond_branch, *cloned);
+  cloned->set_then_bb(bb3);
+  EXPECT_NE(*cond_branch, *cloned);
+
+  // Reset and test else_bb difference.
+  cloned->set_then_bb(bb1);
+  EXPECT_EQ(*cond_branch, *cloned);
+  cloned->set_else_bb(bb3);
+  EXPECT_NE(*cond_branch, *cloned);
+
+  cloned->set_else_bb(bb2);
+  EXPECT_EQ(*cond_branch, *cloned);
+}
+
+TEST(MachineInsn, CloneAndCompareJump) {
+  Arena arena;
+  MachineIR machine_ir(&arena, 0, 0);
+  auto* jump = machine_ir.NewInsn<Jump>(0x1000, Jump::Kind::kCall, 0x2000);
+
+  auto* cloned = static_cast<Jump*>(machine_ir.CloneInsn(jump));
+  EXPECT_EQ(*jump, *cloned);
+  EXPECT_EQ(cloned->target(), 0x1000U);
+  EXPECT_EQ(cloned->kind(), Jump::Kind::kCall);
+  EXPECT_EQ(cloned->return_address(), 0x2000U);
+
+  // Test each field difference independently.
+  auto* diff_target = machine_ir.NewInsn<Jump>(0x1004, Jump::Kind::kCall, 0x2000);
+  EXPECT_NE(*jump, *diff_target);
+
+  auto* diff_ret = machine_ir.NewInsn<Jump>(0x1000, Jump::Kind::kCall, 0x3000);
+  EXPECT_NE(*jump, *diff_ret);
+
+  // Non-call jumps require return_address == kNullGuestAddr.
+  auto* diff_kind =
+      machine_ir.NewInsn<Jump>(0x1000, Jump::Kind::kJumpWithoutPendingSignalsCheck, 0);
+  EXPECT_NE(*jump, *diff_kind);
+
+  auto* diff_pending =
+      machine_ir.NewInsn<Jump>(0x1000, Jump::Kind::kJumpWithPendingSignalsCheck, 0);
+  EXPECT_NE(*jump, *diff_pending);
+  EXPECT_NE(*diff_kind, *diff_pending);
+
+  // Test Jump with optimized ABI and registers.
+  auto* jump_opt =
+      machine_ir.NewInsn<Jump>(0x1000, Jump::WithOptimizedABI{}, Jump::Kind::kCall, 0x2000);
+  jump_opt->SetRegAt(0, MachineReg{1});
+  jump_opt->SetRegAt(1, MachineReg{2});
+
+  auto* cloned_opt = static_cast<Jump*>(machine_ir.CloneInsn(jump_opt));
+  EXPECT_EQ(*jump_opt, *cloned_opt);
+  EXPECT_EQ(cloned_opt->RegAt(0), MachineReg{1});
+  EXPECT_EQ(cloned_opt->RegAt(1), MachineReg{2});
+
+  // Verify cloned registers are independent.
+  cloned_opt->SetRegAt(0, MachineReg{3});
+  EXPECT_EQ(jump_opt->RegAt(0), MachineReg{1});
+  EXPECT_NE(*jump_opt, *cloned_opt);
+}
+
+TEST(MachineInsn, CloneAndCompareIndirectJump) {
+  Arena arena;
+  MachineIR machine_ir(&arena, 0, 0);
+  auto* ijump = machine_ir.NewInsn<IndirectJump>(MachineReg{10}, IndirectJump::Kind::kCall, 0x1000);
+
+  auto* cloned = static_cast<IndirectJump*>(machine_ir.CloneInsn(ijump));
+  EXPECT_EQ(*ijump, *cloned);
+  EXPECT_EQ(cloned->RegAt(0), MachineReg{10});
+  EXPECT_EQ(cloned->kind(), IndirectJump::Kind::kCall);
+  EXPECT_EQ(cloned->return_address(), 0x1000U);
+
+  // Verify registers are independent.
+  cloned->SetRegAt(0, MachineReg{20});
+  EXPECT_EQ(ijump->RegAt(0), MachineReg{10});
+  EXPECT_NE(*ijump, *cloned);
+
+  // Test each field independently.
+  auto* diff_target =
+      machine_ir.NewInsn<IndirectJump>(MachineReg{20}, IndirectJump::Kind::kCall, 0x1000);
+  EXPECT_NE(*ijump, *diff_target);
+
+  auto* diff_ret =
+      machine_ir.NewInsn<IndirectJump>(MachineReg{10}, IndirectJump::Kind::kCall, 0x2000);
+  EXPECT_NE(*ijump, *diff_ret);
+
+  // Non-call indirect jumps require return_address == kNullGuestAddr.
+  auto* diff_kind = machine_ir.NewInsn<IndirectJump>(MachineReg{10}, IndirectJump::Kind::kJump, 0);
+  EXPECT_NE(*ijump, *diff_kind);
+
+  auto* diff_kind2 =
+      machine_ir.NewInsn<IndirectJump>(MachineReg{10}, IndirectJump::Kind::kReturn, 0);
+  EXPECT_NE(*ijump, *diff_kind2);
+  EXPECT_NE(*diff_kind, *diff_kind2);
+}
+
+TEST(MachineInsn, CloneAndCompareCopy) {
+  Arena arena;
+  MachineIR machine_ir(&arena, 0, 0);
+  static constexpr MachineRegClass kClassA = {"A", 8, 0x1, 1, {MachineReg{1}}};
+  auto* copy = machine_ir.NewInsn<Copy>(MachineReg{1}, MachineReg{2}, &kClassA);
+
+  auto* cloned = static_cast<Copy*>(machine_ir.CloneInsn(copy));
+  EXPECT_EQ(*copy, *cloned);
+  EXPECT_EQ(cloned->RegAt(0), MachineReg{1});
+  EXPECT_EQ(cloned->RegAt(1), MachineReg{2});
+
+  cloned->SetRegAt(0, MachineReg{3});
+  EXPECT_EQ(copy->RegAt(0), MachineReg{1});
+  EXPECT_NE(*copy, *cloned);
+}
+
+TEST(MachineInsn, CloneAndComparePseudoDefReg) {
+  Arena arena;
+  MachineIR machine_ir(&arena, 0, 0);
+  static constexpr MachineRegClass kClassA = {"A", 8, 0x1, 1, {MachineReg{1}}};
+  auto* pseudo = machine_ir.NewInsn<PseudoDefReg>(MachineReg{1}, MetaValue<&kClassA>{});
+
+  auto* cloned = static_cast<PseudoDefReg*>(machine_ir.CloneInsn(pseudo));
+  EXPECT_EQ(*pseudo, *cloned);
+  EXPECT_EQ(cloned->RegAt(0), MachineReg{1});
+
+  cloned->SetRegAt(0, MachineReg{2});
+  EXPECT_EQ(pseudo->RegAt(0), MachineReg{1});
+  EXPECT_NE(*pseudo, *cloned);
+}
+
 }  // namespace
 
 }  // namespace berberis

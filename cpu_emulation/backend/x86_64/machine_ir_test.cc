@@ -104,6 +104,75 @@ TEST(MachineIR, SplitBasicBlockWithOutcomingEdges) {
   EXPECT_EQ(bb3->in_edges().front()->dst(), bb3);
 }
 
+TEST(MachineInsnX86_64, CloneAndCompareMovq) {
+  Arena arena;
+  x86_64::MachineIR machine_ir(&arena);
+  auto* insn = machine_ir.NewInsn<x86_64::MovqRegImm>(MachineReg{1}, 42);
+
+  auto* cloned = machine_ir.CloneInsn(insn);
+  EXPECT_EQ(*insn, *cloned);
+
+  // Modifying imm causes inequality.
+  static_cast<x86_64::MachineInsnX86_64*>(cloned)->set_imm(43);
+  EXPECT_NE(*insn, *cloned);
+
+  static_cast<x86_64::MachineInsnX86_64*>(cloned)->set_imm(42);
+  EXPECT_EQ(*insn, *cloned);
+
+  // Modifying register operand causes inequality.
+  cloned->SetRegAt(0, MachineReg{2});
+  EXPECT_EQ(insn->RegAt(0), MachineReg{1});
+  EXPECT_NE(*insn, *cloned);
+}
+
+TEST(MachineInsnX86_64, CloneAndCompareDispAndScale) {
+  Arena arena;
+  x86_64::MachineIR machine_ir(&arena);
+  auto* insn = machine_ir.NewInsn<x86_64::MovqRegOp>(MachineReg{1},
+                                                     {.base = MachineReg{2},
+                                                      .index = MachineReg{3},
+                                                      .scale = x86_64::Assembler::kTimesEight,
+                                                      .disp = 16});
+
+  auto* cloned = machine_ir.CloneInsn(insn);
+  EXPECT_EQ(*insn, *cloned);
+
+  static_cast<x86_64::MachineInsnX86_64*>(cloned)->set_disp(32);
+  EXPECT_NE(*insn, *cloned);
+
+  static_cast<x86_64::MachineInsnX86_64*>(cloned)->set_disp(16);
+  static_cast<x86_64::MachineInsnX86_64*>(cloned)->set_scale(x86_64::Assembler::kTimesFour);
+  EXPECT_NE(*insn, *cloned);
+}
+
+TEST(MachineInsnX86_64, CloneAndCompareCondition) {
+  Arena arena;
+  x86_64::MachineIR machine_ir(&arena);
+  auto* insn = machine_ir.NewInsn<x86_64::MovqRegReg>(MachineReg{1}, MachineReg{2});
+  static_cast<x86_64::MachineInsnX86_64*>(insn)->set_cond(CodeEmitter::Condition::kZero);
+
+  auto* cloned = machine_ir.CloneInsn(insn);
+  EXPECT_EQ(*insn, *cloned);
+
+  static_cast<x86_64::MachineInsnX86_64*>(cloned)->set_cond(CodeEmitter::Condition::kNotZero);
+  EXPECT_NE(*insn, *cloned);
+}
+
+TEST(MachineInsnX86_64, CloneEnter) {
+  Arena arena;
+  x86_64::MachineIR machine_ir(&arena);
+  auto* enter = machine_ir.NewInsn<x86_64::Enter>();
+  enter->SetRegAt(0, MachineReg{10});
+
+  auto* cloned = machine_ir.CloneInsn(enter);
+  EXPECT_EQ(*enter, *cloned);
+  EXPECT_EQ(cloned->RegAt(0), MachineReg{10});
+
+  cloned->SetRegAt(0, MachineReg{20});
+  EXPECT_EQ(enter->RegAt(0), MachineReg{10});
+  EXPECT_NE(*enter, *cloned);
+}
+
 }  // namespace
 
 }  // namespace berberis
