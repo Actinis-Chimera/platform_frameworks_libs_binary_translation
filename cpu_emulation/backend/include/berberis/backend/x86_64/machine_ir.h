@@ -274,15 +274,17 @@ class MachineInsnX86_64 : public MachineInsn {
                     info->kind) {}
 
  private:
+  [[nodiscard]] bool IsEqualSpecific(const MachineInsn& other) const override;
+
   struct {
     Assembler::ScaleFactor scale_ = Assembler::kTimesOne;
     Assembler::ScaleFactor scale2_ = Assembler::kTimesOne;
     Assembler::ScaleFactor scale3_ = Assembler::kTimesOne;
-    Assembler::Condition cond_;
-    uint32_t disp_;
-    uint32_t disp2_;
-    uint32_t disp3_;
-    uint64_t imm_;
+    Assembler::Condition cond_ = Assembler::Condition::kInvalidCondition;
+    uint32_t disp_ = 0;
+    uint32_t disp2_ = 0;
+    uint32_t disp3_ = 0;
+    uint64_t imm_ = 0;
   } x86_64_insn_info_;
 };
 
