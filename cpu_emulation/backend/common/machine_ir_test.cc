@@ -307,6 +307,142 @@ TEST(MachineInsn, CloneAndComparePseudoDefReg) {
   EXPECT_NE(*pseudo, *cloned);
 }
 
+TEST(MachineEdge, Compare) {
+  Arena arena;
+  auto* bb1 = NewInArena<MachineBasicBlock>(&arena, &arena, 1);
+  auto* bb2 = NewInArena<MachineBasicBlock>(&arena, &arena, 2);
+  auto* bb3 = NewInArena<MachineBasicBlock>(&arena, &arena, 3);
+
+  auto* e1 = NewInArena<MachineEdge>(&arena, bb1, bb2);
+  auto* e2 = NewInArena<MachineEdge>(&arena, bb1, bb2);
+  auto* e3 = NewInArena<MachineEdge>(&arena, bb1, bb3);
+  auto* e4 = NewInArena<MachineEdge>(&arena, bb3, bb2);
+
+  EXPECT_EQ(*e1, *e2);
+  EXPECT_NE(*e1, *e3);
+  EXPECT_NE(*e1, *e4);
+}
+
+TEST(MachineBasicBlock, Compare) {
+  Arena arena;
+  auto* bb1 = NewInArena<MachineBasicBlock>(&arena, &arena, 1);
+  auto* bb2 = NewInArena<MachineBasicBlock>(&arena, &arena, 1);
+
+  EXPECT_EQ(*bb1, *bb2);
+
+  bb1->set_guest_addr(0x1000);
+  EXPECT_NE(*bb1, *bb2);
+  bb2->set_guest_addr(0x1000);
+  EXPECT_EQ(*bb1, *bb2);
+
+  bb1->set_profile_counter(42);
+  EXPECT_NE(*bb1, *bb2);
+  bb2->set_profile_counter(42);
+  EXPECT_EQ(*bb1, *bb2);
+
+  bb1->MarkAsRecovery();
+  EXPECT_NE(*bb1, *bb2);
+  bb2->MarkAsRecovery();
+  EXPECT_EQ(*bb1, *bb2);
+
+  bb1->MarkAsCold();
+  EXPECT_NE(*bb1, *bb2);
+  bb2->MarkAsCold();
+  EXPECT_EQ(*bb1, *bb2);
+
+  bb1->live_in().push_back(MachineReg{1});
+  EXPECT_NE(*bb1, *bb2);
+  bb2->live_in().push_back(MachineReg{1});
+  EXPECT_EQ(*bb1, *bb2);
+
+  bb1->live_out().push_back(MachineReg{2});
+  EXPECT_NE(*bb1, *bb2);
+  bb2->live_out().push_back(MachineReg{2});
+  EXPECT_EQ(*bb1, *bb2);
+
+  static constexpr MachineRegClass kClassA = {"A", 8, 0x1, 1, {MachineReg{1}}};
+  static constexpr MachineRegClass kClassA_Same = {"A_copy", 8, 0x1, 1, {MachineReg{1}}};
+  static constexpr MachineRegClass kClassA_DiffSize = {"A_32", 4, 0x1, 1, {MachineReg{1}}};
+  static constexpr MachineRegClass kClassB = {"B", 8, 0x2, 1, {MachineReg{2}}};
+
+  bb1->live_in_reg_classes().push_back(&kClassA);
+  EXPECT_NE(*bb1, *bb2);
+  bb2->live_in_reg_classes().push_back(&kClassA_Same);
+  EXPECT_EQ(*bb1, *bb2);
+
+  bb2->live_in_reg_classes().back() = &kClassA_DiffSize;
+  EXPECT_NE(*bb1, *bb2);
+  bb2->live_in_reg_classes().back() = &kClassB;
+  EXPECT_NE(*bb1, *bb2);
+  bb2->live_in_reg_classes().back() = &kClassA;
+  EXPECT_EQ(*bb1, *bb2);
+
+  auto* branch1 = NewInArena<Branch>(&arena, bb1);
+  auto* branch2 = NewInArena<Branch>(&arena, bb2);
+  bb1->insn_list().push_back(branch1);
+  EXPECT_NE(*bb1, *bb2);
+  bb2->insn_list().push_back(branch2);
+  EXPECT_EQ(*bb1, *bb2);
+
+  // Test edges comparison in different order (multiset matching).
+  auto* bb3 = NewInArena<MachineBasicBlock>(&arena, &arena, 3);
+  auto* bb4 = NewInArena<MachineBasicBlock>(&arena, &arena, 4);
+  auto* e1 = NewInArena<MachineEdge>(&arena, bb1, bb3);
+  auto* e2 = NewInArena<MachineEdge>(&arena, bb1, bb4);
+  bb1->out_edges().push_back(e1);
+  bb1->out_edges().push_back(e2);
+  EXPECT_NE(*bb1, *bb2);
+
+  auto* e1_copy = NewInArena<MachineEdge>(&arena, bb2, bb3);
+  auto* e2_copy = NewInArena<MachineEdge>(&arena, bb2, bb4);
+  bb2->out_edges().push_back(e2_copy);
+  bb2->out_edges().push_back(e1_copy);
+  EXPECT_EQ(*bb1, *bb2);
+
+  bb2->out_edges().pop_back();
+  EXPECT_NE(*bb1, *bb2);
+}
+
+TEST(MachineBasicBlock, Clone) {
+  Arena arena;
+  auto* bb = NewInArena<MachineBasicBlock>(&arena, &arena, 1);
+  bb->set_guest_addr(0x1000);
+  bb->set_profile_counter(42);
+  bb->MarkAsRecovery();
+  bb->MarkAsCold();
+  bb->live_in().push_back(MachineReg{1});
+  bb->live_out().push_back(MachineReg{2});
+  static constexpr MachineRegClass kClassA = {"A", 8, 0x1, 1, {MachineReg{1}}};
+  bb->live_in_reg_classes().push_back(&kClassA);
+
+  auto* copy_insn = NewInArena<Copy>(&arena, MachineReg{1}, MachineReg{2}, &kClassA);
+  bb->insn_list().push_back(copy_insn);
+
+  auto* cloned = bb->Clone(&arena);
+  EXPECT_EQ(*bb, *cloned);
+  EXPECT_EQ(cloned->id(), 1U);
+  EXPECT_EQ(cloned->guest_addr(), 0x1000U);
+  EXPECT_EQ(cloned->profile_counter(), 42U);
+  EXPECT_TRUE(cloned->is_recovery());
+  EXPECT_TRUE(cloned->IsCold());
+  EXPECT_EQ(cloned->live_in().size(), 1UL);
+  EXPECT_EQ(cloned->live_out().size(), 1UL);
+  EXPECT_EQ(cloned->live_in_reg_classes().size(), 1UL);
+  EXPECT_EQ(cloned->insn_list().size(), 1UL);
+
+  // Verify instructions in cloned block are independent.
+  auto* cloned_copy_insn = cloned->insn_list().front();
+  EXPECT_NE(copy_insn, cloned_copy_insn);
+  EXPECT_EQ(*copy_insn, *cloned_copy_insn);
+
+  cloned_copy_insn->SetRegAt(0, MachineReg{3});
+  EXPECT_EQ(copy_insn->RegAt(0), MachineReg{1});
+  EXPECT_NE(*bb, *cloned);
+
+  cloned_copy_insn->SetRegAt(0, MachineReg{1});
+  EXPECT_EQ(*bb, *cloned);
+}
+
 }  // namespace
 
 }  // namespace berberis

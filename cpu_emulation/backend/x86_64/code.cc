@@ -114,7 +114,7 @@ MachineInsnList Branch::Lower(Arena* arena) const {
 
 bool Branch::IsEqualSpecific(const MachineInsn& other) const {
   const auto& other_branch = static_cast<const Branch&>(other);
-  return AreBasicBlocksEqual(then_bb_, other_branch.then_bb_);
+  return AreBasicBlockIDsEqual(then_bb_, other_branch.then_bb_);
 }
 
 const MachineOpcode CondBranch::kOpcode = kMachineOpCondBranch;
@@ -151,8 +151,8 @@ MachineInsnList CondBranch::Lower(Arena* arena) const {
 bool CondBranch::IsEqualSpecific(const MachineInsn& other) const {
   const auto& other_cond_branch = static_cast<const CondBranch&>(other);
   return cond_ == other_cond_branch.cond_ && eflags_ == other_cond_branch.eflags_ &&
-         AreBasicBlocksEqual(then_bb_, other_cond_branch.then_bb_) &&
-         AreBasicBlocksEqual(else_bb_, other_cond_branch.else_bb_);
+         AreBasicBlockIDsEqual(then_bb_, other_cond_branch.then_bb_) &&
+         AreBasicBlockIDsEqual(else_bb_, other_cond_branch.else_bb_);
 }
 
 Jump::Jump(GuestAddr target, Kind kind, GuestAddr return_address)
@@ -315,7 +315,7 @@ bool MachineInsn::operator==(const MachineInsn& other) const {
   if (recovery_info_.pc != other.recovery_info_.pc) {
     return false;
   }
-  if (!AreBasicBlocksEqual(recovery_info_.bb, other.recovery_info_.bb)) {
+  if (!AreBasicBlockIDsEqual(recovery_info_.bb, other.recovery_info_.bb)) {
     return false;
   }
   if ((reg_kinds_ == nullptr) != (other.reg_kinds_ == nullptr)) {
@@ -330,6 +330,68 @@ bool MachineInsn::operator==(const MachineInsn& other) const {
     }
   }
   return IsEqualSpecific(other);
+}
+
+namespace {
+
+bool AreRegClassesEqual(const MachineRegClass* c1, const MachineRegClass* c2) {
+  if (c1 == c2) {
+    return true;
+  }
+  if (c1 == nullptr || c2 == nullptr) {
+    return false;
+  }
+  return c1->RegSize() == c2->RegSize() && c1->HasSameRegs(c2);
+}
+
+}  // namespace
+
+MachineBasicBlock* MachineBasicBlock::Clone(Arena* arena) const {
+  auto* new_bb = NewInArena<MachineBasicBlock>(arena, arena, id_);
+  new_bb->set_guest_addr(guest_addr_);
+  new_bb->profile_counter_ = profile_counter_;
+  new_bb->is_recovery_ = is_recovery_;
+  new_bb->is_cold_ = is_cold_;
+  new_bb->live_in_ = live_in_;
+  new_bb->live_in_reg_classes_ = live_in_reg_classes_;
+  new_bb->live_out_ = live_out_;
+
+  for (const auto* insn : insn_list_) {
+    new_bb->insn_list_.push_back(insn->Clone(arena));
+  }
+  return new_bb;
+}
+
+bool MachineBasicBlock::operator==(const MachineBasicBlock& other) const {
+  if (this == &other) {
+    return true;
+  }
+  if (id_ != other.id_ || guest_addr_ != other.guest_addr_ ||
+      profile_counter_ != other.profile_counter_ || is_recovery_ != other.is_recovery_ ||
+      is_cold_ != other.is_cold_) {
+    return false;
+  }
+  if (live_in_ != other.live_in_ || live_out_ != other.live_out_) {
+    return false;
+  }
+  if (!std::ranges::equal(live_in_reg_classes_, other.live_in_reg_classes_, AreRegClassesEqual)) {
+    return false;
+  }
+  // Edges may appear in different order across different optimization pipelines,
+  // so compare in_edges and out_edges as multisets.
+  if (!std::ranges::is_permutation(
+          in_edges_, other.in_edges_, [](const auto* a, const auto* b) { return *a == *b; })) {
+    return false;
+  }
+  if (!std::ranges::is_permutation(
+          out_edges_, other.out_edges_, [](const auto* a, const auto* b) { return *a == *b; })) {
+    return false;
+  }
+  if (!std::ranges::equal(
+          insn_list_, other.insn_list_, [](const auto* a, const auto* b) { return *a == *b; })) {
+    return false;
+  }
+  return true;
 }
 
 }  // namespace berberis
