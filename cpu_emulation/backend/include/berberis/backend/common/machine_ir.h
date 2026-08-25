@@ -484,6 +484,14 @@ class MachineIR {
         bb_list_(arena),
         contains_calls_(false) {}
 
+  MachineIR(Arena* arena, const MachineIR& other);
+
+  [[nodiscard]] MachineIR Clone(Arena* arena = nullptr) const {
+    return MachineIR(arena ? arena : this->arena(), *this);
+  }
+
+  [[nodiscard]] bool operator==(const MachineIR& other) const;
+
   [[nodiscard]] int NumVReg() const { return num_vreg_; }
 
   [[nodiscard]] MachineReg AllocVReg() { return MachineReg::CreateVRegFromIndex(num_vreg_++); }
@@ -492,6 +500,12 @@ class MachineIR {
 
   [[nodiscard]] MachineBasicBlock* NewBasicBlock() {
     return NewInArena<MachineBasicBlock>(arena(), arena(), ReserveBasicBlockId());
+  }
+
+  void AddEdge(MachineBasicBlock* src, MachineBasicBlock* dst) {
+    MachineEdge* edge = NewInArena<MachineEdge>(arena(), src, dst);
+    src->out_edges().push_back(edge);
+    dst->in_edges().push_back(edge);
   }
 
   // Stack frame layout is:

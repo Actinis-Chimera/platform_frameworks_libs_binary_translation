@@ -443,6 +443,89 @@ TEST(MachineBasicBlock, Clone) {
   EXPECT_EQ(*bb, *cloned);
 }
 
+TEST(MachineIR, CloneAndCompare) {
+  Arena arena;
+  MachineIR ir(&arena, 0, 0);
+
+  auto* bb0 = ir.NewBasicBlock();
+  auto* bb1 = ir.NewBasicBlock();
+  ir.bb_list().push_back(bb0);
+  ir.bb_list().push_back(bb1);
+
+  ir.AddEdge(bb0, bb1);
+  bb0->insn_list().push_back(ir.NewInsn<Branch>(bb1));
+
+  MachineIR cloned = ir.Clone(&arena);
+
+  EXPECT_EQ(ir, cloned);
+  EXPECT_EQ(cloned.bb_list().size(), 2UL);
+
+  auto* cloned_bb0 = cloned.bb_list().front();
+  auto* cloned_bb1 = cloned.bb_list().back();
+  EXPECT_EQ(cloned_bb0->id(), bb0->id());
+  EXPECT_EQ(cloned_bb1->id(), bb1->id());
+  EXPECT_EQ(cloned_bb0->out_edges().size(), 1UL);
+  EXPECT_EQ(cloned_bb0->out_edges().front()->src(), cloned_bb0);
+  EXPECT_EQ(cloned_bb0->out_edges().front()->dst(), cloned_bb1);
+  EXPECT_EQ(cloned_bb1->in_edges().size(), 1UL);
+  EXPECT_EQ(cloned_bb1->in_edges().front()->src(), cloned_bb0);
+  EXPECT_EQ(cloned_bb1->in_edges().front()->dst(), cloned_bb1);
+
+  auto* cloned_branch = static_cast<Branch*>(cloned_bb0->insn_list().front());
+  EXPECT_EQ(cloned_branch->then_bb(), cloned_bb1);
+}
+
+TEST(MachineIR, CompareDistortions) {
+  Arena arena;
+  MachineIR ir1(&arena, 2, 0);
+  MachineIR ir2(&arena, 2, 0);
+
+  EXPECT_EQ(ir1, ir2);
+
+  // Different num_vreg.
+  std::ignore = ir1.AllocVReg();
+  EXPECT_NE(ir1, ir2);
+  std::ignore = ir2.AllocVReg();
+  EXPECT_EQ(ir1, ir2);
+
+  // Different num_bb.
+  std::ignore = ir1.ReserveBasicBlockId();
+  EXPECT_NE(ir1, ir2);
+  std::ignore = ir2.ReserveBasicBlockId();
+  EXPECT_EQ(ir1, ir2);
+
+  // Different num_arg_slots.
+  ir1.ReserveArgs(32);
+  EXPECT_NE(ir1, ir2);
+  ir2.ReserveArgs(32);
+  EXPECT_EQ(ir1, ir2);
+
+  // Different num_spill_slots.
+  std::ignore = ir1.AllocSpill();
+  EXPECT_NE(ir1, ir2);
+  std::ignore = ir2.AllocSpill();
+  EXPECT_EQ(ir1, ir2);
+
+  // Different contains_calls.
+  ir1.set_contains_calls();
+  EXPECT_NE(ir1, ir2);
+  ir2.set_contains_calls();
+  EXPECT_EQ(ir1, ir2);
+
+  // Different basic blocks.
+  auto* bb1 = ir1.NewBasicBlock();
+  auto* bb2 = ir2.NewBasicBlock();
+  ir1.bb_list().push_back(bb1);
+  EXPECT_NE(ir1, ir2);
+  ir2.bb_list().push_back(bb2);
+  EXPECT_EQ(ir1, ir2);
+
+  bb1->insn_list().push_back(ir1.NewInsn<Branch>(bb1));
+  EXPECT_NE(ir1, ir2);
+  bb2->insn_list().push_back(ir2.NewInsn<Branch>(bb2));
+  EXPECT_EQ(ir1, ir2);
+}
+
 }  // namespace
 
 }  // namespace berberis
