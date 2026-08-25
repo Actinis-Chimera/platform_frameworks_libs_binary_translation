@@ -297,6 +297,7 @@ class MachineInsn {
 
  private:
   friend class MachineIR;
+  friend class MachineBasicBlock;
   virtual MachineInsn* Clone(Arena* arena) const = 0;
   virtual ArenaList<MachineInsn*> Lower(Arena* arena) const = 0;
   [[nodiscard]] virtual bool IsEqualSpecific(const MachineInsn& /*other*/) const { return true; }
@@ -347,6 +348,8 @@ class MachineEdge {
 
   [[nodiscard]] MachineBasicBlock* src() const { return src_; }
   [[nodiscard]] MachineBasicBlock* dst() const { return dst_; }
+
+  [[nodiscard]] bool operator==(const MachineEdge& other) const;
 
  private:
   MachineBasicBlock* src_;
@@ -428,6 +431,12 @@ class MachineBasicBlock {
 
   [[nodiscard]] std::string GetDebugString() const;
 
+  // Clones a basic block and its instructions.
+  // Note: in_edges and out_edges are not cloned because edge cloning and
+  // fixup require the context of the containing MachineIR.
+  [[nodiscard]] MachineBasicBlock* Clone(Arena* arena) const;
+  [[nodiscard]] bool operator==(const MachineBasicBlock& other) const;
+
  private:
   const uint32_t id_;
   GuestAddr guest_addr_;
@@ -442,8 +451,8 @@ class MachineBasicBlock {
   bool is_cold_;
 };
 
-[[nodiscard]] inline bool AreBasicBlocksEqual(const MachineBasicBlock* bb1,
-                                              const MachineBasicBlock* bb2) {
+[[nodiscard]] inline bool AreBasicBlockIDsEqual(const MachineBasicBlock* bb1,
+                                                const MachineBasicBlock* bb2) {
   if (bb1 == bb2) {
     return true;
   }
@@ -451,6 +460,13 @@ class MachineBasicBlock {
     return false;
   }
   return bb1->id() == bb2->id();
+}
+
+inline bool MachineEdge::operator==(const MachineEdge& other) const {
+  if (this == &other) {
+    return true;
+  }
+  return AreBasicBlockIDsEqual(src_, other.src_) && AreBasicBlockIDsEqual(dst_, other.dst_);
 }
 
 using MachineBasicBlockList = ArenaList<MachineBasicBlock*>;
