@@ -924,10 +924,31 @@ class MachineIR : public berberis::MachineIR {
         insn_folding_executed_(false),
         contains_irreducible_loops_(false) {}
 
+  MachineIR(Arena* arena, const MachineIR& other)
+      : berberis::MachineIR(arena, other),
+        abi_(other.abi_),
+        bb_order_(other.bb_order_),
+        insn_folding_executed_(other.insn_folding_executed_),
+        contains_irreducible_loops_(other.contains_irreducible_loops_) {}
+
+  [[nodiscard]] MachineIR Clone(Arena* arena = nullptr) const {
+    return MachineIR(arena ? arena : this->arena(), *this);
+  }
+
+  [[nodiscard]] bool operator==(const MachineIR& other) const {
+    if (this == &other) {
+      return true;
+    }
+    if (abi_ != other.abi_ || bb_order_ != other.bb_order_ ||
+        insn_folding_executed_ != other.insn_folding_executed_ ||
+        contains_irreducible_loops_ != other.contains_irreducible_loops_) {
+      return false;
+    }
+    return berberis::MachineIR::operator==(other);
+  }
+
   void AddEdge(MachineBasicBlock* src, MachineBasicBlock* dst) {
-    MachineEdge* edge = NewInArena<MachineEdge>(arena(), src, dst);
-    src->out_edges().push_back(edge);
-    dst->in_edges().push_back(edge);
+    berberis::MachineIR::AddEdge(src, dst);
     bb_order_ = BasicBlockOrder::kUnordered;
   }
 
