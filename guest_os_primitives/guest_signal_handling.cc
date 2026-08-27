@@ -82,12 +82,17 @@ std::mutex* GetSignalActionsGuardMutex() {
   return g_mutex;
 }
 
-const Guest_sigaction* FindSignalHandler(const GuestSignalActionsTable& signal_actions,
-                                         int signal) {
+// ATTENTION: Return by value is intentional.
+// GetSignalActionsGuardMutex() protects the signal actions table, but the lock is released
+// upon returning from this function. Returning a pointer would allow callers to read the
+// Guest_sigaction fields outside the critical section while another thread could concurrently
+// mutate them via SetGuestSignalHandler. Returning by value ensures callers receive a safe,
+// consistent snapshot of the action while holding the lock.
+Guest_sigaction FindSignalHandler(const GuestSignalActionsTable& signal_actions, int signal) {
   CHECK_GT(signal, 0);
   CHECK_LE(signal, Guest__KERNEL__NSIG);
   std::lock_guard<std::mutex> lock(*GetSignalActionsGuardMutex());
-  return &signal_actions.at(signal - 1).GetClaimedGuestAction();
+  return signal_actions.at(signal - 1).GetClaimedGuestAction();
 }
 
 uintptr_t GetHostRegIP(const ucontext_t* ucontext) {
@@ -384,14 +389,14 @@ void GuestThread::ProcessPendingSignalsImpl() {
 
   siginfo_t* signal_info;
   while ((signal_info = pending_signals_.DequeueSignalUnsafe())) {
-    const Guest_sigaction* sa = FindSignalHandler(*signal_actions_.get(), signal_info->si_signo);
-    if (sa->guest_sa_sigaction == kFatalGuestHandlerStub) {
+    Guest_sigaction sa = FindSignalHandler(*signal_actions_.get(), signal_info->si_signo);
+    if (sa.guest_sa_sigaction == kFatalGuestHandlerStub) {
       auto* host_ucontext = pending_signals_.GetUcontext(signal_info);
       CHECK(host_ucontext->has_value());
       HandleFatalSignal(signal_info->si_signo, signal_info, &host_ucontext->value());
     } else {
       ConvertHostSiginfoToGuest(signal_info, state_);
-      ProcessGuestSignal(this, sa, signal_info);
+      ProcessGuestSignal(this, &sa, signal_info);
     }
     pending_signals_.FreeSignal(signal_info);
   }

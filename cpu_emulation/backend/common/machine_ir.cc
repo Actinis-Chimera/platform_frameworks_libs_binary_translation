@@ -19,6 +19,7 @@
 #include <algorithm>
 
 #include "berberis/base/arena_alloc.h"
+#include "berberis/base/arena_map.h"
 #include "berberis/base/arena_vector.h"
 
 namespace berberis {
@@ -206,13 +207,17 @@ bool MachineBasicBlock::operator==(const MachineBasicBlock& other) const {
   if (!std::ranges::equal(live_in_reg_classes_, other.live_in_reg_classes_, AreRegClassesEqual)) {
     return false;
   }
-  // Edges may appear in different order across different optimization pipelines,
-  // so compare in_edges and out_edges as multisets.
-  if (!std::ranges::is_permutation(
+  // Note: Edges are compared in-order using std::ranges::equal rather than
+  // std::ranges::is_permutation. While CFG edges are logically an unordered set,
+  // downstream passes (such as RemoveCriticalEdges and BuildSSA) traverse in-edges to
+  // process predecessors and create new basic blocks in that order. Permuted edges would
+  // cause basic block lists to diverge downstream anyway, so edge order must be preserved
+  // and verified in-order.
+  if (!std::ranges::equal(
           in_edges_, other.in_edges_, [](const auto* a, const auto* b) { return *a == *b; })) {
     return false;
   }
-  if (!std::ranges::is_permutation(
+  if (!std::ranges::equal(
           out_edges_, other.out_edges_, [](const auto* a, const auto* b) { return *a == *b; })) {
     return false;
   }
@@ -266,12 +271,33 @@ MachineIR::MachineIR(Arena* arena, const MachineIR& other)
     }
   }
 
-  // Clone edges.
+  // Note: Using AddEdge() to connect cloned blocks results in in-edges being ordered by
+  // predecessor block IDs rather than preserving the original in-edges order.
+  // One might consider handling this in the IR comparator (e.g. using std::ranges::is_permutation),
+  // but that would not help: downstream optimizations (such as RemoveCriticalEdges and BuildSSA)
+  // process predecessor blocks according to in-edges order and create new basic blocks in that
+  // order, which breaks the basic block list comparison downstream anyway.
+  // We therefore preserve the exact in-edges order here by patching the edge links at low level,
+  // which also allows MachineBasicBlock::operator== to compare edges in-order with
+  // std::ranges::equal rather than permutation matching.
+  ArenaMap<const MachineEdge*, MachineEdge*> edge_map(arena);
+
+  // Clone out-edges.
   for (const auto* src_bb : other.bb_list()) {
     auto* new_src = bb_map.at(src_bb->id());
     for (const auto* src_edge : src_bb->out_edges()) {
       auto* new_dst = bb_map.at(src_edge->dst()->id());
-      AddEdge(new_src, new_dst);
+      auto* new_edge = NewInArena<MachineEdge>(arena, new_src, new_dst);
+      new_src->out_edges().push_back(new_edge);
+      edge_map.insert({src_edge, new_edge});
+    }
+  }
+
+  // Clone in-edges in the exact same order as in other.
+  for (const auto* dst_bb : other.bb_list()) {
+    auto* new_dst = bb_map.at(dst_bb->id());
+    for (const auto* dst_edge : dst_bb->in_edges()) {
+      new_dst->in_edges().push_back(edge_map.at(dst_edge));
     }
   }
 }

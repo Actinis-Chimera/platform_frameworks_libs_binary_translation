@@ -384,7 +384,7 @@ TEST(MachineBasicBlock, Compare) {
   bb2->insn_list().push_back(branch2);
   EXPECT_EQ(*bb1, *bb2);
 
-  // Test edges comparison in different order (multiset matching).
+  // Test in-order edge comparison.
   auto* bb3 = NewInArena<MachineBasicBlock>(&arena, &arena, 3);
   auto* bb4 = NewInArena<MachineBasicBlock>(&arena, &arena, 4);
   auto* e1 = NewInArena<MachineEdge>(&arena, bb1, bb3);
@@ -397,6 +397,12 @@ TEST(MachineBasicBlock, Compare) {
   auto* e2_copy = NewInArena<MachineEdge>(&arena, bb2, bb4);
   bb2->out_edges().push_back(e2_copy);
   bb2->out_edges().push_back(e1_copy);
+  // Edges in different order are not equal.
+  EXPECT_NE(*bb1, *bb2);
+
+  bb2->out_edges().clear();
+  bb2->out_edges().push_back(e1_copy);
+  bb2->out_edges().push_back(e2_copy);
   EXPECT_EQ(*bb1, *bb2);
 
   bb2->out_edges().pop_back();
@@ -473,6 +479,38 @@ TEST(MachineIR, CloneAndCompare) {
 
   auto* cloned_branch = static_cast<Branch*>(cloned_bb0->insn_list().front());
   EXPECT_EQ(cloned_branch->then_bb(), cloned_bb1);
+}
+
+TEST(MachineIR, ClonePreservesInEdgesOrder) {
+  Arena arena;
+  MachineIR ir(&arena, 0, 0);
+
+  auto* bb0 = ir.NewBasicBlock();
+  auto* bb1 = ir.NewBasicBlock();
+  auto* bb2 = ir.NewBasicBlock();
+  ir.bb_list().push_back(bb0);
+  ir.bb_list().push_back(bb1);
+  ir.bb_list().push_back(bb2);
+
+  // Add edge from bb1 to bb2 first, then from bb0 to bb2.
+  ir.AddEdge(bb1, bb2);
+  ir.AddEdge(bb0, bb2);
+
+  ASSERT_EQ(bb2->in_edges().size(), 2UL);
+  EXPECT_EQ(bb2->in_edges().at(0)->src(), bb1);
+  EXPECT_EQ(bb2->in_edges().at(1)->src(), bb0);
+
+  MachineIR cloned = ir.Clone(&arena);
+
+  EXPECT_EQ(ir, cloned);
+  auto it = cloned.bb_list().begin();
+  auto* cloned_bb0 = *it++;
+  auto* cloned_bb1 = *it++;
+  auto* cloned_bb2 = *it++;
+
+  ASSERT_EQ(cloned_bb2->in_edges().size(), 2UL);
+  EXPECT_EQ(cloned_bb2->in_edges().at(0)->src(), cloned_bb1);
+  EXPECT_EQ(cloned_bb2->in_edges().at(1)->src(), cloned_bb0);
 }
 
 TEST(MachineIR, CompareDistortions) {
