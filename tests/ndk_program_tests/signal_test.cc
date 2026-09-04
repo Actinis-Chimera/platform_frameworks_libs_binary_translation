@@ -24,8 +24,10 @@
 #include <sys/mman.h>
 #include <sys/syscall.h>
 #include <sys/time.h>
+#include <unistd.h>
 
 #include <atomic>
+#include <optional>
 
 #include "berberis/ndk_program_tests/scoped_sigaction.h"
 
@@ -542,6 +544,80 @@ TEST(Signal, InterruptInterRegionLoop) {
       RegionBreaker();
     }
   });
+}
+
+std::atomic<int> g_reentrant_sigaction_count{0};
+
+void ReentrantSyscallsSignalHandler(int sig) {
+  // Re-entrant sigaction. Challenges signal primitives.
+  struct sigaction sa;
+  if (sigaction(sig, nullptr, &sa) == 0) {
+    g_reentrant_sigaction_count.fetch_add(1, std::memory_order_relaxed);
+  }
+}
+
+class ScopedReentrantSignalSender {
+ public:
+  explicit ScopedReentrantSignalSender(int sig = SIGPWR) : sig_(sig) {
+    g_reentrant_sigaction_count = 0;
+
+    struct sigaction sa{};
+    sa.sa_handler = ReentrantSyscallsSignalHandler;
+    scoped_sa_.emplace(sig_, &sa);
+
+    sender_args_.target_thread = pthread_self();
+    sender_args_.signal = sig_;
+    sender_args_.stop = false;
+
+    EXPECT_EQ(pthread_create(&sender_thread_, nullptr, Runner, &sender_args_), 0);
+
+    // Wait until sender starts sending signals.
+    sigset_t empty_mask;
+    sigemptyset(&empty_mask);
+    sigsuspend(&empty_mask);
+  }
+
+  ~ScopedReentrantSignalSender() {
+    sender_args_.stop.store(true, std::memory_order_relaxed);
+    EXPECT_EQ(pthread_join(sender_thread_, nullptr), 0);
+    scoped_sa_.reset();
+  }
+
+  ScopedReentrantSignalSender(const ScopedReentrantSignalSender&) = delete;
+  ScopedReentrantSignalSender& operator=(const ScopedReentrantSignalSender&) = delete;
+
+ private:
+  struct SenderArgs {
+    pthread_t target_thread;
+    std::atomic<bool> stop{false};
+    int signal{SIGPWR};
+  };
+
+  static void* Runner(void* arg) {
+    auto* args = static_cast<SenderArgs*>(arg);
+    while (!args->stop.load(std::memory_order_relaxed)) {
+      pthread_kill(args->target_thread, args->signal);
+      usleep(20);
+    }
+    return nullptr;
+  }
+
+  int sig_;
+  SenderArgs sender_args_;
+  pthread_t sender_thread_{};
+  std::optional<ScopedSigaction> scoped_sa_;
+};
+
+TEST(Signal, SigactionReentrantSignal) {
+  ScopedReentrantSignalSender sender;
+
+  for (int i = 0; i < 500; ++i) {
+    struct sigaction sa_curr{};
+    EXPECT_EQ(sigaction(SIGPWR, nullptr, &sa_curr), 0);
+    EXPECT_EQ(sigaction(SIGPWR, &sa_curr, nullptr), 0);
+  }
+
+  EXPECT_GT(g_reentrant_sigaction_count.load(), 0);
 }
 
 }  // namespace

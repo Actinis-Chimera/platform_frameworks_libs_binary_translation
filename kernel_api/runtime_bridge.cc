@@ -28,6 +28,7 @@
 #include "berberis/guest_os_primitives/guest_signal.h"
 #include "berberis/guest_os_primitives/guest_thread.h"
 #include "berberis/guest_os_primitives/guest_thread_manager.h"
+#include "berberis/kernel_api/scoped_enter_translation_runtime.h"
 #include "berberis/kernel_api/sys_mman_emulation.h"
 
 #include "sigevent_emulation.h"
@@ -57,6 +58,8 @@ long RunGuestSyscall___NR_rt_sigaction(long sig_num_arg,
                                        long old_act_arg,
                                        long sigset_size_arg) {
   TRACE("'rt_sigaction' called for signal %ld", sig_num_arg);
+
+  ScopedEnterTranslationRuntime scoped_enter_translation_runtime;
   int sig_num = static_cast<int>(sig_num_arg);
   const Guest_sigaction* act = std::bit_cast<const Guest_sigaction*>(act_arg);
   Guest_sigaction* old_act = std::bit_cast<Guest_sigaction*>(old_act_arg);
