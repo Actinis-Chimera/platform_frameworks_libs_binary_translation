@@ -29,11 +29,11 @@
 #include "berberis/base/tracing.h"
 #include "berberis/guest_os_primitives/guest_thread.h"
 #include "berberis/guest_os_primitives/guest_thread_manager.h"  // GetCurrentGuestThread
-#include "berberis/guest_os_primitives/scoped_pending_signals.h"
 #include "berberis/guest_state/guest_state.h"
 #include "berberis/instrument/syscall.h"
 #include "berberis/kernel_api/main_executable_real_path_emulation.h"
 #include "berberis/kernel_api/runtime_bridge.h"
+#include "berberis/kernel_api/scoped_enter_translation_runtime.h"
 #include "berberis/kernel_api/syscall_emulation_common.h"
 #include "berberis/kernel_api/unistd_emulation.h"
 #include "berberis/runtime_library/runtime_library.h"
@@ -68,6 +68,9 @@ long RunGuestSyscall___ARM_NR_cacheflush(long arg_1, long arg_2, long arg_3) {
   }
 
   TRACE("icache flush [0x%x, 0x%x)", start, end);
+
+  ScopedEnterTranslationRuntime scoped_enter_translation_runtime;
+
   InvalidateGuestRange(start, end);
   return 0;
 }
@@ -116,6 +119,8 @@ long RunGuestSyscall___NR_fcntl64(long arg_1, long arg_2, long arg_3) {
 
 long RunGuestSyscall___NR_fork() {
   GuestThread* thread = GetCurrentGuestThread();
+  ScopedEnterTranslationRuntime scoped_enter_translation_runtime(thread);
+
   long pid = syscall(__NR_fork);
   if (pid == 0) {
     // Child, reset thread table.
@@ -197,6 +202,8 @@ long RunGuestSyscall___NR_msgctl(long arg_1, long arg_2, long arg_3) {
 }
 
 long RunGuestSyscall___NR_open(long arg_1, long arg_2, long arg_3) {
+  ScopedEnterTranslationRuntime scoped_enter_translation_runtime;
+
   return static_cast<long>(berberis::OpenForGuest(std::bit_cast<const char*>(arg_1),  // path
                                                   static_cast<int>(arg_2),            // flags
                                                   static_cast<mode_t>(arg_3)));       // mode
@@ -260,6 +267,8 @@ long RunGuestSyscall___NR_shmctl(long arg_1, long arg_2, long arg_3) {
 
 long RunGuestSyscall___NR_sigaction(long arg_1, long arg_2, long arg_3) {
   TRACE("'sigaction' called for signal %ld", arg_1);
+
+  ScopedEnterTranslationRuntime scoped_enter_translation_runtime;
 
   Guest_sigaction kernel_act;
   const Guest_sigaction* new_kernel_act = nullptr;

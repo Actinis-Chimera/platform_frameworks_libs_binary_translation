@@ -60,6 +60,7 @@ long RunGuestSyscall___NR_rt_sigaction(long sig_num_arg,
   TRACE("'rt_sigaction' called for signal %ld", sig_num_arg);
 
   ScopedEnterTranslationRuntime scoped_enter_translation_runtime;
+
   int sig_num = static_cast<int>(sig_num_arg);
   const Guest_sigaction* act = std::bit_cast<const Guest_sigaction*>(act_arg);
   Guest_sigaction* old_act = std::bit_cast<Guest_sigaction*>(old_act_arg);
@@ -79,6 +80,8 @@ long RunGuestSyscall___NR_rt_sigaction(long sig_num_arg,
 }
 
 long RunGuestSyscall___NR_sigaltstack(long stack, long old_stack) {
+  ScopedEnterTranslationRuntime scoped_enter_translation_runtime;
+
   int error;
   if (GetCurrentGuestThread()->SigAltStack(
           std::bit_cast<const stack_t*>(stack), std::bit_cast<stack_t*>(old_stack), &error)) {
@@ -102,6 +105,8 @@ long RunGuestSyscall___NR_exit(long code) {
 }
 
 long RunGuestSyscall___NR_clone(long arg_1, long arg_2, long arg_3, long arg_4, long arg_5) {
+  ScopedEnterTranslationRuntime scoped_enter_translation_runtime;
+
   // NOTE: clone syscall argument ordering is architecture dependent.  This implementation assumes
   // CLONE_BACKWARDS is enabled (tls before child_tid), which is true for both x86 and RISC-V.
   return CloneGuestThread(GetCurrentGuestThread(), arg_1, arg_2, arg_3, arg_4, arg_5);
@@ -187,6 +192,8 @@ long RunGuestSyscall___NR_clone3(long arg_1, long arg_2) {
     tls_arg = local_args.tls;
   }
 
+  ScopedEnterTranslationRuntime scoped_enter_translation_runtime;
+
   return CloneGuestThread(GetCurrentGuestThread(),
                           legacy_flags,
                           guest_stack_top,
@@ -201,6 +208,8 @@ long RunGuestSyscall___NR_mmap(long arg_1,
                                long arg_4,
                                long arg_5,
                                long arg_6) {
+  ScopedEnterTranslationRuntime scoped_enter_translation_runtime;
+
   return std::bit_cast<long>(MmapForGuest(std::bit_cast<void*>(arg_1),    // addr
                                           std::bit_cast<size_t>(arg_2),   // length
                                           static_cast<int>(arg_3),        // prot
@@ -215,6 +224,8 @@ long RunGuestSyscall___NR_mmap2(long arg_1,
                                 long arg_4,
                                 long arg_5,
                                 long arg_6) {
+  ScopedEnterTranslationRuntime scoped_enter_translation_runtime;
+
   return std::bit_cast<long>(
       MmapForGuest(std::bit_cast<void*>(arg_1),                             // addr
                    std::bit_cast<size_t>(arg_2),                            // length
@@ -225,17 +236,23 @@ long RunGuestSyscall___NR_mmap2(long arg_1,
 }
 
 long RunGuestSyscall___NR_munmap(long arg_1, long arg_2) {
+  ScopedEnterTranslationRuntime scoped_enter_translation_runtime;
+
   return static_cast<long>(MunmapForGuest(std::bit_cast<void*>(arg_1),     // addr
                                           std::bit_cast<size_t>(arg_2)));  // length
 }
 
 long RunGuestSyscall___NR_mprotect(long arg_1, long arg_2, long arg_3) {
+  ScopedEnterTranslationRuntime scoped_enter_translation_runtime;
+
   return static_cast<long>(MprotectForGuest(std::bit_cast<void*>(arg_1),   // addr
                                             std::bit_cast<size_t>(arg_2),  // length
                                             static_cast<int>(arg_3)));     // prot
 }
 
 long RunGuestSyscall___NR_mremap(long arg_1, long arg_2, long arg_3, long arg_4, long arg_5) {
+  ScopedEnterTranslationRuntime scoped_enter_translation_runtime;
+
   return std::bit_cast<long>(MremapForGuest(std::bit_cast<void*>(arg_1),    // old_addr
                                             std::bit_cast<size_t>(arg_2),   // old_size
                                             std::bit_cast<size_t>(arg_3),   // new_size

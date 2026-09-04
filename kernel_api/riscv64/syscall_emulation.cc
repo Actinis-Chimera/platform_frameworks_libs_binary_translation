@@ -37,7 +37,7 @@
 
 // TODO(b/346604197): Enable on arm64 once these modules are ported.
 #ifdef __x86_64__
-#include "berberis/guest_os_primitives/scoped_pending_signals.h"
+#include "berberis/kernel_api/scoped_enter_translation_runtime.h"
 #include "berberis/runtime_library/runtime_library.h"
 #endif
 
@@ -151,6 +151,9 @@ long RunGuestSyscall___NR_riscv_flush_icache(long arg_1, long arg_2, long arg_3)
 
   // Ignore kFlagsLocal because we do not have a per-thread cache to clear.
   TRACE("icache flush: [0x%lx, 0x%lx)", start, end);
+
+  ScopedEnterTranslationRuntime scoped_enter_translation_runtime;
+
   InvalidateGuestRange(start, end);
   return 0;
 #else
