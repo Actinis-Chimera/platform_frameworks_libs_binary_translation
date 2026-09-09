@@ -17,6 +17,7 @@
 #include "gtest/gtest.h"
 
 #include <errno.h>
+#include <fcntl.h>
 #include <pthread.h>
 #include <semaphore.h>
 #include <setjmp.h>
@@ -24,8 +25,10 @@
 #include <sys/mman.h>
 #include <sys/syscall.h>
 #include <sys/time.h>
+#include <unistd.h>
 
 #include <atomic>
+#include <optional>
 
 #include "berberis/ndk_program_tests/scoped_sigaction.h"
 
@@ -542,6 +545,191 @@ TEST(Signal, InterruptInterRegionLoop) {
       RegionBreaker();
     }
   });
+}
+
+const size_t kPageSize = sysconf(_SC_PAGESIZE);
+
+void* g_reentrant_mprotect_page = nullptr;
+std::atomic<int> g_reentrant_sigaction_count{0};
+std::atomic<int> g_reentrant_sigaltstack_count{0};
+std::atomic<int> g_reentrant_mprotect_count{0};
+
+void ReentrantSyscallsSignalHandler(int sig) {
+  // Re-entrant sigaction. Challenges signal primitives.
+  struct sigaction sa;
+  if (sigaction(sig, nullptr, &sa) == 0) {
+    g_reentrant_sigaction_count.fetch_add(1, std::memory_order_relaxed);
+  }
+
+  // Re-entrant sigaltstack. Challenges thread internals primitives.
+  stack_t ss;
+  if (sigaltstack(nullptr, &ss) == 0) {
+    g_reentrant_sigaltstack_count.fetch_add(1, std::memory_order_relaxed);
+  }
+
+  // Re-entrant mprotect. Challenges mman primitives.
+  if (g_reentrant_mprotect_page) {
+    if (mprotect(g_reentrant_mprotect_page, kPageSize, PROT_READ | PROT_WRITE) == 0) {
+      g_reentrant_mprotect_count.fetch_add(1, std::memory_order_relaxed);
+    }
+  }
+}
+
+class ScopedReentrantSignalSender {
+ public:
+  explicit ScopedReentrantSignalSender(int sig = SIGPWR) : sig_(sig) {
+    g_reentrant_sigaction_count = 0;
+    g_reentrant_sigaltstack_count = 0;
+    g_reentrant_mprotect_count = 0;
+
+    struct sigaction sa{};
+    sa.sa_handler = ReentrantSyscallsSignalHandler;
+    scoped_sa_.emplace(sig_, &sa);
+
+    sender_args_.target_thread = pthread_self();
+    sender_args_.signal = sig_;
+    sender_args_.stop = false;
+
+    EXPECT_EQ(pthread_create(&sender_thread_, nullptr, Runner, &sender_args_), 0);
+
+    // Wait until sender starts sending signals.
+    sigset_t empty_mask;
+    sigemptyset(&empty_mask);
+    sigsuspend(&empty_mask);
+  }
+
+  ~ScopedReentrantSignalSender() {
+    sender_args_.stop.store(true, std::memory_order_relaxed);
+    EXPECT_EQ(pthread_join(sender_thread_, nullptr), 0);
+    scoped_sa_.reset();
+  }
+
+  ScopedReentrantSignalSender(const ScopedReentrantSignalSender&) = delete;
+  ScopedReentrantSignalSender& operator=(const ScopedReentrantSignalSender&) = delete;
+
+ private:
+  struct SenderArgs {
+    pthread_t target_thread;
+    std::atomic<bool> stop{false};
+    int signal{SIGPWR};
+  };
+
+  static void* Runner(void* arg) {
+    auto* args = static_cast<SenderArgs*>(arg);
+    while (!args->stop.load(std::memory_order_relaxed)) {
+      pthread_kill(args->target_thread, args->signal);
+      usleep(20);
+    }
+    return nullptr;
+  }
+
+  int sig_;
+  SenderArgs sender_args_;
+  pthread_t sender_thread_{};
+  std::optional<ScopedSigaction> scoped_sa_;
+};
+
+TEST(Signal, SigactionReentrantSignal) {
+  ScopedReentrantSignalSender sender;
+
+  for (int i = 0; i < 500; ++i) {
+    struct sigaction sa_curr{};
+    EXPECT_EQ(sigaction(SIGPWR, nullptr, &sa_curr), 0);
+    EXPECT_EQ(sigaction(SIGPWR, &sa_curr, nullptr), 0);
+  }
+
+  EXPECT_GT(g_reentrant_sigaction_count.load(), 0);
+}
+
+TEST(Signal, MmanReentrantSignal) {
+  g_reentrant_mprotect_page =
+      mmap(nullptr, kPageSize, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+  ASSERT_NE(g_reentrant_mprotect_page, MAP_FAILED);
+
+  {
+    ScopedReentrantSignalSender sender;
+
+    for (int i = 0; i < 200; ++i) {
+      void* map_addr =
+          mmap(nullptr, kPageSize, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+      EXPECT_NE(map_addr, MAP_FAILED);
+      EXPECT_EQ(mprotect(map_addr, kPageSize, PROT_READ), 0);
+      void* remap_addr = mremap(map_addr, kPageSize, kPageSize * 2, MREMAP_MAYMOVE);
+      EXPECT_NE(remap_addr, MAP_FAILED);
+      EXPECT_EQ(munmap(remap_addr, kPageSize * 2), 0);
+    }
+
+    EXPECT_GT(g_reentrant_mprotect_count.load(), 0);
+  }
+
+  EXPECT_EQ(munmap(g_reentrant_mprotect_page, kPageSize), 0);
+  g_reentrant_mprotect_page = nullptr;
+}
+
+TEST(Signal, CloneReentrantSignal) {
+  ScopedReentrantSignalSender sender;
+
+  for (int i = 0; i < 50; ++i) {
+    pthread_t dummy;
+    EXPECT_EQ(pthread_create(&dummy, nullptr, +[](void*) -> void* { return nullptr; }, nullptr), 0);
+    EXPECT_EQ(pthread_join(dummy, nullptr), 0);
+  }
+
+  EXPECT_GT(g_reentrant_sigaction_count.load(), 0);
+}
+
+TEST(Signal, SigaltstackReentrantSignal) {
+  ScopedReentrantSignalSender sender;
+
+  for (int i = 0; i < 500; ++i) {
+    stack_t ss_curr{};
+    EXPECT_EQ(sigaltstack(nullptr, &ss_curr), 0);
+  }
+
+  EXPECT_GT(g_reentrant_sigaltstack_count.load(), 0);
+}
+
+TEST(Signal, CacheflushReentrantSignal) {
+#if !defined(__arm__) && !defined(__riscv)
+  GTEST_SKIP() << "Test is not configured for this arch";
+#else
+  ScopedReentrantSignalSender sender;
+
+  static char code_buf[64];
+  for (int i = 0; i < 500; ++i) {
+#if defined(__arm__)
+    EXPECT_EQ(syscall(0xf0002, code_buf, code_buf + sizeof(code_buf), 0), 0);
+#elif defined(__riscv)
+    EXPECT_EQ(syscall(__NR_riscv_flush_icache, code_buf, code_buf + sizeof(code_buf), 0), 0);
+#endif
+  }
+
+  EXPECT_GT(g_reentrant_sigaction_count.load(), 0);
+#endif
+}
+
+TEST(Signal, OpenProcSelfMapsReentrantSignal) {
+  ScopedReentrantSignalSender sender;
+
+  for (int i = 0; i < 200; ++i) {
+    // libc open() typically delegates to __NR_openat.
+    int fd = open("/proc/self/maps", O_RDONLY);
+    EXPECT_GE(fd, 0);
+    if (fd >= 0) {
+      close(fd);
+    }
+#if defined(__NR_open)
+    // 32-bit ARM also provides legacy __NR_open with a dedicated emulation path
+    // (RunGuestSyscall___NR_open); exercise it directly.
+    fd = syscall(__NR_open, "/proc/self/maps", O_RDONLY);
+    EXPECT_GE(fd, 0);
+    if (fd >= 0) {
+      close(fd);
+    }
+#endif
+  }
+
+  EXPECT_GT(g_reentrant_sigaction_count.load(), 0);
 }
 
 }  // namespace
