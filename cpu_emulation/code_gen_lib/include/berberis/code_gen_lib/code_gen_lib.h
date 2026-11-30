@@ -53,6 +53,9 @@ void EmitStoreMappedRegsIfNeeded(x86_64::Assembler* as);
 void EmitLoadMappedRegsIfNeeded(x86_64::Assembler* as);
 
 void EmitSyscall(x86_64::Assembler* as, GuestAddr pc);
+// region digitalis
+void EmitInterpretInsn(x86_64::Assembler* as, GuestAddr pc);
+// endregion
 void EmitDirectDispatch(x86_64::Assembler* as,
                         GuestAddr pc,
                         bool check_pending_signals,
