@@ -168,6 +168,11 @@ std::string Jump::GetDebugString() const {
     case Kind::kCall:
       suffix = "_CALL";
       break;
+    // region digitalis
+    case Kind::kInterpret:
+      suffix = "_TO_INTERPRETER";
+      break;
+    // endregion
   }
   std::string out = StringPrintf("JUMP%s ", suffix);
   out += IsConfigFlagSet(kDeterministicTracing) ? std::string("<ADDR STRIPPED>")

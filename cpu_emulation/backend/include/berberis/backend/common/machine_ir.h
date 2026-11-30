@@ -642,6 +642,9 @@ class Jump final : public MachineInsn {
     kExitGeneratedCode,
     kSyscall,
     kCall,
+    // region digitalis
+    kInterpret,  // run the instruction at target in the interpreter (EmitInterpretInsn)
+    // endregion
   };
 
   struct WithOptimizedABI {};
