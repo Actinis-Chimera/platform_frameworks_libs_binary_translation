@@ -234,9 +234,10 @@ class MacroAssembler : public Assembler {
 
   // src: USE, tmp: DEF, dst: DEF
   constexpr void NonLinearIntrinsicWithTmpAndZeroExtendedOutput(Register src,
-                                                                [[maybe_unused]] Register tmp,
+                                                                Register tmp,
                                                                 Register dst) {
     Movl(dst, src);
+    Movl(tmp, 0);
   }
 
   // dst: USE_DEF, src1: USE
@@ -249,6 +250,13 @@ class MacroAssembler : public Assembler {
     PseudoDefXMMReg(dst);
     Haddpd(dst, src1);
   }
+
+  // dst: DEF, src: USE
+  constexpr void UnwrittenDefIntrinsic([[maybe_unused]] Register dst, Register src) {
+    Cmpl(src, src);
+  }
+
+  constexpr void UnreadUseIntrinsic(Register dst, [[maybe_unused]] Register src) { Movl(dst, 0); }
 
   using AddressType = int64_t;
 };
@@ -279,20 +287,28 @@ constexpr void VerifyIntrinsic() {
   MacroAssembler<VerifierAssembler> as;
   CallVerifierAssembler<IntrinsicBindingInfo, MacroAssembler<VerifierAssembler>>(&as,
                                                                                  register_numbers);
+  bool success = true;
   // Verify CPU vendor and SSE restrictions.
-  as.CheckCPUIDRestriction<typename IntrinsicBindingInfo::CPUIDRestriction>();
+  success &= as.CheckCPUIDRestriction<typename IntrinsicBindingInfo::CPUIDRestriction>();
 
   // Verify that intrinsic's bindings correctly states that intrinsic uses/doesn't use FLAGS
   // register.
   bool expect_flags = CheckIntrinsicHasFlagsBinding<IntrinsicBindingInfo>();
-  as.CheckFlagsBinding(expect_flags);
-  as.CheckAppropriateDefEarlyClobbers();
+  success &= as.CheckFlagsBinding(expect_flags);
+  success &= as.CheckAppropriateDefEarlyClobbers();
   if (sizeof(MacroAssembler<VerifierAssembler>::AddressType) == sizeof(int64_t)) {
-    Check32BitRegistersAreZeroExtended<IntrinsicBindingInfo, MacroAssembler<VerifierAssembler>>(
-        &as);
+    success &=
+        Check32BitRegistersAreZeroExtended<IntrinsicBindingInfo, MacroAssembler<VerifierAssembler>>(
+            &as);
   }
-  as.CheckLabelsAreBound();
-  as.CheckNonLinearIntrinsicsUseDefRegisters();
+  success &= as.CheckLabelsAreBound();
+  success &= as.CheckNonLinearIntrinsicsUseDefRegisters();
+  success &= CheckAllOperandsUsedAreValid<IntrinsicBindingInfo>(&as, register_numbers);
+  success &= as.success();
+
+  if (!success) {
+    FATAL("Safety violation detected");
+  }
 }
 
 static constexpr const char kBindingName[] = "TestInstruction";
@@ -809,6 +825,42 @@ TEST(VerifierAssembler, TestPseudoDefXmmRegSilencesUseBeforeDefError) {
                      std::tuple<Operand<XmmReg, kDef>, Operand<XmmReg, kUse>>>>;
 
   VerifyIntrinsic<IntrinsicBindingInfo>();
+}
+
+TEST(VerifierAssembler, TestUnwrittenDefIntrinsic) {
+  using IntrinsicBindingInfo = IntrinsicBindingInfo<
+      kBindingName,
+      NoNansOperation,
+      std::tuple<uint32_t>,
+      std::tuple<uint32_t>,
+      std::tuple<OutArg<0>, InArg<0>>,
+      DeviceInsnInfo<&std::tuple_element_t<0, Assemblers>::UnwrittenDefIntrinsic,
+                     kBindingMnemo,
+                     false,
+                     nullptr,
+                     NoCPUIDRestriction,
+                     std::tuple<Operand<GeneralReg32, kDef>, Operand<GeneralReg32, kUse>>>>;
+
+  ASSERT_DEATH(VerifyIntrinsic<IntrinsicBindingInfo>(),
+               "error: intrinsic never wrote to a def/def_early_clobber/use_def operand");
+}
+
+TEST(VerifierAssembler, TestUnreadUseIntrinsic) {
+  using IntrinsicBindingInfo = IntrinsicBindingInfo<
+      kBindingName,
+      NoNansOperation,
+      std::tuple<uint32_t>,
+      std::tuple<uint32_t>,
+      std::tuple<OutArg<0>, InArg<0>>,
+      DeviceInsnInfo<&std::tuple_element_t<0, Assemblers>::UnreadUseIntrinsic,
+                     kBindingMnemo,
+                     false,
+                     nullptr,
+                     NoCPUIDRestriction,
+                     std::tuple<Operand<GeneralReg32, kDef>, Operand<GeneralReg32, kUse>>>>;
+
+  ASSERT_DEATH(VerifyIntrinsic<IntrinsicBindingInfo>(),
+               "error: intrinsic never read from a use/use_def operand");
 }
 
 }  // namespace

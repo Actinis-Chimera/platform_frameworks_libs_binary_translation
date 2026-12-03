@@ -1,0 +1,7 @@
+LIBBERBERIS_VIXL_EXECUTOR_1 {
+  global:
+    BerberisExecuteOneInstructionWithVixl;
+    BerberisUseInterceptibleVixlExecutor;
+  local:
+    *;
+};

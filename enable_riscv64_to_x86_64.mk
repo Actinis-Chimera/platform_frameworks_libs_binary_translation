@@ -18,6 +18,11 @@ include frameworks/libs/binary_translation/berberis_config.mk
 
 PRODUCT_PACKAGES += $(BERBERIS_PRODUCT_PACKAGES_RISCV64_TO_X86_64)
 
+PRODUCT_PACKAGES_DEBUG += $(BERBERIS_DEV_PRODUCT_PACKAGES)
+PRODUCT_PACKAGES_DEBUG += $(BERBERIS_DEV_PRODUCT_PACKAGES_RISCV64)
+
+PRODUCT_HOST_PACKAGES += $(BERBERIS_DEV_PRODUCT_HOST_PACKAGES)
+
 # ATTENTION: we are overriding
 # PRODUCT_SYSTEM_PROPERTIES += ro.dalvik.vm.native.bridge?=0
 # set by build/make/target/product/runtime_libart.mk

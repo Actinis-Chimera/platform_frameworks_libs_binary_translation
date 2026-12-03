@@ -15,7 +15,11 @@
  */
 
 #include <pthread.h>
+#include <sched.h>
 #include <sys/types.h>  // pid_t
+#include <unistd.h>
+
+#include <atomic>
 #include <cstddef>      // size_t
 
 #include "berberis/base/checks.h"
@@ -36,12 +40,39 @@ pthread_key_t g_guest_thread_key;
 namespace {
 
 GuestThreadExitListenerFn g_guest_thread_exit_listener = nullptr;
+#if defined(__ANDROID__)
+std::atomic<pid_t> g_cached_pid{0};
+#endif
 
 void GuestThreadDtor(void* /* arg */) {
   // TLS cache was cleared by pthread_exit.
   // TODO(b/280671643): Postpone detach to last pthread destructor iteration.
   // On previous iterations, simply restore TLS cache and return.
   DetachCurrentThread();
+}
+
+// Self-detect forks initiated by the host code (e.g., App Zygote) and reset states.
+// Forks initiated by the guest code are intercepted at the syscall level
+// (see ResetCurrentGuestThreadAfterFork).
+void ResetGuestThreadManagerIfHostForkDetected() {
+// Don't reset states in host side tests.
+#if defined(__ANDROID__)
+  pid_t current_pid = getpid();
+  pid_t expected = g_cached_pid.load(std::memory_order_relaxed);
+  CHECK_NE(expected, 0);
+  if (expected != current_pid) {
+    if (g_cached_pid.compare_exchange_strong(expected, -1, std::memory_order_relaxed)) {
+      GuestThreadMap::ResetAfterFork();
+      ResetAllExecRegions();
+      g_cached_pid.store(current_pid, std::memory_order_release);
+    } else {
+      while ((expected = g_cached_pid.load(std::memory_order_acquire)) == -1) {
+        sched_yield();
+      }
+      CHECK_EQ(expected, current_pid);
+    }
+  }
+#endif
 }
 
 }  // namespace
@@ -55,6 +86,9 @@ GuestThreadExitListenerFn RegisterGuestThreadExitListener(GuestThreadExitListene
 
 // Not thread safe, not async signals safe!
 void InitGuestThreadManager() {
+#if defined(__ANDROID__)
+  g_cached_pid = getpid();
+#endif
   // Here we don't need pthread_once, which is not reentrant due to spinlocks.
   CHECK_EQ(0, pthread_key_create(&g_guest_thread_key, GuestThreadDtor));
 }
@@ -65,6 +99,9 @@ GuestThread* GetCurrentGuestThread() {
 }
 
 void ResetCurrentGuestThreadAfterFork(GuestThread* thread) {
+#if defined(__ANDROID__)
+  g_cached_pid.store(getpid(), std::memory_order_relaxed);
+#endif
   GuestThreadMap::GetInstance()->ResetThreadTable(GettidSyscall(), thread);
 #if defined(__BIONIC__)
   // Force (host) bionic to update cached tid if necessary
@@ -171,6 +208,8 @@ GuestThread* AttachCurrentThread(bool register_dtor, bool* attached) {
     *attached = false;
     return thread;
   }
+
+  ResetGuestThreadManagerIfHostForkDetected();
 
   // Copy host stack size attributes.
   size_t stack_size;

@@ -16,6 +16,7 @@
 
 #include "berberis/kernel_api/exec_emulation.h"
 
+#include <sys/syscall.h>
 #include <unistd.h>
 
 #include <cstring>
@@ -114,6 +115,15 @@ char** DemangleGuestEnvp(char** dst, char** envp) {
 int ExecveForGuest(const char* filename, char* const argv[], char* const envp[]) {
   ScopedMmap new_envp;
   return execve(filename, argv, MangleGuestEnvp(&new_envp, envp));
+}
+
+int ExecveatForGuest(int dirfd,
+                     const char* pathname,
+                     char* const argv[],
+                     char* const envp[],
+                     int flags) {
+  ScopedMmap new_envp;
+  return syscall(__NR_execveat, dirfd, pathname, argv, MangleGuestEnvp(&new_envp, envp), flags);
 }
 
 }  // namespace berberis

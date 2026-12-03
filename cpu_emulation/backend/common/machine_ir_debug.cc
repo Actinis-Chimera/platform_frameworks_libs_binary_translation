@@ -94,9 +94,7 @@ std::string MachineBasicBlock::GetDebugString() const {
   }
 
   for (const auto* edge : in_edges()) {
-    out += StringPrintf("    MachineEdge %d -> %d [\n", edge->src()->id(), edge->dst()->id());
-    out += GetInsnListDebugString("      ", edge->insn_list());
-    out += "    ]\n";
+    out += StringPrintf("    MachineEdge %d -> %d\n", edge->src()->id(), edge->dst()->id());
   }
 
   out += GetInsnListDebugString("    ", insn_list());
@@ -167,10 +165,16 @@ std::string Jump::GetDebugString() const {
     case Kind::kExitGeneratedCode:
       suffix = "_EXIT_GEN_CODE";
       break;
+    case Kind::kCall:
+      suffix = "_CALL";
+      break;
   }
   std::string out = StringPrintf("JUMP%s ", suffix);
   out += IsConfigFlagSet(kDeterministicTracing) ? std::string("<ADDR STRIPPED>")
                                                 : StringPrintf("0x%" PRIxPTR, target_);
+  if (kind_ == Kind::kCall && return_address_ != kNullGuestAddr) {
+    out += StringPrintf(" (RET: 0x%" PRIxPTR ")", return_address_);
+  }
   if (IsConfigFlagSet(kOptimizedInterRegionABI)) {
     for (int i = 0; i < NumRegOperands(); ++i) {
       out += ", ";
@@ -181,7 +185,22 @@ std::string Jump::GetDebugString() const {
 }
 
 std::string IndirectJump::GetDebugString() const {
-  std::string out("INDIRECT_JUMP ");
+  const char* suffix;
+  switch (kind_) {
+    case Kind::kJump:
+      suffix = "";
+      break;
+    case Kind::kCall:
+      suffix = "_CALL";
+      break;
+    case Kind::kReturn:
+      suffix = "_RETURN";
+      break;
+  }
+  std::string out = StringPrintf("INDIRECT_JUMP%s ", suffix);
+  if (kind_ == Kind::kCall && return_address_ != kNullGuestAddr) {
+    out += StringPrintf("(RET: 0x%" PRIxPTR ") ", return_address_);
+  }
   for (int i = 0; i < NumRegOperands(); ++i) {
     if (i != 0) {
       out += ", ";

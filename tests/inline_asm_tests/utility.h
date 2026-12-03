@@ -22,6 +22,20 @@
 #include <cstring>
 #include <tuple>
 
+union Simd128 {
+  uint8_t u8_x16[16];
+  int8_t s8_x16[16];
+  uint16_t u16_x8[8];
+  int16_t s16_x8[8];
+  uint32_t u32_x4[4];
+  int32_t s32_x4[4];
+  uint64_t u64_x2[2];
+  int64_t s64_x2[2];
+  __uint128_t u128;
+};
+static_assert(sizeof(Simd128) == 16, "Simd128 size must be 16 bytes");
+static_assert(alignof(Simd128) == 16, "Simd128 alignment must be 16 bytes");
+
 extern "C" uint64_t get_fp64_literal();
 
 inline __uint128_t MakeF32x4(float f1, float f2, float f3, float f4) {
@@ -41,6 +55,18 @@ constexpr __uint128_t MakeUInt128(uint64_t low, uint64_t high) {
 constexpr __uint128_t MakeU32x4(uint32_t u0, uint32_t u1, uint32_t u2, uint32_t u3) {
   return (static_cast<__uint128_t>(u3) << 96) | (static_cast<__uint128_t>(u2) << 64) |
          (static_cast<__uint128_t>(u1) << 32) | static_cast<__uint128_t>(u0);
+}
+
+inline uint32_t AsU32(float f) {
+  return std::bit_cast<uint32_t>(f);
+}
+
+inline uint64_t AsU64(double d) {
+  return std::bit_cast<uint64_t>(d);
+}
+
+constexpr uint64_t MakeNZCV(uint64_t nzcv) {
+  return nzcv << 28;
 }
 
 // Floating-point literals
@@ -80,140 +106,13 @@ constexpr uint32_t kFpsrOfcBit = 1 << 2;  // Overflow cumulative exception flag.
 constexpr uint32_t kFpsrDzcBit = 1 << 1;  // Division by Zero cumulative exception flag.
 constexpr uint32_t kFpsrIocBit = 1 << 0;  // Invalid Operation cumulative exception flag.
 
-#define ASM_INSN_WRAP_FUNC_W_RES(ASM) \
-  []() -> __uint128_t {               \
-    __uint128_t res;                  \
-    asm(ASM : "=w"(res));             \
-    return res;                       \
-  }
-
-#define ASM_INSN_WRAP_FUNC_R_RES_W_ARG(ASM) \
-  [](__uint128_t arg) -> uint64_t {         \
-    uint64_t res;                           \
-    asm(ASM : "=r"(res) : "w"(arg));        \
-    return res;                             \
-  }
-
-#define ASM_INSN_WRAP_FUNC_W_RES_R_ARG(ASM) \
-  [](uint64_t arg) -> __uint128_t {         \
-    __uint128_t res;                        \
-    asm(ASM : "=w"(res) : "r"(arg));        \
-    return res;                             \
-  }
-
-#define ASM_INSN_WRAP_FUNC_W_RES_W_ARG(ASM) \
-  [](__uint128_t arg) -> __uint128_t {      \
-    __uint128_t res;                        \
-    asm(ASM : "=w"(res) : "w"(arg));        \
-    return res;                             \
-  }
-
-#define ASM_INSN_WRAP_FUNC_W_RES_WW_ARG(ASM)              \
-  [](__uint128_t arg1, __uint128_t arg2) -> __uint128_t { \
-    __uint128_t res;                                      \
-    asm(ASM : "=w"(res) : "w"(arg1), "w"(arg2));          \
-    return res;                                           \
-  }
-
-#define ASM_INSN_WRAP_FUNC_W_RES_W0_ARG(ASM)              \
-  [](__uint128_t arg1, __uint128_t arg2) -> __uint128_t { \
-    __uint128_t res;                                      \
-    asm(ASM : "=w"(res) : "w"(arg1), "0"(arg2));          \
-    return res;                                           \
-  }
-
-#define ASM_INSN_WRAP_FUNC_W_RES_WWW_ARG(ASM)                               \
-  [](__uint128_t arg1, __uint128_t arg2, __uint128_t arg3) -> __uint128_t { \
-    __uint128_t res;                                                        \
-    asm(ASM : "=w"(res) : "w"(arg1), "w"(arg2), "w"(arg3));                 \
-    return res;                                                             \
-  }
-
-#define ASM_INSN_WRAP_FUNC_W_RES_WW0_ARG(ASM)                               \
-  [](__uint128_t arg1, __uint128_t arg2, __uint128_t arg3) -> __uint128_t { \
-    __uint128_t res;                                                        \
-    asm(ASM : "=w"(res) : "w"(arg1), "w"(arg2), "0"(arg3));                 \
-    return res;                                                             \
-  }
-
-// clang-format off
-// We turn off clang-format here because it would place ASM like so:
-//
-//   asm("msr fpsr, xzr\n\t" ASM
-//       "\n\t"
-//       "mrs %1, fpsr"
-//       : "=w"(res), "=r"(fpsr)
-//       : "w"(arg));
-#define ASM_INSN_WRAP_FUNC_WQ_RES_W_ARG(ASM)                 \
-  [](__uint128_t arg) -> std::tuple<__uint128_t, uint32_t> { \
-    __uint128_t res;                                         \
-    uint64_t fpsr;                                           \
-    asm("msr fpsr, xzr\n\t"                                  \
-        ASM "\n\t"                                           \
-        "mrs %1, fpsr"                                       \
-        : "=w"(res), "=r"(fpsr)                              \
-        : "w"(arg));                                         \
-    return {res, fpsr};                                      \
-  }
-
-#define ASM_INSN_WRAP_FUNC_WQ_RES_W0_ARG(ASM)                                   \
-  [](__uint128_t arg1, __uint128_t arg2) -> std::tuple<__uint128_t, uint32_t> { \
-    __uint128_t res;                                                            \
-    uint64_t fpsr;                                                              \
-    asm("msr fpsr, xzr\n\t"                                                     \
-        ASM "\n\t"                                                              \
-        "mrs %1, fpsr"                                                          \
-        : "=w"(res), "=r"(fpsr)                                                 \
-        : "w"(arg1), "0"(arg2));                                                \
-    return {res, fpsr};                                                         \
-  }
-
-#define ASM_INSN_WRAP_FUNC_WQ_RES_WW_ARG(ASM)                                   \
-  [](__uint128_t arg1, __uint128_t arg2) -> std::tuple<__uint128_t, uint32_t> { \
-    __uint128_t res;                                                            \
-    uint64_t fpsr;                                                              \
-    asm("msr fpsr, xzr\n\t"                                                     \
-        ASM "\n\t"                                                              \
-        "mrs %1, fpsr"                                                          \
-        : "=w"(res), "=r"(fpsr)                                                 \
-        : "w"(arg1), "w"(arg2));                                                \
-    return {res, fpsr};                                                         \
-  }
-
-#define ASM_INSN_WRAP_FUNC_W_RES_WC_ARG(ASM)            \
-  [](__uint128_t arg, uint32_t fpcr) -> __uint128_t {   \
-    __uint128_t res;                                    \
-    asm("msr fpcr, %x2\n\t"                             \
-        ASM "\n\t"                                      \
-        "msr fpcr, xzr"                                 \
-        : "=w"(res)                                     \
-        : "w"(arg), "r"(fpcr));                         \
-    return res;                                         \
-  }
-
-#define ASM_INSN_WRAP_FUNC_WQ_RES_WW0_ARG(ASM)                                   \
-  [](__uint128_t arg1, __uint128_t arg2, __uint128_t arg3) -> std::tuple<__uint128_t, uint32_t> { \
-    __uint128_t res;                                                            \
-    uint64_t fpsr;                                                              \
-    asm("msr fpsr, xzr\n\t"                                                     \
-        ASM "\n\t"                                                              \
-        "mrs %1, fpsr"                                                          \
-        : "=w"(res), "=r"(fpsr)                                                 \
-        : "w"(arg1), "w"(arg2), "0"(arg3));                                     \
-    return {res, fpsr};                                                         \
-  }
-
-#define ASM_INSN_WRAP_FUNC_W_RES_WWC_ARG(ASM)                            \
-  [](__uint128_t arg1, __uint128_t arg2, uint32_t fpcr) -> __uint128_t { \
-    __uint128_t res;                                                     \
-    asm("msr fpcr, %x3\n\t"                                              \
-        ASM "\n\t"                                                       \
-        "msr fpcr, xzr"                                                  \
-        : "=w"(res)                                                      \
-        : "w"(arg1), "w"(arg2), "r"(fpcr));                              \
-    return res;                                                          \
-  }
-
-// clang-format on
+#if defined(BERBERIS_EMULATION_TEST)
+#include "utility-emu-impl.h"
+#include "utility-emu.h"
+#elifdef __aarch64__
+#include "utility-aarch64.h"
+#else
+#error "Unsupported architecture"
+#endif
 
 #endif  // BERBERIS_TESTS_INLINE_ASM_TESTS_UTILITY_H_

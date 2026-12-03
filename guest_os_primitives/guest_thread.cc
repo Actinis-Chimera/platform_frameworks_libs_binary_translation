@@ -28,6 +28,7 @@
 #include "berberis/base/checks.h"
 #include "berberis/base/config_globals.h"
 #include "berberis/base/mmap.h"
+#include "berberis/base/prctl_helpers.h"
 #include "berberis/base/tracing.h"
 #include "berberis/guest_state/guest_addr.h"  // ToGuestAddr
 #include "berberis/guest_state/guest_state_opaque.h"
@@ -71,6 +72,7 @@ GuestThread* GuestThread::Create() {
   if (thread_storage == MAP_FAILED) {
     return nullptr;
   }
+  SetVmaAnonName(thread_storage, kGuestThreadPageAlignedSize, "guest_thread");
 
   GuestThread* thread = new (thread_storage) GuestThread;
   CHECK(thread);
@@ -294,6 +296,7 @@ bool GuestThread::AllocStack(void* stack, size_t stack_size, size_t guard_size) 
     TRACE("failed to protect stack!");
     return false;
   }
+  SetVmaAnonName(stack_, mmap_size_, "guest_stack");
 
   // `stack_size_ - 16` is guaranteed to not overflow since it is not 0 and
   // aligned to the page size. stack_top sits at the top of the USABLE stack

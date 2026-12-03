@@ -24,10 +24,10 @@
 #include "berberis/assembler/machine_code.h"
 #include "berberis/backend/code_emitter.h"
 #include "berberis/backend/common/reg_alloc.h"
-#include "berberis/backend/x86_64/lower_ssa_instructions.h"
 #include "berberis/backend/x86_64/machine_ir.h"
 #include "berberis/backend/x86_64/machine_ir_builder.h"
 #include "berberis/backend/x86_64/machine_ir_check.h"
+#include "berberis/backend/x86_64/ssa.h"
 #include "berberis/base/arena_alloc.h"
 #include "berberis/code_gen_lib/code_gen_lib.h"  // EmitFreeStackFrame
 #include "berberis/test_utils/scoped_exec_region.h"

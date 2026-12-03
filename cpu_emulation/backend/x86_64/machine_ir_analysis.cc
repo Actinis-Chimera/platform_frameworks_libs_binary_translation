@@ -18,6 +18,7 @@
 
 #include <algorithm>
 
+#include "berberis/backend/x86_64/liveness_analyzer.h"
 #include "berberis/backend/x86_64/machine_ir.h"
 #include "berberis/base/algorithm.h"
 #include "berberis/base/arena_alloc.h"
@@ -285,6 +286,38 @@ LoopTree BuildLoopTree(MachineIR* ir) {
   }
 
   return loop_tree;
+}
+
+void BuildLiveInsLiveOuts(MachineIR* ir) {
+  LivenessAnalyzer liveness(ir);
+  liveness.Run();
+
+  for (auto* bb : ir->bb_list()) {
+    bb->live_in().clear();
+    bb->live_out().clear();
+    for (auto vreg = liveness.GetFirstLiveIn(bb); vreg != kInvalidMachineReg;
+         vreg = liveness.GetNextLiveIn(bb, vreg)) {
+      CHECK(!Contains(bb->live_in(), vreg));
+      bb->live_in().push_back(vreg);
+    }
+  }
+  for (auto* bb : ir->bb_list()) {
+    for (auto* edge : bb->out_edges()) {
+      auto* succ = edge->dst();
+      for (auto vreg : succ->live_in()) {
+        if (!Contains(bb->live_out(), vreg)) {
+          bb->live_out().push_back(vreg);
+        }
+      }
+    }
+  }
+}
+
+void ClearLiveInLiveOut(MachineIR* ir) {
+  for (auto* bb : ir->bb_list()) {
+    bb->live_in().clear();
+    bb->live_out().clear();
+  }
 }
 
 }  // namespace berberis::x86_64

@@ -19,7 +19,7 @@
 
 #include "berberis/guest_state/guest_addr.h"
 #include "berberis/guest_state/guest_state.h"
-#include "berberis/runtime_library/runtime_library.h"
+#include "berberis/cpu_emulation_library/cpu_emulation_library.h"
 #include "berberis/runtime_primitives/host_code.h"
 #include "berberis/runtime_primitives/translation_cache.h"
 

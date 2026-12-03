@@ -22,6 +22,7 @@
 #include <cstddef>
 #include <memory>
 #include <mutex>
+#include <optional>
 // region digitalis
 #include <android/log.h>
 // endregion
@@ -88,25 +89,35 @@ std::mutex* GetSignalActionsGuardMutex() {
   return g_mutex;
 }
 
+// ATTENTION: Return by value is intentional.
+// GetSignalActionsGuardMutex() protects the signal actions table, but the lock is released
+// upon returning from this function. Returning a pointer would allow callers to read the
+// Guest_sigaction fields outside the critical section while another thread could concurrently
+// mutate them via SetGuestSignalHandler. Returning by value ensures callers receive a safe,
+// consistent snapshot of the action while holding the lock.
 // region digitalis
 #if defined(NATIVE_BRIDGE_GUEST_ARCH_ARM64)
-// For ARM64, return a nullable pointer so unclaimed signals get the kernel
-// default action (terminate) instead of CHECK-failing.
-const Guest_sigaction* FindSignalHandler(const GuestSignalActionsTable& signal_actions,
-                                         int signal) {
+// For ARM64, return std::optional by value so unclaimed signals get the kernel
+// default action (terminate) instead of CHECK-failing while still copying the
+// action safely under GetSignalActionsGuardMutex().
+std::optional<Guest_sigaction> FindSignalHandler(const GuestSignalActionsTable& signal_actions,
+                                                 int signal) {
   CHECK_GT(signal, 0);
   CHECK_LE(signal, Guest__KERNEL__NSIG);
   std::lock_guard<std::mutex> lock(*GetSignalActionsGuardMutex());
-  return signal_actions.at(signal - 1).TryGetGuestAction();
+  const Guest_sigaction* action = signal_actions.at(signal - 1).TryGetGuestAction();
+  if (action == nullptr) {
+    return std::nullopt;
+  }
+  return *action;
 }
 #else
 // endregion
-const Guest_sigaction* FindSignalHandler(const GuestSignalActionsTable& signal_actions,
-                                         int signal) {
+Guest_sigaction FindSignalHandler(const GuestSignalActionsTable& signal_actions, int signal) {
   CHECK_GT(signal, 0);
   CHECK_LE(signal, Guest__KERNEL__NSIG);
   std::lock_guard<std::mutex> lock(*GetSignalActionsGuardMutex());
-  return &signal_actions.at(signal - 1).GetClaimedGuestAction();
+  return signal_actions.at(signal - 1).GetClaimedGuestAction();
 }
 // region digitalis
 #endif
@@ -556,15 +567,15 @@ void GuestThread::ProcessPendingSignalsImpl() {
 
   siginfo_t* signal_info;
   while ((signal_info = pending_signals_.DequeueSignalUnsafe())) {
-    const Guest_sigaction* sa = FindSignalHandler(*signal_actions_.get(), signal_info->si_signo);
     // region digitalis
 #if defined(NATIVE_BRIDGE_GUEST_ARCH_ARM64)
+    std::optional<Guest_sigaction> sa = FindSignalHandler(*signal_actions_.get(), signal_info->si_signo);
     // Android 16 converted the host siginfo as the signal was enqueued, so both
     // paths below saw guest values. Upstream converts at dequeue instead, in the
     // branch this one replaces, so convert here -- once, ahead of both paths,
     // because the SIGSYS arm rewrites si_syscall and is not idempotent.
     ConvertHostSiginfoToGuest(signal_info, state_);
-    if (sa && sa->guest_sa_sigaction == kFatalGuestHandlerStub) {
+    if (sa.has_value() && sa->guest_sa_sigaction == kFatalGuestHandlerStub) {
       // InitGuestSignalHandling claims SIGSEGV/SIGILL/SIGBUS/SIGFPE with this
       // stub so that HandleHostSignal runs first and restores a consistent
       // guest CPU state before the crash is reported. The stub is the address
@@ -599,8 +610,8 @@ void GuestThread::ProcessPendingSignalsImpl() {
       CHECK(host_ucontext->has_value());
       HandleFatalSignal(signal_info->si_signo, signal_info, &host_ucontext->value());
       pending_signals_.FreeSignal(signal_info);
-    } else if (sa) {
-      ProcessGuestSignal(this, sa, signal_info);
+    } else if (sa.has_value()) {
+      ProcessGuestSignal(this, &sa.value(), signal_info);
       pending_signals_.FreeSignal(signal_info);
     } else {
       int signo = signal_info->si_signo;
@@ -630,13 +641,14 @@ void GuestThread::ProcessPendingSignalsImpl() {
     }
 #else
     // endregion
-    if (sa->guest_sa_sigaction == kFatalGuestHandlerStub) {
+    Guest_sigaction sa = FindSignalHandler(*signal_actions_.get(), signal_info->si_signo);
+    if (sa.guest_sa_sigaction == kFatalGuestHandlerStub) {
       auto* host_ucontext = pending_signals_.GetUcontext(signal_info);
       CHECK(host_ucontext->has_value());
       HandleFatalSignal(signal_info->si_signo, signal_info, &host_ucontext->value());
     } else {
       ConvertHostSiginfoToGuest(signal_info, state_);
-      ProcessGuestSignal(this, sa, signal_info);
+      ProcessGuestSignal(this, &sa, signal_info);
     }
     pending_signals_.FreeSignal(signal_info);
     // region digitalis

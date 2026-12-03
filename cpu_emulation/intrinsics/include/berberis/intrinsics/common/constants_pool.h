@@ -70,7 +70,7 @@ template <const int32_t* kConstantAddr>
 class ConstantAccessor {
  public:
   constexpr operator ConstPoolAddrType() const {
-    if (std::is_constant_evaluated()) {
+    if consteval {
       return 0;
     } else {
       return *kConstantAddr;
@@ -82,7 +82,7 @@ template <const auto kValue_>
 class TypeConstantAccessor {
  public:
   constexpr operator ConstPoolAddrType() const {
-    if (std::is_constant_evaluated()) {
+    if consteval {
       return 0;
     } else {
       return *kValue_;
@@ -94,7 +94,7 @@ template <const auto kValue_>
 class VectorConstantAccessor {
  public:
   constexpr operator ConstPoolAddrType() const {
-    if (std::is_constant_evaluated()) {
+    if consteval {
       return 0;
     } else {
       return constants_pool::VectorConst<kValue_>::kValue;

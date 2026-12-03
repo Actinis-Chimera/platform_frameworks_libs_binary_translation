@@ -37,23 +37,10 @@ cc_library_headers {
 cc_defaults {
     name: "berberis_runtime_library_defaults",
     arch: {
-        arm64: {
-            srcs: ["runtime_library_arm64.cc"],
-        },
         x86: {
             srcs: [
                 "runtime_library_x86_32.cc",
-                // Has _asm suffix in name because .cc and .S cannot share
-                // the same name. They cause duplicate object files that break
-                // the build.
-                "runtime_library_x86_32_asm.S",
             ],
-        },
-        x86_64: {
-            srcs: ["runtime_library_x86_64.cc"],
-        },
-        riscv64: {
-            srcs: ["runtime_library_riscv64.cc"],
         },
     },
     header_libs: [

@@ -81,22 +81,22 @@ MachineInsnList Enter::Lower(Arena* arena) const {
   return {1, NewInArena<Enter, const Enter&>(arena, *this), arena};
 }
 
+bool MachineInsnX86_64::IsEqualSpecific(const MachineInsn& other) const {
+  const auto& other_insn_x86_64 = static_cast<const MachineInsnX86_64&>(other);
+  return x86_64_insn_info_.scale_ == other_insn_x86_64.x86_64_insn_info_.scale_ &&
+         x86_64_insn_info_.scale2_ == other_insn_x86_64.x86_64_insn_info_.scale2_ &&
+         x86_64_insn_info_.scale3_ == other_insn_x86_64.x86_64_insn_info_.scale3_ &&
+         x86_64_insn_info_.cond_ == other_insn_x86_64.x86_64_insn_info_.cond_ &&
+         x86_64_insn_info_.disp_ == other_insn_x86_64.x86_64_insn_info_.disp_ &&
+         x86_64_insn_info_.disp2_ == other_insn_x86_64.x86_64_insn_info_.disp2_ &&
+         x86_64_insn_info_.disp3_ == other_insn_x86_64.x86_64_insn_info_.disp3_ &&
+         x86_64_insn_info_.imm_ == other_insn_x86_64.x86_64_insn_info_.imm_;
+}
+
 }  // namespace x86_64
 
 const MachineOpcode Branch::kOpcode = kMachineOpBranch;
 using Assembler = x86_64::Assembler;
-
-Branch::Branch(const MachineBasicBlock* then_bb)
-    : MachineInsn(kMachineOpBranch, 0, nullptr, nullptr, kMachineInsnSideEffects),
-      then_bb_(then_bb) {}
-
-MachineInsn* Branch::Clone(Arena* arena) const {
-  return NewInArena<Branch, const Branch&>(arena, *this);
-}
-
-MachineInsnList Branch::Lower(Arena* arena) const {
-  return {1, NewInArena<Branch, const Branch&>(arena, *this), arena};
-}
 
 const MachineOpcode CondBranch::kOpcode = kMachineOpCondBranch;
 
@@ -114,73 +114,47 @@ CondBranch::CondBranch(Assembler::Condition cond,
       else_bb_(else_bb),
       eflags_(eflags) {}
 
-MachineInsn* CondBranch::Clone(Arena* arena) const {
-  return NewInArena<CondBranch, const CondBranch&>(arena, *this);
-}
-
-MachineInsnList CondBranch::Lower(Arena* arena) const {
-  return {1, NewInArena<CondBranch, const CondBranch&>(arena, *this), arena};
-}
-
-Jump::Jump(GuestAddr target, Kind kind)
+Jump::Jump(GuestAddr target, Kind kind, GuestAddr return_address)
     : MachineInsn(kMachineOpJump, 0, nullptr, nullptr, kMachineInsnSideEffects),
       target_(target),
-      kind_(kind) {}
+      kind_(kind),
+      return_address_(return_address) {
+  CHECK(kind == Kind::kCall || return_address == kNullGuestAddr);
+}
 
-Jump::Jump(GuestAddr target, WithOptimizedABI, Kind kind)
-    : MachineInsn(kMachineOpJump,
-                  6,
-                  x86_64::kJumpInfoOptimizedABI,
-                  args_,
-                  kMachineInsnSideEffects),
+Jump::Jump(GuestAddr target, WithOptimizedABI, Kind kind, GuestAddr return_address)
+    : MachineInsn(kMachineOpJump, 6, x86_64::kJumpInfoOptimizedABI, args_, kMachineInsnSideEffects),
       target_(target),
-      kind_(kind) {}
-
-MachineInsn* Jump::Clone(Arena* arena) const {
-  return NewInArena<Jump, const Jump&>(arena, *this);
+      kind_(kind),
+      return_address_(return_address) {
+  CHECK(kind == Kind::kCall || return_address == kNullGuestAddr);
 }
 
-MachineInsnList Jump::Lower(Arena* arena) const {
-  return {1, NewInArena<Jump, const Jump&>(arena, *this), arena};
-}
-
-IndirectJump::IndirectJump(MachineReg target)
+IndirectJump::IndirectJump(MachineReg target, Kind kind, GuestAddr return_address)
     : MachineInsn(kMachineOpIndirectJump,
                   1,
                   x86_64::kIndirectJumpInfo,
                   regs_,
-                  kMachineInsnSideEffects) {
+                  kMachineInsnSideEffects),
+      kind_(kind),
+      return_address_(return_address) {
+  CHECK(kind == Kind::kCall || return_address == kNullGuestAddr);
   regs_[0] = target;
 }
 
-IndirectJump::IndirectJump(MachineReg target, WithOptimizedABI)
+IndirectJump::IndirectJump(MachineReg target, WithOptimizedABI, Kind kind, GuestAddr return_address)
     : MachineInsn(kMachineOpIndirectJump,
                   1 + 6,
                   x86_64::kIndirectJumpInfoOptimizedABI,
                   regs_,
-                  kMachineInsnSideEffects) {
+                  kMachineInsnSideEffects),
+      kind_(kind),
+      return_address_(return_address) {
+  CHECK(kind == Kind::kCall || return_address == kNullGuestAddr);
   regs_[0] = target;
 }
 
-IndirectJump::IndirectJump(const IndirectJump& insn) : MachineInsn(insn, regs_) {
-  for (size_t i = 0; i < arraysize(regs_); i++) {
-    regs_[i] = insn.regs_[i];
-  }
-}
-
-MachineInsn* IndirectJump::Clone(Arena* arena) const {
-  return NewInArena<IndirectJump, const IndirectJump&>(arena, *this);
-}
-
-MachineInsnList IndirectJump::Lower(Arena* arena) const {
-  return {1, NewInArena<IndirectJump, const IndirectJump&>(arena, *this), arena};
-}
-
 const MachineOpcode Copy::kOpcode = kMachineOpCopy;
-
-// Reg class of correct size is essential for current spill/reload code!!!
-Copy::Copy(MachineReg dst, MachineReg src, const MachineRegKind reg_info[2])
-    : MachineInsn(kMachineOpCopy, 2, reg_info, regs_, kMachineInsnCopy), regs_{dst, src} {}
 
 // Note: this logic have to match the logic of GetRegClassForCopy in
 // berberis/backend/x86_64/machine_ir.h
@@ -213,30 +187,6 @@ Copy::Copy(MachineReg dst, MachineReg src, const MachineRegClass* reg_class)
     : MachineInsn(kMachineOpCopy, 2, GetRegInfoByRegClass(reg_class), regs_, kMachineInsnCopy),
       regs_{dst, src} {}
 
-Copy::Copy(const Copy& insn)
-    : MachineInsn(insn, regs_), regs_{insn.regs_[0], insn.regs_[1]} {}
-
-MachineInsn* Copy::Clone(Arena* arena) const {
-  return NewInArena<Copy, const Copy&>(arena, *this);
-}
-
-MachineInsnList Copy::Lower(Arena* arena) const {
-  return {1, NewInArena<Copy, const Copy&>(arena, *this), arena};
-}
-
 const MachineOpcode PseudoDefReg::kOpcode = kMachineOpPseudoDefReg;
-
-PseudoDefReg::PseudoDefReg(MachineReg reg, const MachineRegKind reg_info[1])
-    : MachineInsn(kMachineOpPseudoDefReg, 1, reg_info, &reg_, kMachineInsnDefault), reg_{reg} {}
-
-PseudoDefReg::PseudoDefReg(const PseudoDefReg& insn) : MachineInsn(insn, &reg_), reg_{insn.reg_} {}
-
-MachineInsn* PseudoDefReg::Clone(Arena* arena) const {
-  return NewInArena<PseudoDefReg, const PseudoDefReg&>(arena, *this);
-}
-
-MachineInsnList PseudoDefReg::Lower(Arena* arena) const {
-  return {1, NewInArena<PseudoDefReg, const PseudoDefReg&>(arena, *this), arena};
-}
 
 }  // namespace berberis

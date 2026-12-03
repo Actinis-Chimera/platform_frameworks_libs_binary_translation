@@ -183,6 +183,18 @@ inline long RunGuestSyscall___NR_execve(long arg_1, long arg_2, long arg_3) {
                                           std::bit_cast<char* const*>(arg_3)));  // envp
 }
 
+inline long RunGuestSyscall___NR_execveat(long arg_1,
+                                          long arg_2,
+                                          long arg_3,
+                                          long arg_4,
+                                          long arg_5) {
+  return static_cast<long>(ExecveatForGuest(static_cast<int>(arg_1),             // dirfd
+                                            std::bit_cast<const char*>(arg_2),   // pathname
+                                            std::bit_cast<char* const*>(arg_3),  // argv
+                                            std::bit_cast<char* const*>(arg_4),  // envp
+                                            static_cast<int>(arg_5)));           // flags
+}
+
 inline long RunGuestSyscall___NR_faccessat(long arg_1, long arg_2, long arg_3) {
   // TODO(b/128614662): translate!
   TRACE("unimplemented syscall __NR_faccessat, running host syscall as is");

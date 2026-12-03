@@ -37,7 +37,7 @@
 
 // TODO(b/346604197): Enable on arm64 once these modules are ported.
 #ifdef __x86_64__
-#include "berberis/guest_os_primitives/scoped_pending_signals.h"
+#include "berberis/kernel_api/scoped_enter_translation_runtime.h"
 #include "berberis/runtime_library/runtime_library.h"
 #endif
 
@@ -83,13 +83,6 @@ void Hwprobe(Guest_riscv_hwprobe& pair) {
       pair.value = 0;
       break;
   }
-}
-
-long RunGuestSyscall___NR_execveat(long arg_1, long arg_2, long arg_3, long arg_4, long arg_5) {
-  UNUSED(arg_1, arg_2, arg_3, arg_4, arg_5);
-  TRACE("unimplemented syscall __NR_execveat");
-  errno = ENOSYS;
-  return -1;
 }
 
 // sys_fadvise64 has a different entry-point symbol name between riscv64 and x86_64.
@@ -158,6 +151,9 @@ long RunGuestSyscall___NR_riscv_flush_icache(long arg_1, long arg_2, long arg_3)
 
   // Ignore kFlagsLocal because we do not have a per-thread cache to clear.
   TRACE("icache flush: [0x%lx, 0x%lx)", start, end);
+
+  ScopedEnterTranslationRuntime scoped_enter_translation_runtime;
+
   InvalidateGuestRange(start, end);
   return 0;
 #else

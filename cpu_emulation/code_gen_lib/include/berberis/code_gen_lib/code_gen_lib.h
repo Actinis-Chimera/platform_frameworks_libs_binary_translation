@@ -29,6 +29,12 @@
 
 namespace berberis {
 
+enum class DispatchHint {
+  kNormal,
+  kCall,
+  kReturn,
+};
+
 #if defined(__i386__)
 
 namespace x86_32 {
@@ -47,14 +53,27 @@ void EmitStoreMappedRegsIfNeeded(x86_64::Assembler* as);
 void EmitLoadMappedRegsIfNeeded(x86_64::Assembler* as);
 
 void EmitSyscall(x86_64::Assembler* as, GuestAddr pc);
-void EmitDirectDispatch(x86_64::Assembler* as, GuestAddr pc, bool check_pending_signals);
-void EmitIndirectDispatch(x86_64::Assembler* as, x86_64::Assembler::Register target);
+void EmitDirectDispatch(x86_64::Assembler* as,
+                        GuestAddr pc,
+                        bool check_pending_signals,
+                        DispatchHint hint = DispatchHint::kNormal,
+                        GuestAddr return_address = kNullGuestAddr,
+                        bool target_in_rax = false);
+void EmitIndirectDispatch(x86_64::Assembler* as,
+                          x86_64::Assembler::Register target,
+                          DispatchHint hint = DispatchHint::kNormal,
+                          GuestAddr return_address = kNullGuestAddr);
 void EmitExitGeneratedCode(x86_64::Assembler* as, x86_64::Assembler::Register target);
 void EmitAllocStackFrame(x86_64::Assembler* as, uint32_t frame_size);
 void EmitFreeStackFrame(x86_64::Assembler* as, uint32_t frame_size);
 #elif defined(__riscv)
-void EmitDirectDispatch(rv64i::Assembler* as, GuestAddr pc, bool check_pending_signals);
-void EmitIndirectDispatch(rv64i::Assembler* as, rv64i::Assembler::Register target);
+void EmitDirectDispatch(rv64i::Assembler* as,
+                        GuestAddr pc,
+                        bool check_pending_signals,
+                        DispatchHint hint = DispatchHint::kNormal);
+void EmitIndirectDispatch(rv64i::Assembler* as,
+                          rv64i::Assembler::Register target,
+                          DispatchHint hint = DispatchHint::kNormal);
 void EmitExitGeneratedCode(rv64i::Assembler* as, rv64i::Assembler::Register target);
 #endif
 

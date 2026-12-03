@@ -23,6 +23,7 @@
 
 #include <bit>
 
+#include "berberis/base/config_globals.h"
 #include "berberis/base/fd.h"
 #include "berberis/base/mmap.h"
 
@@ -86,10 +87,15 @@ ExecRegion ExecRegionElfBackedFactory::Create(size_t size) {
   // endregion
   FtruncateOrDie(fd, static_cast<off64_t>(region_size));
 
+  int prot = PROT_READ | PROT_EXEC;
+  if (IsConfigFlagSet(kLinkDirectJumpsUnsafePrototype)) {
+    prot |= PROT_WRITE;
+  }
+
   ExecRegion result{
       static_cast<uint8_t*>(MmapImplOrDie({.addr = region_start,
                                            .size = region_size,
-                                           .prot = PROT_READ | PROT_EXEC,
+                                           .prot = prot,
                                            .flags = MAP_FIXED | MAP_SHARED,
                                            .fd = fd})),
       static_cast<uint8_t*>(MmapImplOrDie(

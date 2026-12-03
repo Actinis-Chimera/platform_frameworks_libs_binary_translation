@@ -59,9 +59,9 @@ class CodeEmitter : public CodeEmitterBase {
         exit_label_for_testing_{nullptr},
         labels_(max_ids, nullptr, arena) {}
 
-  void set_next_label(const Label* label) { next_label_ = label; }
+  void set_next_label(Label* label) { next_label_ = label; }
 
-  [[nodiscard]] const Label* next_label() const { return next_label_; }
+  [[nodiscard]] Label* next_label() const { return next_label_; }
 
   [[nodiscard]] Label* GetLabelAt(int id) {
     if (labels_.at(id) == nullptr) {
@@ -73,19 +73,19 @@ class CodeEmitter : public CodeEmitterBase {
 
   [[nodiscard]] uint32_t frame_size() const { return frame_size_; }
 
-  void set_exit_label_for_testing(const Label* label) { exit_label_for_testing_ = label; }
+  void set_exit_label_for_testing(Label* label) { exit_label_for_testing_ = label; }
 
-  [[nodiscard]] const Label* exit_label_for_testing() const { return exit_label_for_testing_; }
+  [[nodiscard]] Label* exit_label_for_testing() const { return exit_label_for_testing_; }
 
  private:
   const uint32_t frame_size_;
 
   // Used by Branch and CondBranch to avoid emitting jumps
   // to the next instruction.
-  const Label* next_label_;
+  Label* next_label_;
 
   // We use it in tests to avoid exiting using runtime library.
-  const Label* exit_label_for_testing_;
+  Label* exit_label_for_testing_;
 
   // The vector of labels indexed by integer IDs. The IDs are most
   // likely basic block IDs, but we don't really care exactly what

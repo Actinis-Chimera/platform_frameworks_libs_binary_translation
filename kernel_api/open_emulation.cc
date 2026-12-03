@@ -40,6 +40,7 @@
 #include "berberis/guest_os_primitives/guest_map_shadow.h"
 #include "berberis/guest_state/guest_addr.h"
 #include "berberis/kernel_api/main_executable_real_path_emulation.h"
+#include "berberis/kernel_api/scoped_enter_translation_runtime.h"
 
 namespace berberis {
 
@@ -126,6 +127,10 @@ ArenaVector<String> SplitLines(Arena* arena, const String& content) {
 // Avoid mallocs since bionic tests use it under malloc_disable (b/338211718).
 int OpenatProcSelfMapsForGuest(int dirfd, int flags, mode_t mode) {
   TRACE("Openat for " PROC_SELF_MAPS);
+
+  // Re-enable guest pending signals before acquiring GuestMapShadow or
+  // EmulatedFileDescriptors locks so re-entrant signals cannot deadlock.
+  ScopedEnterTranslationRuntime scoped_enter_translation_runtime;
 
   Arena arena;
   ArenaString file_data(&arena);
@@ -279,6 +284,8 @@ const char* TryTranslateProcCpuinfoPath(const char* path, int flags) {
 // rather than a hard-coded value. Mirrors OpenatProcSelfMapsForGuest's
 // synthesize-into-a-memfd approach.
 int OpenatProcCpuinfoForGuest(int dirfd, int flags, mode_t mode) {
+  ScopedEnterTranslationRuntime scoped_enter_translation_runtime;
+
   long online = sysconf(_SC_NPROCESSORS_ONLN);
   std::string content = FormatGuestCpuinfo(online > 0 ? static_cast<int>(online) : 1);
   if (content.empty()) {
@@ -299,10 +306,12 @@ int OpenatProcCpuinfoForGuest(int dirfd, int flags, mode_t mode) {
 }  // namespace
 
 bool IsFileDescriptorEmulatedProcSelfMaps(int fd) {
+  ScopedEnterTranslationRuntime scoped_enter_translation_runtime;
   return EmulatedFileDescriptors::GetInstance()->Contains(fd);
 }
 
 void CloseEmulatedProcSelfMapsFileDescriptor(int fd) {
+  ScopedEnterTranslationRuntime scoped_enter_translation_runtime;
   EmulatedFileDescriptors::GetInstance()->Remove(fd);
 }
 

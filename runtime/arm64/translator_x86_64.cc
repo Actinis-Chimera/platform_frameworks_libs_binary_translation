@@ -350,6 +350,11 @@ void TranslateRegion(GuestAddr pc) {
   }
 }
 
+// A wrapper to export a template function.
+void TranslateRegionAtFirstGear(GuestAddr pc) {
+  TranslateRegion<TranslationGear::kFirst>(pc);
+}
+
 // ATTENTION: This symbol gets called directly, without PLT. To keep text
 // sharable we should prevent preemption of this symbol, so do not export it!
 extern "C" __attribute__((used, __visibility__("hidden"))) void berberis_HandleNotTranslated(

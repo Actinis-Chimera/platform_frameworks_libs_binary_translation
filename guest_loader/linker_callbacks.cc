@@ -155,6 +155,7 @@ void* GuestLoader::DlOpenExt(const char* libpath, int flags, const android_dlext
 GuestAddr GuestLoader::DlSym(void* handle, const char* name) {
   TRACE("GuestLoader::DlSym(handle=%p, name=\"%s\")", handle, name);
   auto* result = linker_callbacks_.dlsym_fn_(handle, name, caller_addr_);
+  TRACE("GuestLoader::DlSym(...) = %p", result);
   SetDlErrorIfNeeded();
   return ToGuestAddr(result);
 }

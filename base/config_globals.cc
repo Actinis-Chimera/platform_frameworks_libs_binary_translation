@@ -166,14 +166,16 @@ std::string ToString(ConfigFlag flag) {
       return "platform-custom-cpu-capability";
     case kOptimizedInterRegionABI:
       return "opt-inter-region-abi";
+    case kUseGlobalSSA:
+      return "opt-ssa";
     case kAllJumpsExitGeneratedCode:
       return "all-jumps-exit-gen-code";
     case kDisableLinkJumpsBetweenRegions:
       return "disable-link-jumps-between-regions";
     case kDisableLinkJumpsWithinRegion:
       return "disable-link-jumps-within-region";
-    case kGlobalContextOptimization:
-      return "global-context-optimization";
+    case kLinkDirectJumpsUnsafePrototype:
+      return "link-direct-jumps-unsafe-prototype";
     // region digitalis
     case kDisableIrCheck:
       return "disable-ir-check";

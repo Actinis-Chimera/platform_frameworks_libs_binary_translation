@@ -24,11 +24,22 @@
 #include "berberis/base/forever_map.h"
 #include "berberis/base/forever_set.h"
 #include "berberis/guest_state/guest_addr.h"
-#include "berberis/runtime_library/runtime_library.h"
 #include "berberis/runtime_primitives/host_code.h"
 #include "berberis/runtime_primitives/table_of_tables.h"
 
 namespace berberis {
+
+// Including cpu_memory_library.h would cause a circular dependency. So we
+// redeclare the entries here.
+// TODO(b/476465845): Move translation cache to cpu_emulation and remove these entries from here.
+extern HostCodeAddr kEntryInterpret;
+extern HostCodeAddr kEntryExitGeneratedCode;
+extern HostCodeAddr kEntryStop;
+extern HostCodeAddr kEntryNoExec;
+extern HostCodeAddr kEntryNotTranslated;
+extern HostCodeAddr kEntryTranslating;
+extern HostCodeAddr kEntryInvalidating;
+extern HostCodeAddr kEntryWrapping;
 
 // Translated code entry.
 // ATTENTION: associated guest pc and host code pointer never change!
@@ -110,17 +121,15 @@ class TranslationCache {
   [[nodiscard]] static TranslationCache* GetInstance();
 
   bool SetStop(GuestAddr pc) {
-    auto expected = kEntryNotTranslated;  // expect default value.
-    auto host_code_ptr = GetHostCodePtrWritable(pc);
-    if (host_code_ptr->compare_exchange_strong(expected, kEntryStop)) {
-      return true;
+    auto* entry = AddAndLockForTranslation(pc, 0);
+    if (!entry) {
+      return false;
     }
-    return expected == kEntryStop;
+    SetTranslatedAndUnlock(pc, entry, 1, GuestCodeEntry::Kind::kSpecialHandler, {kEntryStop, 1});
+    return true;
   }
 
-  void TestingClearStop(GuestAddr pc) {
-    GetHostCodePtrWritable(pc)->store(kEntryNotTranslated);  // set default value.
-  }
+  void TestingClearStop(GuestAddr pc) { InvalidateGuestRange(pc, pc + 1); }
 
   // Inserts NotTranslated entry for the given PC if not inserted already. Then transitions from
   // NotTranslated state to Translating, or returns nullptr if the entry has not yet been

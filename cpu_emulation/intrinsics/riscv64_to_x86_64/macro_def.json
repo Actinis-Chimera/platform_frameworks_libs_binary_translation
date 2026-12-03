@@ -201,7 +201,7 @@
       "name": "FCvtFloat32ToInt32",
       "args": [
         { "class": "GeneralReg64", "usage": "def" },
-        { "class": "FpReg64", "usage": "use_def" }
+        { "class": "FpReg64", "usage": "use" }
       ],
       "asm": "FCvtFloatToInteger<int32_t, Float32>",
       "mnemo": "FCvtFloatToInteger"
@@ -210,7 +210,7 @@
       "name": "FCvtFloat32ToInt64",
       "args": [
         { "class": "GeneralReg64", "usage": "def" },
-        { "class": "FpReg64", "usage": "use_def" }
+        { "class": "FpReg64", "usage": "use" }
       ],
       "asm": "FCvtFloatToInteger<int64_t, Float32>",
       "mnemo": "FCvtFloatToInteger"
@@ -219,7 +219,7 @@
       "name": "FCvtFloat64ToInt32",
       "args": [
         { "class": "GeneralReg64", "usage": "def" },
-        { "class": "FpReg64", "usage": "use_def" }
+        { "class": "FpReg64", "usage": "use" }
       ],
       "asm": "FCvtFloatToInteger<int32_t, Float64>",
       "mnemo": "FCvtFloatToInteger"
@@ -228,7 +228,7 @@
       "name": "FCvtFloat64ToInt64",
       "args": [
         { "class": "GeneralReg64", "usage": "def" },
-        { "class": "FpReg64", "usage": "use_def" }
+        { "class": "FpReg64", "usage": "use" }
       ],
       "asm": "FCvtFloatToInteger<int64_t, Float64>",
       "mnemo": "FCvtFloatToInteger"

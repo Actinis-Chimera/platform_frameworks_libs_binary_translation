@@ -23,6 +23,7 @@
 #include <cstring>
 // endregion
 
+#include "berberis/base/config_globals.h"
 #include "berberis/base/fd.h"
 #include "berberis/base/mmap.h"
 
@@ -86,10 +87,15 @@ ExecRegion CreateImpl(size_t size, bool fatal) {
   constexpr int kBerberisFlags = 0;
 #endif  // defined(__x86_64__)
 
+  int prot = PROT_READ | PROT_EXEC;
+  if (IsConfigFlagSet(kLinkDirectJumpsUnsafePrototype)) {
+    prot |= PROT_WRITE;
+  }
+
   // region digitalis
   const MmapImplArgs exec_args{.addr = reserved,
                                .size = size,
-                               .prot = PROT_READ | PROT_EXEC,
+                               .prot = prot,
                                .flags = reserved ? MAP_SHARED | MAP_FIXED : MAP_SHARED,
                                .fd = fd,
                                .berberis_flags = kBerberisFlags};

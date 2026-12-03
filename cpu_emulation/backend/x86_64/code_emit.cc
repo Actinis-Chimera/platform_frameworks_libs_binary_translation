@@ -219,7 +219,7 @@ void Enter::Emit(CodeEmitter*) const {
 }  // namespace x86_64
 
 void Branch::Emit(CodeEmitter* as) const {
-  const Assembler::Label* then_label = as->GetLabelAt(then_bb()->id());
+  Assembler::Label* then_label = as->GetLabelAt(then_bb()->id());
 
   if (as->next_label() == then_label) {
     // We do not need to emit any instruction as we fall through to
@@ -231,8 +231,8 @@ void Branch::Emit(CodeEmitter* as) const {
 }
 
 void CondBranch::Emit(CodeEmitter* as) const {
-  const Assembler::Label* then_label = as->GetLabelAt(then_bb()->id());
-  const Assembler::Label* else_label = as->GetLabelAt(else_bb()->id());
+  Assembler::Label* then_label = as->GetLabelAt(then_bb()->id());
+  Assembler::Label* else_label = as->GetLabelAt(else_bb()->id());
 
   if (as->next_label() == else_label) {
     // We do not need to emit JMP as our "else" arm falls through to
@@ -277,6 +277,11 @@ void Jump::Emit(CodeEmitter* as) const {
     case Kind::kJumpWithoutPendingSignalsCheck:
       EmitDirectDispatch(as, target_, false);
       break;
+    case Kind::kCall: {
+      EmitDirectDispatch(
+          as, target_, /* check_signals */ false, DispatchHint::kCall, return_address_);
+      break;
+    }
     case Kind::kSyscall:
       EmitSyscall(as, target_);
       break;
@@ -296,7 +301,14 @@ void IndirectJump::Emit(CodeEmitter* as) const {
     as->Jmp(*as->exit_label_for_testing());
     return;
   }
-  EmitIndirectDispatch(as, x86_64::GetGReg(RegAt(0)));
+
+  auto target = x86_64::GetGReg(RegAt(0));
+  if (kind_ == Kind::kCall) {
+    EmitIndirectDispatch(as, target, DispatchHint::kCall, return_address_);
+  } else {
+    EmitIndirectDispatch(
+        as, target, kind_ == Kind::kReturn ? DispatchHint::kReturn : DispatchHint::kNormal);
+  }
 }
 
 void Copy::Emit(CodeEmitter* as) const {

@@ -861,6 +861,12 @@ class Assembler : public AssemblerBase {
   BERBERIS_DEFINE_MAKE_IMMEDIATE(UImmediate, MakeUImmediate)
 #undef BERBERIS_DEFINE_MAKE_IMMEDIATE
 
+  void Bind(Label* label) { AssemblerBase::Bind(label, PostponeBind::kImmediateBindOnly); }
+
+  void SetRecoveryPoint(Label* recovery_label) {
+    AssemblerBase::SetRecoveryPoint(recovery_label, PostponeBind::kImmediateBindOnly);
+  }
+
   // Macro operations.
   void Finalize() { ResolveJumps(); }
 
@@ -1109,7 +1115,7 @@ template <typename DerivedAssemblerType>
 constexpr inline void Assembler<DerivedAssemblerType>::Bcc(Condition cc,
                                                            Register argument1,
                                                            Register argument2,
-                                                           const Label& label) {
+                                                           Label& label) {
   if (cc == Condition::kAlways) {
     Jal(zero, label);
     return;
@@ -1117,7 +1123,7 @@ constexpr inline void Assembler<DerivedAssemblerType>::Bcc(Condition cc,
     return;
   }
   CHECK_EQ(0, static_cast<uint8_t>(cc) & 0xf8);
-  jumps_.push_back(Jump{&label, pc()});
+  jumps_.push_back(Jump{{&label}, pc()});
   EmitInstruction<0x0000'0063, 0x0000'007f>(Cond(cc), Rs1(argument1), Rs2(argument2));
 }
 
@@ -1147,9 +1153,9 @@ constexpr inline void Assembler<DerivedAssemblerType>::Bcc(Condition cc,
 #define BERBERIS_DEFINE_LOAD_OR_STORE_INSTRUCTION(Name, TargetRegister, InstructionType, Opcode) \
   template <typename DerivedAssemblerType>                                                       \
   constexpr inline void Assembler<DerivedAssemblerType>::Name(                                   \
-      TargetRegister arg0, const Label& label, Register arg2) {                                  \
+      TargetRegister arg0, Label& label, Register arg2) {                                        \
     CHECK_NE(arg2, x0);                                                                          \
-    jumps_.push_back(Jump{&label, pc()});                                                        \
+    jumps_.push_back(Jump{{&label}, pc()});                                                      \
     /* First issue auipc to load top 20 bits of difference between pc and target address */      \
     EmitUTypeInstruction<uint32_t{0x0000'0017}>(arg2, UImmediate{0});                            \
     /* The low 12 bite of difference will be encoded in the memory accessing instruction */      \
@@ -1165,15 +1171,15 @@ BERBERIS_DEFINE_LOAD_OR_STORE_INSTRUCTION(Sh, Register, S, 0x0000'1023)
 BERBERIS_DEFINE_LOAD_OR_STORE_INSTRUCTION(Sw, Register, S, 0x0000'2023)
 #undef BERBERIS_DEFINE_LOAD_OR_STORE_INSTRUCTION
 
-#define BERBERIS_DEFINE_LOAD_INSTRUCTION(Name, Opcode)                                             \
-  template <typename DerivedAssemblerType>                                                         \
-  constexpr inline void Assembler<DerivedAssemblerType>::Name(Register arg0, const Label& label) { \
-    CHECK_NE(arg0, x0);                                                                            \
-    jumps_.push_back(Jump{&label, pc()});                                                          \
-    /* First issue auipc to load top 20 bits of difference between pc and target address */        \
-    EmitUTypeInstruction<uint32_t{0x0000'0017}>(arg0, UImmediate{0});                              \
-    /* The low 12 bite of difference will be encoded in the memory accessing instruction */        \
-    EmitITypeInstruction<uint32_t{Opcode}>(arg0, Operand<Register, IImmediate>{.base = arg0});     \
+#define BERBERIS_DEFINE_LOAD_INSTRUCTION(Name, Opcode)                                         \
+  template <typename DerivedAssemblerType>                                                     \
+  constexpr inline void Assembler<DerivedAssemblerType>::Name(Register arg0, Label& label) {   \
+    CHECK_NE(arg0, x0);                                                                        \
+    jumps_.push_back(Jump{{&label}, pc()});                                                    \
+    /* First issue auipc to load top 20 bits of difference between pc and target address */    \
+    EmitUTypeInstruction<uint32_t{0x0000'0017}>(arg0, UImmediate{0});                          \
+    /* The low 12 bite of difference will be encoded in the memory accessing instruction */    \
+    EmitITypeInstruction<uint32_t{Opcode}>(arg0, Operand<Register, IImmediate>{.base = arg0}); \
   }
 BERBERIS_DEFINE_LOAD_INSTRUCTION(Lb, 0x0000'0003)
 BERBERIS_DEFINE_LOAD_INSTRUCTION(Lbu, 0x0000'4003)
@@ -1183,9 +1189,9 @@ BERBERIS_DEFINE_LOAD_INSTRUCTION(Lw, 0x0000'2003)
 #undef BERBERIS_DEFINE_LOAD_INSTRUCTION
 
 template <typename DerivedAssemblerType>
-constexpr inline void Assembler<DerivedAssemblerType>::La(Register arg0, const Label& label) {
+constexpr inline void Assembler<DerivedAssemblerType>::La(Register arg0, Label& label) {
   CHECK_NE(arg0, x0);
-  jumps_.push_back(Jump{&label, pc()});
+  jumps_.push_back(Jump{{&label}, pc()});
   // First issue auipc to load top 20 bits of difference between pc and target address
   EmitUTypeInstruction<uint32_t{0x0000'0017}>(arg0, UImmediate{0});
   // The low 12 bite of difference will be added with addi instruction
@@ -1195,8 +1201,8 @@ constexpr inline void Assembler<DerivedAssemblerType>::La(Register arg0, const L
 #define BERBERIS_DEFINE_CONDITIONAL_INSTRUCTION(Name, Opcode)          \
   template <typename DerivedAssemblerType>                             \
   constexpr inline void Assembler<DerivedAssemblerType>::Name(         \
-      Register arg0, Register arg1, const Label& label) {              \
-    jumps_.push_back(Jump{&label, pc()});                              \
+      Register arg0, Register arg1, Label& label) {                    \
+    jumps_.push_back(Jump{{&label}, pc()});                            \
     EmitBTypeInstruction<uint32_t{Opcode}>(arg0, arg1, BImmediate{0}); \
   }
 BERBERIS_DEFINE_CONDITIONAL_INSTRUCTION(Beq, 0x0000'0063)
@@ -1208,15 +1214,15 @@ BERBERIS_DEFINE_CONDITIONAL_INSTRUCTION(Bne, 0x0000'1063)
 #undef BERBERIS_DEFINE_CONDITIONAL_INSTRUCTION
 
 template <typename DerivedAssemblerType>
-constexpr inline void Assembler<DerivedAssemblerType>::Jal(Register argument0, const Label& label) {
-  jumps_.push_back(Jump{&label, pc()});
+constexpr inline void Assembler<DerivedAssemblerType>::Jal(Register argument0, Label& label) {
+  jumps_.push_back(Jump{{&label}, pc()});
   EmitInstruction<0x0000'006f, 0x0000'007f>(Rd(argument0));
 }
 
 template <typename DerivedAssemblerType>
 constexpr inline void Assembler<DerivedAssemblerType>::ResolveJumps() {
   for (const auto& jump : jumps_) {
-    const Label* label = jump.label;
+    Label* label = jump.label;
     uint32_t pc = jump.pc;
     CHECK(label->IsBound());
     if (jump.label_type == Jump::kRecovery) {
@@ -1305,8 +1311,8 @@ constexpr inline void Assembler<DerivedAssemblerType>::Ret() {
 }
 
 template <typename DerivedAssemblerType>
-constexpr inline void Assembler<DerivedAssemblerType>::Call(const Label& label) {
-  jumps_.push_back(Jump{&label, pc()});
+constexpr inline void Assembler<DerivedAssemblerType>::Call(Label& label) {
+  jumps_.push_back(Jump{{&label}, pc()});
   // First issue auipc to load top 20 bits of difference between pc and target address
   EmitUTypeInstruction<uint32_t{0x0000'0017}>(Assembler::x6, UImmediate{0});
   // The low 12 bite of difference will be added with jalr instruction
@@ -1314,8 +1320,8 @@ constexpr inline void Assembler<DerivedAssemblerType>::Call(const Label& label) 
 }
 
 template <typename DerivedAssemblerType>
-constexpr inline void Assembler<DerivedAssemblerType>::Tail(const Label& label) {
-  jumps_.push_back(Jump{&label, pc()});
+constexpr inline void Assembler<DerivedAssemblerType>::Tail(Label& label) {
+  jumps_.push_back(Jump{{&label}, pc()});
   // First issue auipc to load top 20 bits of difference between pc and target address
   EmitUTypeInstruction<uint32_t{0x0000'0017}>(Assembler::x6, UImmediate{0});
   // The low 12 bite of difference will be added with jalr instruction
@@ -1325,58 +1331,58 @@ constexpr inline void Assembler<DerivedAssemblerType>::Tail(const Label& label) 
 template <typename DerivedAssemblerType>
 constexpr inline void Assembler<DerivedAssemblerType>::Bgt(Register arg0,
                                                            Register arg1,
-                                                           const Label& label) {
+                                                           Label& label) {
   Blt(arg1, arg0, label);
 }
 
 template <typename DerivedAssemblerType>
 constexpr inline void Assembler<DerivedAssemblerType>::Bgtu(Register arg0,
                                                             Register arg1,
-                                                            const Label& label) {
+                                                            Label& label) {
   Bltu(arg1, arg0, label);
 }
 
 template <typename DerivedAssemblerType>
 constexpr inline void Assembler<DerivedAssemblerType>::Ble(Register arg0,
                                                            Register arg1,
-                                                           const Label& label) {
+                                                           Label& label) {
   Bge(arg1, arg0, label);
 }
 
 template <typename DerivedAssemblerType>
 constexpr inline void Assembler<DerivedAssemblerType>::Bleu(Register arg0,
                                                             Register arg1,
-                                                            const Label& label) {
+                                                            Label& label) {
   Bgeu(arg1, arg0, label);
 }
 
 template <typename DerivedAssemblerType>
-constexpr inline void Assembler<DerivedAssemblerType>::Beqz(Register arg0, const Label& label) {
+constexpr inline void Assembler<DerivedAssemblerType>::Beqz(Register arg0, Label& label) {
   Beq(arg0, zero, label);
 }
 
 template <typename DerivedAssemblerType>
-constexpr inline void Assembler<DerivedAssemblerType>::Bnez(Register arg0, const Label& label) {
+constexpr inline void Assembler<DerivedAssemblerType>::Bnez(Register arg0, Label& label) {
   Bne(arg0, zero, label);
 }
 
 template <typename DerivedAssemblerType>
-constexpr inline void Assembler<DerivedAssemblerType>::Blez(Register arg0, const Label& label) {
+constexpr inline void Assembler<DerivedAssemblerType>::Blez(Register arg0, Label& label) {
   Ble(arg0, zero, label);
 }
 
 template <typename DerivedAssemblerType>
-constexpr inline void Assembler<DerivedAssemblerType>::Bgez(Register arg0, const Label& label) {
+constexpr inline void Assembler<DerivedAssemblerType>::Bgez(Register arg0, Label& label) {
   Bge(arg0, zero, label);
 }
 
 template <typename DerivedAssemblerType>
-constexpr inline void Assembler<DerivedAssemblerType>::Bltz(Register arg0, const Label& label) {
+constexpr inline void Assembler<DerivedAssemblerType>::Bltz(Register arg0, Label& label) {
   Blt(arg0, zero, label);
 }
 
 template <typename DerivedAssemblerType>
-constexpr inline void Assembler<DerivedAssemblerType>::Bgtz(Register arg0, const Label& label) {
+constexpr inline void Assembler<DerivedAssemblerType>::Bgtz(Register arg0, Label& label) {
   Bgt(arg0, zero, label);
 }
 

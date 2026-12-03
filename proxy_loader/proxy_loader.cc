@@ -25,6 +25,7 @@
 #include "berberis/base/checks.h"
 #include "berberis/base/forever_alloc.h"
 #include "berberis/base/tracing.h"
+#include "berberis/guest_state/guest_addr.h"
 #include "berberis/proxy_loader/proxy_library_builder.h"
 
 namespace berberis {
@@ -64,6 +65,10 @@ void InterceptGuestSymbol(GuestAddr addr,
                           const char* library_name,
                           const char* name,
                           const char* proxy_prefix) {
+  TRACE("InterceptGuestSymbol pc=%p library_name=%s, name=%s",
+        ToHostAddr<void>(addr),
+        library_name,
+        name);
   static auto* g_mutex = NewForever<std::mutex>();
   std::lock_guard<std::mutex> guard(*g_mutex);
 

@@ -28,8 +28,11 @@
 namespace berberis::x86_64 {
 
 void RegLifetimeCounter::AddLiveInLifetime(const MachineReg& reg, RegType reg_type) {
-  lifetime_map_.at(reg.GetVRegIndex()) =
-      RegLifetime{.start_pos = 0, .end_pos = 0, .reg_type = reg_type};
+  auto index = reg.GetVRegIndex();
+  if (index >= lifetime_map_.size()) {
+    lifetime_map_.resize(index + 1);
+  }
+  lifetime_map_.at(index) = RegLifetime{.start_pos = 0, .end_pos = 0, .reg_type = reg_type};
 }
 
 void RegLifetimeCounter::Count(MachineBasicBlock* bb) {

@@ -33,6 +33,8 @@ namespace berberis {
 
 namespace {
 
+constexpr auto kMachineRegRAX = x86_64::MachineRegs::kRAX;
+
 void CheckLoopContent(x86_64::Loop* loop, std::vector<MachineBasicBlock*> body) {
   EXPECT_EQ(loop->size(), body.size());
   // Loop head must be the first basic block in the loop.
@@ -845,6 +847,89 @@ TEST(MachineIRAnalysis, FindLoopTreeWithIrreducibleLoopNestedInsideIrreducibleLo
   auto* innerloop_node = outerloop_node->GetInnerloopNode(0);
   CheckLoopContent(innerloop_node->loop(), {d, e});
   CheckLoopHeaders(innerloop_node->loop(), {d, e});
+}
+
+TEST(MachineIRAnalysis, BuildLiveInsLiveOuts_MultipleVRegsAndSuccessors) {
+  Arena arena;
+  x86_64::MachineIR machine_ir(&arena);
+  x86_64::MachineIRBuilder builder(&machine_ir);
+
+  MachineReg vreg1 = machine_ir.AllocVReg();
+  MachineReg vreg2 = machine_ir.AllocVReg();
+  MachineReg vreg3 = machine_ir.AllocVReg();
+  MachineReg vreg4 = machine_ir.AllocVReg();
+
+  // Basic block structure:
+  //      bb_a
+  //     /    \
+  //   bb_b   bb_c
+  //     \    /
+  //      bb_d
+  auto* bb_a = machine_ir.NewBasicBlock();
+  auto* bb_b = machine_ir.NewBasicBlock();
+  auto* bb_c = machine_ir.NewBasicBlock();
+  auto* bb_d = machine_ir.NewBasicBlock();
+
+  machine_ir.AddEdge(bb_a, bb_b);
+  machine_ir.AddEdge(bb_a, bb_c);
+  machine_ir.AddEdge(bb_b, bb_d);
+  machine_ir.AddEdge(bb_c, bb_d);
+
+  // In A, define vreg1 and vreg2
+  builder.StartBasicBlock(bb_a);
+  builder.Gen<x86_64::MovqRegImm>(vreg1, 10);
+  builder.Gen<x86_64::MovqRegImm>(vreg2, 20);
+  builder.Gen<CondBranch>(CodeEmitter::Condition::kZero, bb_b, bb_c, x86_64::kMachineRegFLAGS);
+
+  // In B, use vreg1.
+  // Note: While the presence of this instruction doesn't alter the live-in set for bb_b
+  // (since vreg1 is already live-in to bb_b due to its use in bb_d), including an explicit
+  // use here tests that we don't create duplicate live-ins and live-outs when a register
+  // is live both directly through a local instruction and propagated from a successor.
+  builder.StartBasicBlock(bb_b);
+  builder.Gen<x86_64::MovqRegReg>(kMachineRegRAX, vreg1);
+  builder.Gen<Branch>(bb_d);
+
+  // In C, use vreg2
+  builder.StartBasicBlock(bb_c);
+  builder.Gen<x86_64::MovqRegReg>(kMachineRegRAX, vreg2);
+  builder.Gen<Branch>(bb_d);
+
+  // In D, use only vreg1 (creates asymmetry: vreg1 is needed in D, vreg2 is only needed in C)
+  builder.StartBasicBlock(bb_d);
+  builder.Gen<x86_64::AddqRegReg, x86_64::kNoSSA>(vreg1, vreg1, x86_64::kMachineRegFLAGS);
+  builder.Gen<Jump>(kNullGuestAddr);
+
+  x86_64::BuildLiveInsLiveOuts(&machine_ir);
+
+  // 1) Test multiple vregs in live_out of A (both vreg1 and vreg2 are live out of A).
+  EXPECT_EQ(bb_a->live_out().size(), 2U);
+  EXPECT_TRUE(Contains(bb_a->live_out(), vreg1));
+  EXPECT_TRUE(Contains(bb_a->live_out(), vreg2));
+
+  // 2) Test asymmetric live-outs built from multiple successors:
+  //    bb_b needs vreg1 (used in bb_b and bb_d).
+  //    bb_c needs vreg2 (used in bb_c) and vreg1 (propagated from bb_d).
+  EXPECT_TRUE(Contains(bb_b->live_in(), vreg1));
+  EXPECT_FALSE(Contains(bb_b->live_in(), vreg2));
+  EXPECT_TRUE(Contains(bb_c->live_in(), vreg2));
+  EXPECT_TRUE(Contains(bb_c->live_in(), vreg1));
+
+  // 3) Verify no duplicates in live_in / live_out.
+  for (const auto* bb : machine_ir.bb_list()) {
+    for (size_t i = 0; i < bb->live_in().size(); ++i) {
+      for (size_t j = i + 1; j < bb->live_in().size(); ++j) {
+        EXPECT_NE(bb->live_in()[i], bb->live_in()[j])
+            << "Block " << bb->id() << " has duplicate live-in";
+      }
+    }
+    for (size_t i = 0; i < bb->live_out().size(); ++i) {
+      for (size_t j = i + 1; j < bb->live_out().size(); ++j) {
+        EXPECT_NE(bb->live_out()[i], bb->live_out()[j])
+            << "Block " << bb->id() << " has duplicate live-out";
+      }
+    }
+  }
 }
 
 }  // namespace

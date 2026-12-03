@@ -120,7 +120,7 @@ void HeavyOptimizerFrontend::ExitGeneratedCode(GuestAddr target) {
 }
 
 void HeavyOptimizerFrontend::ExitRegionIndirect(Register target) {
-  builder_.Gen<IndirectJump>(target);
+  builder_.Gen<IndirectJump>(target, IndirectJump::Kind::kJump);
 }
 
 void HeavyOptimizerFrontend::Undefined() {
@@ -722,7 +722,6 @@ Register HeavyOptimizerFrontend::MemoryRegionReservationExchange(Register aligne
   ir->AddEdge(cur_bb, addr_match_bb);
   ir->AddEdge(cur_bb, failure_bb);
   ir->AddEdge(failure_bb, continue_bb);
-  Register result = AllocTempReg();
 
   // MemoryRegionReservation::Clear.
   int32_t address_offset = GetThreadStateReservationAddressOffset();
@@ -746,10 +745,7 @@ Register HeavyOptimizerFrontend::MemoryRegionReservationExchange(Register aligne
       aligned_addr, curr_reservation_value, new_reservation_value, failure_bb);
 
   ir->AddEdge(builder_.bb(), continue_bb);
-  // Pseudo-def for use-def operand of XOR to make sure data-flow is integrate.
-  builder_.Gen<PseudoDefReg>(result, kMeta<&x86_64::kGeneralReg32>);
-  Register xor_flags;
-  std::tie(result, xor_flags) = Gen<x86_64::XorlRegReg>(result, result);
+  auto [result, xor_flags] = Gen<x86_64::ZeroGPR>();
   builder_.Gen<berberis::Branch>(continue_bb);
 
   builder_.StartBasicBlock(failure_bb);

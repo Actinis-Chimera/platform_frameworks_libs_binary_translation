@@ -833,6 +833,102 @@ inline void HeavyOptimizerFrontend::SetCsr<CsrName::kVxsat>(Register arg) {
                         res);
 }
 
+#ifdef BERBERIS_RISCV64_FRONTEND_SEPARATE_INSTANTIATION
+extern template void SemanticsPlayer<HeavyOptimizerFrontend>::Amo(
+    const HeavyOptimizerFrontend::Decoder::AmoArgs&);
+
+extern template void SemanticsPlayer<HeavyOptimizerFrontend>::Csr(
+    const HeavyOptimizerFrontend::Decoder::CsrArgs&);
+extern template void SemanticsPlayer<HeavyOptimizerFrontend>::Csr(
+    const HeavyOptimizerFrontend::Decoder::CsrImmArgs&);
+
+extern template void SemanticsPlayer<HeavyOptimizerFrontend>::Fcvt(
+    const HeavyOptimizerFrontend::Decoder::FcvtFloatToFloatArgs&);
+extern template void SemanticsPlayer<HeavyOptimizerFrontend>::Fcvt(
+    const HeavyOptimizerFrontend::Decoder::FcvtIntegerToFloatArgs&);
+
+extern template void SemanticsPlayer<HeavyOptimizerFrontend>::Fma(
+    const HeavyOptimizerFrontend::Decoder::FmaArgs&);
+
+extern template void SemanticsPlayer<HeavyOptimizerFrontend>::Load(
+    const HeavyOptimizerFrontend::Decoder::LoadArgs&);
+extern template void SemanticsPlayer<HeavyOptimizerFrontend>::Load(
+    const HeavyOptimizerFrontend::Decoder::LoadFpArgs&);
+extern template void SemanticsPlayer<HeavyOptimizerFrontend>::Store(
+    const HeavyOptimizerFrontend::Decoder::StoreArgs&);
+extern template void SemanticsPlayer<HeavyOptimizerFrontend>::Store(
+    const HeavyOptimizerFrontend::Decoder::StoreFpArgs&);
+
+extern template void SemanticsPlayer<HeavyOptimizerFrontend>::Op(
+    const HeavyOptimizerFrontend::Decoder::OpArgs&);
+extern template void SemanticsPlayer<HeavyOptimizerFrontend>::Op(
+    const HeavyOptimizerFrontend::Decoder::Op32Args&);
+
+extern template void SemanticsPlayer<HeavyOptimizerFrontend>::OpImm(
+    const HeavyOptimizerFrontend::Decoder::OpImmArgs&);
+extern template void SemanticsPlayer<HeavyOptimizerFrontend>::OpImm(
+    const HeavyOptimizerFrontend::Decoder::OpImm32Args&);
+extern template void SemanticsPlayer<HeavyOptimizerFrontend>::OpImm(
+    const HeavyOptimizerFrontend::Decoder::ShiftImmArgs&);
+extern template void SemanticsPlayer<HeavyOptimizerFrontend>::OpImm(
+    const HeavyOptimizerFrontend::Decoder::ShiftImm32Args&);
+extern template void SemanticsPlayer<HeavyOptimizerFrontend>::OpImm(
+    const HeavyOptimizerFrontend::Decoder::BitmanipImmArgs&);
+extern template void SemanticsPlayer<HeavyOptimizerFrontend>::OpImm(
+    const HeavyOptimizerFrontend::Decoder::BitmanipImm32Args&);
+
+extern template void SemanticsPlayer<HeavyOptimizerFrontend>::OpSingleInput(
+    const HeavyOptimizerFrontend::Decoder::OpSingleInputArgs&);
+
+extern template void SemanticsPlayer<HeavyOptimizerFrontend>::OpFp(
+    const HeavyOptimizerFrontend::Decoder::OpFpArgs&);
+extern template void SemanticsPlayer<HeavyOptimizerFrontend>::OpFpNoRounding(
+    const HeavyOptimizerFrontend::Decoder::OpFpNoRoundingArgs&);
+extern template void SemanticsPlayer<HeavyOptimizerFrontend>::OpFpSingleInput(
+    const HeavyOptimizerFrontend::Decoder::OpFpSingleInputArgs&);
+extern template void SemanticsPlayer<HeavyOptimizerFrontend>::OpFpSingleInputNoRounding(
+    const HeavyOptimizerFrontend::Decoder::OpFpSingleInputNoRoundingArgs&);
+extern template void SemanticsPlayer<HeavyOptimizerFrontend>::OpFpGpRegisterTargetNoRounding(
+    const HeavyOptimizerFrontend::Decoder::OpFpGpRegisterTargetNoRoundingArgs&);
+extern template void
+SemanticsPlayer<HeavyOptimizerFrontend>::OpFpGpRegisterTargetSingleInputNoRounding(
+    const HeavyOptimizerFrontend::Decoder::OpFpGpRegisterTargetSingleInputNoRoundingArgs&);
+
+extern template void SemanticsPlayer<HeavyOptimizerFrontend>::OpVector(
+    const HeavyOptimizerFrontend::Decoder::VLoadIndexedArgs& args);
+extern template void SemanticsPlayer<HeavyOptimizerFrontend>::OpVector(
+    const HeavyOptimizerFrontend::Decoder::VLoadStrideArgs& args);
+extern template void SemanticsPlayer<HeavyOptimizerFrontend>::OpVector(
+    const HeavyOptimizerFrontend::Decoder::VLoadUnitStrideArgs& args);
+extern template void SemanticsPlayer<HeavyOptimizerFrontend>::OpVector(
+    const HeavyOptimizerFrontend::Decoder::VOpFVfArgs& args);
+extern template void SemanticsPlayer<HeavyOptimizerFrontend>::OpVector(
+    const HeavyOptimizerFrontend::Decoder::VOpFVvArgs& args);
+extern template void SemanticsPlayer<HeavyOptimizerFrontend>::OpVector(
+    const HeavyOptimizerFrontend::Decoder::VOpIViArgs& args);
+extern template void SemanticsPlayer<HeavyOptimizerFrontend>::OpVector(
+    const HeavyOptimizerFrontend::Decoder::VOpIVvArgs& args);
+extern template void SemanticsPlayer<HeavyOptimizerFrontend>::OpVector(
+    const HeavyOptimizerFrontend::Decoder::VOpIVxArgs& args);
+extern template void SemanticsPlayer<HeavyOptimizerFrontend>::OpVector(
+    const HeavyOptimizerFrontend::Decoder::VOpMVvArgs& args);
+extern template void SemanticsPlayer<HeavyOptimizerFrontend>::OpVector(
+    const HeavyOptimizerFrontend::Decoder::VOpMVxArgs& args);
+extern template void SemanticsPlayer<HeavyOptimizerFrontend>::OpVector(
+    const HeavyOptimizerFrontend::Decoder::VStoreIndexedArgs& args);
+extern template void SemanticsPlayer<HeavyOptimizerFrontend>::OpVector(
+    const HeavyOptimizerFrontend::Decoder::VStoreStrideArgs& args);
+extern template void SemanticsPlayer<HeavyOptimizerFrontend>::OpVector(
+    const HeavyOptimizerFrontend::Decoder::VStoreUnitStrideArgs& args);
+
+extern template void SemanticsPlayer<HeavyOptimizerFrontend>::Vsetivli(
+    const HeavyOptimizerFrontend::Decoder::VsetivliArgs&);
+extern template void SemanticsPlayer<HeavyOptimizerFrontend>::Vsetvl(
+    const HeavyOptimizerFrontend::Decoder::VsetvlArgs&);
+extern template void SemanticsPlayer<HeavyOptimizerFrontend>::Vsetvli(
+    const HeavyOptimizerFrontend::Decoder::VsetvliArgs&);
+#endif
+
 }  // namespace berberis
 
 #endif /* BERBERIS_HEAVY_OPTIMIZER_RISCV64_FRONTEND_H_ */

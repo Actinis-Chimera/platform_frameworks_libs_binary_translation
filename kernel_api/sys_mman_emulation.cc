@@ -223,8 +223,11 @@ int MprotectForGuest(void* addr, size_t length, int prot) {
     return -1;
   }
 
-  UpdateGuestProt(prot, addr, length);
-  return mprotect(addr, length, ToHostProt(prot));
+  int result = mprotect(addr, length, ToHostProt(prot));
+  if (result != -1) {
+    UpdateGuestProt(prot, addr, length);
+  }
+  return result;
 }
 
 void* MremapForGuest(void* old_addr, size_t old_size, size_t new_size, int flags, void* new_addr) {

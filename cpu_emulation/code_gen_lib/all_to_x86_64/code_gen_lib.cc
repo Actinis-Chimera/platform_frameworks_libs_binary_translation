@@ -28,6 +28,7 @@
 #include "berberis/calling_conventions/calling_conventions_x86_64.h"
 #include "berberis/code_gen_lib/code_gen_lib_arch.h"
 #include "berberis/code_gen_lib/gen_adaptor.h"
+#include "berberis/cpu_emulation_library/cpu_emulation_library.h"
 #include "berberis/guest_state/guest_addr.h"
 #include "berberis/guest_state/guest_state.h"
 #include "berberis/instrument/trampolines.h"
@@ -102,7 +103,7 @@ void GenTrampolineAdaptor(MachineCode* mc,
   as.Movq(as.rdx, {.base = as.rbp, .disp = kReturnAddressRegisterOffset});
   // We are returning to generated code.
   as.Movq({.base = as.rbp, .disp = offsetof(ThreadState, residence)}, kInsideGeneratedCode);
-  EmitIndirectDispatch(&as, as.rdx);
+  EmitIndirectDispatch(&as, as.rdx, DispatchHint::kReturn);
   as.Finalize();
 }
 
@@ -130,8 +131,15 @@ void EmitSyscall(x86_64::Assembler* as, GuestAddr pc) {
   EmitDirectDispatch(as, pc + 4, /*check_pending_signals=*/true);
 }
 
-void EmitDirectDispatch(x86_64::Assembler* as, GuestAddr pc, bool check_pending_signals) {
+void EmitDirectDispatch(x86_64::Assembler* as,
+                        GuestAddr pc,
+                        bool check_pending_signals,
+                        DispatchHint hint,
+                        [[maybe_unused]] GuestAddr return_address,
+                        [[maybe_unused]] bool target_in_rax) {
   // insn_addr is passed between regions in rax.
+  // TODO(b/505115225): After the successful region linking this sync is only needed if we also
+  // check signals.
   as->Movq(as->rax, pc);
 
   if (IsConfigFlagSet(kDisableLinkJumpsBetweenRegions)) {
@@ -139,15 +147,28 @@ void EmitDirectDispatch(x86_64::Assembler* as, GuestAddr pc, bool check_pending_
     return;
   }
 
-  if (check_pending_signals) {
+  // Calls don't need pending signals checks because recursive calls cannot wait on a signal (guest
+  // stack would overflow). Theoretically it's possible to write a signal waiting loop using call as
+  // the back branch without returns, not saving link-register, so that stack doesn't grow. But
+  // since this is something very exotic, we explicitly don't guarantee signal delivery in this
+  // case.
+  if (hint != DispatchHint::kCall && check_pending_signals) {
+    // TODO(b/505115225): After the successful region linking we don't need to check signals if the
+    // target region already checks them on all paths.
     EmitCheckSignalsAndMaybeReturn(as);
   }
 
   CHECK_EQ(pc & 0xffff'0000'0000'0000, 0);
-  as->Movq(as->rcx,
-           reinterpret_cast<uint64_t>(TranslationCache::GetInstance()->GetHostCodePtr(pc)));
-  as->Movl(as->rcx, {.base = as->rcx});
-  as->Jmp(as->rcx);
+  if (IsConfigFlagSet(kLinkDirectJumpsUnsafePrototype)) {
+    // Call is used to provide the location to patch via the return address.
+    as->Call32(kEntryPatchDirectJump);
+  } else {
+    // Safe version: indirect jump via translation cache pointer
+    as->Movq(as->rcx,
+             reinterpret_cast<uint64_t>(TranslationCache::GetInstance()->GetHostCodePtr(pc)));
+    as->Movl(as->rcx, {.base = as->rcx});
+    as->Jmp(as->rcx);
+  }
 }
 
 void EmitExitGeneratedCode(x86_64::Assembler* as, x86_64::Assembler::Register target) {
@@ -159,7 +180,10 @@ void EmitExitGeneratedCode(x86_64::Assembler* as, x86_64::Assembler::Register ta
   as->Jmp32(kEntryExitGeneratedCode);
 }
 
-void EmitIndirectDispatch(x86_64::Assembler* as, x86_64::Assembler::Register target) {
+void EmitIndirectDispatch(x86_64::Assembler* as,
+                          x86_64::Assembler::Register target,
+                          DispatchHint hint,
+                          [[maybe_unused]] GuestAddr return_address) {
   // insn_addr is passed between regions in rax.
   if (target != as->rax) {
     as->Movq(as->rax, target);
@@ -170,7 +194,10 @@ void EmitIndirectDispatch(x86_64::Assembler* as, x86_64::Assembler::Register tar
     return;
   }
 
-  EmitCheckSignalsAndMaybeReturn(as);
+  // See the comment inside EmitDirectDispatch. Same logic applies to returns.
+  if (hint == DispatchHint::kNormal) {
+    EmitCheckSignalsAndMaybeReturn(as);
+  }
 
   auto main_table_ptr = TranslationCache::GetInstance()->main_table_ptr();
 
@@ -191,7 +218,7 @@ void EmitIndirectDispatch(x86_64::Assembler* as, x86_64::Assembler::Register tar
   as->Movq(scratch2,
            {.base = scratch2, .index = scratch1, .scale = x86_64::Assembler::kTimesEight});
 
-  as->Movq(scratch1, as->rax);
+  as->Movl(scratch1, as->rax);
   as->Andl(scratch1, 0xff'ffff);
   as->Movl(scratch2, {.base = scratch2, .index = scratch1, .scale = x86_64::Assembler::kTimesFour});
 

@@ -201,6 +201,22 @@ class MachineRegKind {
   // TODO(b/232598137): Rename to IsUse.
   [[nodiscard]] constexpr bool IsInput() const { return access_ == kUse || access_ == kUseDef; }
 
+  [[nodiscard]] constexpr bool operator==(const MachineRegKind& other) const {
+    if (access_ != other.access_) {
+      return false;
+    }
+    if (reg_class_ == other.reg_class_) {
+      return true;
+    }
+    if (!reg_class_ || !other.reg_class_) {
+      return false;
+    }
+    // Register classes in Berberis are typically canonical singletons, but when comparing distinct
+    // instances (e.g. in tests), verify that both the register set and the operand size match.
+    return reg_class_->RegSize() == other.reg_class_->RegSize() &&
+           reg_class_->HasSameRegs(other.reg_class_);
+  }
+
  private:
   const MachineRegClass* reg_class_;
   enum StandardAccess access_;
@@ -261,6 +277,8 @@ class MachineInsn {
 
   void set_recovery_pc(GuestAddr pc) { recovery_info_.pc = pc; }
 
+  [[nodiscard]] virtual bool operator==(const MachineInsn& other) const;
+
  protected:
   MachineInsn(const MachineInsn&) = default;
   MachineInsn(const MachineInsn& insn, MachineReg* regs) : MachineInsn(insn) { regs_ = regs; }
@@ -279,8 +297,10 @@ class MachineInsn {
 
  private:
   friend class MachineIR;
+  friend class MachineBasicBlock;
   virtual MachineInsn* Clone(Arena* arena) const = 0;
   virtual ArenaList<MachineInsn*> Lower(Arena* arena) const = 0;
+  [[nodiscard]] virtual bool IsEqualSpecific(const MachineInsn& /*other*/) const { return true; }
   // We either recover by building explicit recovery blocks or by storing recovery pc.
   // TODO(b/200327919): Convert this to union? We'll need to know which one is used during
   // initialization and in has_side_effects.
@@ -321,8 +341,7 @@ class MachineInsnListPosition {
 
 class MachineEdge {
  public:
-  MachineEdge(Arena* arena, MachineBasicBlock* src, MachineBasicBlock* dst)
-      : src_(src), dst_(dst), insn_list_(arena) {}
+  MachineEdge(MachineBasicBlock* src, MachineBasicBlock* dst) : src_(src), dst_(dst) {}
 
   void set_src(MachineBasicBlock* bb) { src_ = bb; }
   void set_dst(MachineBasicBlock* bb) { dst_ = bb; }
@@ -330,13 +349,11 @@ class MachineEdge {
   [[nodiscard]] MachineBasicBlock* src() const { return src_; }
   [[nodiscard]] MachineBasicBlock* dst() const { return dst_; }
 
-  [[nodiscard]] const MachineInsnList& insn_list() const { return insn_list_; }
-  [[nodiscard]] MachineInsnList& insn_list() { return insn_list_; }
+  [[nodiscard]] bool operator==(const MachineEdge& other) const;
 
  private:
   MachineBasicBlock* src_;
   MachineBasicBlock* dst_;
-  MachineInsnList insn_list_;
 };
 
 using MachineEdgeVector = ArenaVector<MachineEdge*>;
@@ -351,6 +368,7 @@ class MachineBasicBlock {
         in_edges_(arena),
         out_edges_(arena),
         live_in_(arena),
+        live_in_reg_classes_(arena),
         live_out_(arena),
         is_recovery_(false),
         is_cold_{false} {}
@@ -375,6 +393,33 @@ class MachineBasicBlock {
   [[nodiscard]] const MachineRegVector& live_in() const { return live_in_; }
   [[nodiscard]] MachineRegVector& live_in() { return live_in_; }
 
+  [[nodiscard]] const auto& live_in_reg_classes() const { return live_in_reg_classes_; }
+  [[nodiscard]] auto& live_in_reg_classes() { return live_in_reg_classes_; }
+
+  // Design Considerations for IsLiveInPhi:
+  // 1. Currently, live_in_reg_classes_ is used as a marker about whether live_in[index]
+  //    is a Phi function (non-null means Phi). We may later declare that
+  //    live_in_reg_classes_ is not needed at all or don't keep it set to nullptr for non-Phi.
+  //    In that case, this function's implementation will need to change (e.g.,
+  //    by checking predecessor live_outs to dynamically determine if it's a Phi).
+  // 2. We haven't decided if the "mixed Phi" situation (showcased in the
+  //    BuildSSATest.MergeWithSelfLoop test, where some predecessor live_outs
+  //    match the live_in while others differ) is valid SSA or if it should be
+  //    avoided.
+  // 3. If we decide to avoid mixed Phis, we could fix them in:
+  //    - RemoveLoopGuestContextAccesses (or a separate pass) by inserting
+  //      copy instructions.
+  //    - BuildSSA: instead of relying on live_in_reg_classes_ or defining_bb to track Phi
+  //    insertion,
+  //      we could check if inserting a Phi made all live_out values different
+  //      from the live_in after PropagateRedefineInBasicBlocks. If not, we could
+  //      introduce a tiny basic block with just one Phi function.
+  //    - BuildSSA (alternative): build mixed live_in Phis first, and then
+  //      create "preloop" basic blocks containing all the Phis for the loop.
+  [[nodiscard]] bool IsLiveInPhi(size_t index) const {
+    return index < live_in_reg_classes_.size() && live_in_reg_classes_.at(index) != nullptr;
+  }
+
   [[nodiscard]] const MachineRegVector& live_out() const { return live_out_; }
   [[nodiscard]] MachineRegVector& live_out() { return live_out_; }
 
@@ -386,6 +431,12 @@ class MachineBasicBlock {
 
   [[nodiscard]] std::string GetDebugString() const;
 
+  // Clones a basic block and its instructions.
+  // Note: in_edges and out_edges are not cloned because edge cloning and
+  // fixup require the context of the containing MachineIR.
+  [[nodiscard]] MachineBasicBlock* Clone(Arena* arena) const;
+  [[nodiscard]] bool operator==(const MachineBasicBlock& other) const;
+
  private:
   const uint32_t id_;
   GuestAddr guest_addr_;
@@ -394,10 +445,29 @@ class MachineBasicBlock {
   MachineEdgeVector in_edges_;
   MachineEdgeVector out_edges_;
   MachineRegVector live_in_;
+  ArenaVector<const MachineRegClass*> live_in_reg_classes_;
   MachineRegVector live_out_;
   bool is_recovery_;
   bool is_cold_;
 };
+
+[[nodiscard]] inline bool AreBasicBlockIDsEqual(const MachineBasicBlock* bb1,
+                                                const MachineBasicBlock* bb2) {
+  if (bb1 == bb2) {
+    return true;
+  }
+  if (!bb1 || !bb2) {
+    return false;
+  }
+  return bb1->id() == bb2->id();
+}
+
+inline bool MachineEdge::operator==(const MachineEdge& other) const {
+  if (this == &other) {
+    return true;
+  }
+  return AreBasicBlockIDsEqual(src_, other.src_) && AreBasicBlockIDsEqual(dst_, other.dst_);
+}
 
 using MachineBasicBlockList = ArenaList<MachineBasicBlock*>;
 
@@ -414,6 +484,14 @@ class MachineIR {
         bb_list_(arena),
         contains_calls_(false) {}
 
+  MachineIR(Arena* arena, const MachineIR& other);
+
+  [[nodiscard]] MachineIR Clone(Arena* arena = nullptr) const {
+    return MachineIR(arena ? arena : this->arena(), *this);
+  }
+
+  [[nodiscard]] bool operator==(const MachineIR& other) const;
+
   [[nodiscard]] int NumVReg() const { return num_vreg_; }
 
   [[nodiscard]] MachineReg AllocVReg() { return MachineReg::CreateVRegFromIndex(num_vreg_++); }
@@ -422,6 +500,12 @@ class MachineIR {
 
   [[nodiscard]] MachineBasicBlock* NewBasicBlock() {
     return NewInArena<MachineBasicBlock>(arena(), arena(), ReserveBasicBlockId());
+  }
+
+  void AddEdge(MachineBasicBlock* src, MachineBasicBlock* dst) {
+    MachineEdge* edge = NewInArena<MachineEdge>(arena(), src, dst);
+    src->out_edges().push_back(edge);
+    dst->in_edges().push_back(edge);
   }
 
   // Stack frame layout is:
@@ -512,6 +596,7 @@ class Branch final : public MachineInsn {
   Branch(const Branch&) = default;
   MachineInsn* Clone(Arena* arena) const override;
   MachineInsnList Lower(Arena* arena) const override;
+  [[nodiscard]] bool IsEqualSpecific(const MachineInsn& other) const override;
   const MachineBasicBlock* then_bb_;
 };
 
@@ -539,9 +624,10 @@ class CondBranch final : public MachineInsn {
   friend CondBranch* NewInArena<CondBranch, const CondBranch&>(
       Arena*,
       const CondBranch&);
-  CondBranch(const CondBranch&) = default;
+  CondBranch(const CondBranch&);
   MachineInsn* Clone(Arena* arena) const override;
   MachineInsnList Lower(Arena* arena) const override;
+  [[nodiscard]] bool IsEqualSpecific(const MachineInsn& other) const override;
   CodeEmitter::Condition cond_;
   const MachineBasicBlock* then_bb_;
   const MachineBasicBlock* else_bb_;
@@ -555,41 +641,62 @@ class Jump final : public MachineInsn {
     kJumpWithoutPendingSignalsCheck,
     kExitGeneratedCode,
     kSyscall,
+    kCall,
   };
 
   struct WithOptimizedABI {};
 
-  Jump(GuestAddr target, Kind kind = Kind::kJumpWithPendingSignalsCheck);
   Jump(GuestAddr target,
-             WithOptimizedABI tag,
-             Kind kind = Kind::kJumpWithPendingSignalsCheck);
+       Kind kind = Kind::kJumpWithPendingSignalsCheck,
+       GuestAddr return_address = kNullGuestAddr);
+  Jump(GuestAddr target,
+       WithOptimizedABI tag,
+       Kind kind = Kind::kJumpWithPendingSignalsCheck,
+       GuestAddr return_address = kNullGuestAddr);
 
   std::string GetDebugString() const override;
   void Emit(CodeEmitter* as) const override;
 
   GuestAddr target() const { return target_; }
   Kind kind() const { return kind_; }
+  GuestAddr return_address() const { return return_address_; }
 
  private:
   friend Jump* NewInArena<Jump, const Jump&>(Arena*, const Jump&);
-  Jump(const Jump&) = default;
+  Jump(const Jump&);
   MachineInsn* Clone(Arena* arena) const override;
   MachineInsnList Lower(Arena* arena) const override;
+  [[nodiscard]] bool IsEqualSpecific(const MachineInsn& other) const override;
   GuestAddr target_;
   Kind kind_;
+  GuestAddr return_address_ = kNullGuestAddr;
   // ABI outputs.
   MachineReg args_[6];
 };
 
 class IndirectJump final : public MachineInsn {
  public:
+  enum class Kind {
+    kJump,
+    kCall,
+    kReturn,
+  };
+
   struct WithOptimizedABI {};
 
-  explicit IndirectJump(MachineReg src);
-  IndirectJump(MachineReg src, WithOptimizedABI tag);
+  explicit IndirectJump(MachineReg src,
+                        Kind kind = Kind::kJump,
+                        GuestAddr return_address = kNullGuestAddr);
+  IndirectJump(MachineReg src,
+               WithOptimizedABI tag,
+               Kind kind = Kind::kJump,
+               GuestAddr return_address = kNullGuestAddr);
 
   [[nodiscard]] std::string GetDebugString() const override;
   void Emit(CodeEmitter* as) const override;
+
+  Kind kind() const { return kind_; }
+  GuestAddr return_address() const { return return_address_; }
 
  private:
   friend IndirectJump* NewInArena<IndirectJump, const IndirectJump&>(
@@ -598,6 +705,9 @@ class IndirectJump final : public MachineInsn {
   IndirectJump(const IndirectJump&);
   MachineInsn* Clone(Arena* arena) const override;
   MachineInsnList Lower(Arena* arena) const override;
+  [[nodiscard]] bool IsEqualSpecific(const MachineInsn& other) const override;
+  Kind kind_;
+  GuestAddr return_address_ = kNullGuestAddr;
   // Target and ABI outputs.
   MachineReg regs_[1 + 6];
 };

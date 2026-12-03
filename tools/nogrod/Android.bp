@@ -28,17 +28,20 @@ cc_library {
     host_supported: true,
     srcs: [
         "byte_input_stream.cc",
-        "dwarf_info.cc",
         "dwarf_abbrev.cc",
+        "dwarf_info.cc",
+        "dwarf_parser.cc",
         "elf_reader.cc",
         "leb128.cc",
+        "type_info.cc",
     ],
     header_libs: [
         "libberberis_base_headers",
     ],
     static_libs: [
-        "libberberis_base",
         "libbase",
+        "libberberis_base",
+        "libjsoncpp",
         "liblog",
         "libzstd",
     ],
@@ -48,17 +51,24 @@ cc_test_host {
     name: "nogrod_unit_tests",
     defaults: ["nogrod_defaults"],
     srcs: [
-        "byte_input_stream_tests.cc",
         "buffer_tests.cc",
+        "byte_input_stream_tests.cc",
+        "dwarf_parser_tests.cc",
         "leb128_tests.cc",
         "string_offset_table_tests.cc",
+        "type_info_tests.cc",
     ],
 
     static_libs: [
-        "libberberis_base",
-        "libnogrod",
         "libbase",
+        "libberberis_base",
+        "libjsoncpp",
         "liblog",
+        "libnogrod",
+        "libzstd",
+    ],
+    data: [
+        ":libnogrod_test_types",
     ],
     test_suites: ["device-tests"],
     test_options: {
@@ -78,5 +88,14 @@ cc_binary_host {
     cflags: [
         // jsoncpp uses volatile.
         "-Wno-deprecated-volatile",
+    ],
+}
+
+cc_library_host_shared {
+    name: "libnogrod_test_types",
+    defaults: ["nogrod_defaults"],
+    srcs: [
+        "tests/test_asm.S",
+        "tests/test_types.cc",
     ],
 }

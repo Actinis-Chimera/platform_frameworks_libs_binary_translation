@@ -26,12 +26,14 @@ cc_library_headers {
         "libberberis_kernel_api_headers",
         "libberberis_runtime_headers",
         "libberberis_runtime_library_headers",
+        "libberberis_cpu_emulation_library_headers",
         "libberberis_runtime_primitives_headers",
     ],
     export_header_lib_headers: [
         "libberberis_kernel_api_headers",
         "libberberis_runtime_headers",
         "libberberis_runtime_library_headers",
+        "libberberis_cpu_emulation_library_headers",
         "libberberis_runtime_primitives_headers",
     ],
 }

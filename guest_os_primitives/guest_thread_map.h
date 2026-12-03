@@ -29,6 +29,7 @@ class GuestThreadMap {
  public:
   static GuestThreadMap* GetInstance();
 
+  static void ResetAfterFork();
   void ResetThreadTable(pid_t tid, GuestThread* thread);
   void InsertThread(pid_t tid, GuestThread* thread);
   GuestThread* RemoveThread(pid_t tid);

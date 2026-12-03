@@ -51,6 +51,11 @@ bool Contains(const ContainerType& container, const ValueType& value) {
   return Find(container, value) != container.end();
 }
 
+template <typename ContainerType>
+void Sort(ContainerType& container) {
+  std::sort(container.begin(), container.end());
+}
+
 template <typename ContainerType, typename Predicate>
 auto FindIf(const ContainerType& container, Predicate predicate) {
   return std::find_if(container.begin(), container.end(), predicate);

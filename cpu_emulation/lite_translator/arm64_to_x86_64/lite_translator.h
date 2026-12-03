@@ -535,7 +535,7 @@ class LiteTranslator {
   // ARM flag bit positions in cpu.flags: N=15, Z=14, C=8, V=0. Btw sets CF to
   // the tested bit, so the Jcc polarity mirrors the previous Btl-on-register
   // form exactly.
-  void EmitJumpIfCondNotMet(Decoder::Condition cond, const Assembler::Label& not_met) {
+  void EmitJumpIfCondNotMet(Decoder::Condition cond, Assembler::Label& not_met) {
     const int32_t f = offsetof(ThreadState, cpu.flags);
     // (N xor V) in CF, then jump to not_met with the given polarity. Used by
     // the signed comparisons; needs flags in a scratch for the XOR.

@@ -21,10 +21,9 @@
 #include "berberis/backend/common/machine_ir_opt.h"
 #include "berberis/backend/common/reg_alloc.h"
 #include "berberis/backend/x86_64/insn_folding.h"
-#include "berberis/backend/x86_64/local_guest_context_optimizer.h"
 #include "berberis/backend/x86_64/loop_guest_context_optimizer.h"
-#include "berberis/backend/x86_64/lower_ssa_instructions.h"
 #include "berberis/backend/x86_64/machine_ir.h"
+#include "berberis/backend/x86_64/machine_ir_analysis.h"
 #include "berberis/backend/x86_64/machine_ir_check.h"
 #include "berberis/backend/x86_64/machine_ir_opt.h"
 #include "berberis/backend/x86_64/merge_basic_blocks.h"
@@ -37,6 +36,8 @@
 // endregion
 #include "berberis/backend/x86_64/rename_copy_uses.h"
 #include "berberis/backend/x86_64/rename_vregs.h"
+#include "berberis/backend/x86_64/scalar_guest_context_optimizer.h"
+#include "berberis/backend/x86_64/ssa.h"
 #include "berberis/base/checks.h"
 #include "berberis/base/config_globals.h"
 #include "berberis/base/tracing.h"
@@ -47,7 +48,6 @@
 namespace berberis::x86_64 {
 
 void GenCode(MachineIR* machine_ir, MachineCode* machine_code, const GenCodeParams& params) {
-  LowerSSAInstructions(machine_ir);
   // region digitalis
   // MachineIR validation costs a full IR walk per translation; production
   // images opt out via ro.berberis.flags=disable-ir-check, while host tests
@@ -72,8 +72,35 @@ void GenCode(MachineIR* machine_ir, MachineCode* machine_code, const GenCodePara
   // Required unconditionally by RenameVRegs.
   RemoveCriticalEdges(machine_ir);
 
+  // In non-global SSA mode, validate local SSA invariants before optimization passes.
+  // Note: Optimized inter-region ABI does not comply with local SSA invariants (due to entry block
+  // register pre-allocations), so local CheckSSA is skipped.
+  // In global SSA mode, local CheckSSA is not run here because the full CheckSSA is performed after
+  // BuildSSA below.
+  // region digitalis
+  // CheckSSA requires the frontend to have left no use_def operand in the IR.
+  // The ARM64 frontend does leave them (~2900 emissions write a register in
+  // place), and every pass after lowering handles use_def operands. Skip the
+  // check for frontends that emit non-SSA IR and keep it for upstream guests.
+#if !defined(BERBERIS_GUEST_FRONTEND_EMITS_NON_SSA)
+  // endregion
+  if (!IsConfigFlagSet(kOptimizedInterRegionABI) && !IsConfigFlagSet(kUseGlobalSSA)) {
+    if (CheckSSA(machine_ir, false) != kSSACheckSuccess) {
+      FATAL("Incorrect IR:\n%s", machine_ir->GetDebugString().c_str());
+    }
+  }
+  // region digitalis
+#endif
+  // endregion
+
   if (!IsConfigFlagSet(kDisableHeavyOptimizations)) {
     MoveColdBlocksToEnd(machine_ir);
+    // RemoveLoopGuestContextAccesses breaks SSA (both locally and globally) by hoisting/sinking
+    // guest context accesses across block boundaries without updating SSA phi functions or
+    // maintaining dominance invariants. Therefore, it must run before BuildSSA. Furthermore, it
+    // only manipulates instructions without use_def operands (such as 2-operand mov instructions)
+    // which are natively SSA-compliant (kSSAMode == false) and have no virtual SSA siblings, so it
+    // can safely run on unlowered IR before BuildSSA.
     RemoveLoopGuestContextAccesses(machine_ir);
     // region digitalis
     // Values the local pass cannot carry past the end of a recovery split.
@@ -81,8 +108,34 @@ void GenCode(MachineIR* machine_ir, MachineCode* machine_code, const GenCodePara
     // endregion digitalis
   }
 
-  // Required unconditionally for the correct work of AllocRegs.
-  RenameVRegs(machine_ir);
+  if (IsConfigFlagSet(kUseGlobalSSA)) {
+    // Calculate initial liveness across basic blocks before renaming.
+    BuildLiveInsLiveOuts(machine_ir);
+    // Build global SSA form where Phi functions across block boundaries are implicitly
+    // represented via basic block arguments (matching live_in and live_out vectors).
+    BuildSSA(machine_ir);
+    // Note: Optimized inter-region ABI is not currently used or tested together with kUseGlobalSSA.
+    // TODO(b/232598137): Investigate combining kOptimizedInterRegionABI with kUseGlobalSSA.
+    if (!IsConfigFlagSet(kOptimizedInterRegionABI)) {
+      if (CheckSSA(machine_ir, true) != kSSACheckSuccess) {
+        FATAL("Incorrect IR:\n%s", machine_ir->GetDebugString().c_str());
+      }
+    }
+    if (IsConfigFlagSet(kVerboseTranslation)) {
+      TRACE("MachineIR in SSA {\n");
+      TRACE("%s", machine_ir->GetDebugString().c_str());
+      TRACE("}\n\n");
+    }
+  } else {
+    // Either BuildSSA (which runs BuildLiveInsLiveOuts) in global SSA mode or RenameVRegs in
+    // non-SSA mode is required unconditionally for AllocRegs to operate correctly with accurate
+    // basic block liveness information.
+    // TODO(b/232598137): BuildLiveInsLiveOuts alone might be sufficient for AllocRegs without local
+    // vregs renaming in RenameVRegs, but removing RenameVRegs requires performance evaluation.
+    RenameVRegs(machine_ir);
+  }
+
+  LowerSSAInstructions(machine_ir);
 
   if (!IsConfigFlagSet(kDisableHeavyOptimizations)) {
     RemoveLocalGuestContextAccesses(machine_ir);

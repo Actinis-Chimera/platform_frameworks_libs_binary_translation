@@ -19,6 +19,7 @@
 #include "berberis/backend/x86_64/rename_vregs.h"
 
 #include "berberis/backend/x86_64/machine_ir.h"
+#include "berberis/backend/x86_64/machine_ir_analysis.h"
 #include "berberis/backend/x86_64/machine_ir_builder.h"
 #include "berberis/backend/x86_64/machine_ir_test_corpus.h"
 #include "berberis/base/arena_alloc.h"
@@ -294,6 +295,30 @@ TEST(MachineRenameVRegsTest, DataFlowAcrossEmptyLoop) {
   it++;
   EXPECT_EQ((*it)->opcode(), kMachineOpMovqRegReg);
   EXPECT_EQ(vreg_in_bb4, (*it)->RegAt(1));
+}
+
+TEST(MachineRenameVRegsTest, BuildLiveInsLiveOuts) {
+  Arena arena;
+  x86_64::MachineIR machine_ir(&arena);
+
+  auto [bb1, bb2, bb3, vreg] = BuildDataFlowFromTwoPreds(&machine_ir);
+
+  x86_64::BuildLiveInsLiveOuts(&machine_ir);
+
+  // Verify NO copies are inserted.
+  EXPECT_EQ(bb1->insn_list().size(), 2U);
+  EXPECT_EQ(bb2->insn_list().size(), 2U);
+  EXPECT_EQ(bb3->insn_list().size(), 2U);
+
+  // Verify live_in and live_out have the ORIGINAL register.
+  ASSERT_EQ(bb3->live_in().size(), 1U);
+  EXPECT_EQ(bb3->live_in()[0], vreg);
+
+  ASSERT_EQ(bb1->live_out().size(), 1U);
+  EXPECT_EQ(bb1->live_out()[0], vreg);
+
+  ASSERT_EQ(bb2->live_out().size(), 1U);
+  EXPECT_EQ(bb2->live_out()[0], vreg);
 }
 
 }  // namespace

@@ -70,7 +70,7 @@ def _get_arg_type_name(arg, insn_type):
   if asm_defs.is_disp(cls):
     return 'int32_t'
   if asm_defs.is_label(cls):
-    return 'const Label&'
+    return 'Label&'
   if asm_defs.is_cond(cls):
     return 'Condition'
   if asm_defs.is_csr(cls):
@@ -125,7 +125,7 @@ def _get_template_name(insn):
 def _handle_jump(insn, jump_is_conditional, f):
   arg_count = 0
   for arg in insn.get('args'):
-    if _get_arg_type_name(arg, insn.get('type', None)) ==  "const Label&":
+    if _get_arg_type_name(arg, insn.get('type', None)) ==  "Label&":
       if jump_is_conditional:
         print('  HandleConditionalJump(arg%d);' %
         arg_count, file=f)
@@ -195,10 +195,13 @@ def _is_32_bit_implicit_fixed_register(arg_class):
 def _gen_register_read_write_info(insn, arch):
   # Process register uses before register defs. This ensures valid register uses are verified
   # against register definitions that occurred only before the current instruction.
-  register_types_to_gen = ['Register', 'XMMRegister']
+  register_types_to_gen = ['Register', 'XMMRegister', 'FpRegister', 'YMMRegister']
   for usage in ('use', 'def'):
     arg_count = 0
     for arg in insn.get('args'):
+      # This code is not intended for macro instructions, so we don't need to
+      # process def_early_clobber.
+      assert(arg.get('usage') != 'def_early_clobber')
       if asm_defs.is_implicit_reg(arg.get('class')):
         implicit_fixed_reg = _get_implicit_fixed_register(arg.get('class'))
         if implicit_fixed_reg and (arg.get('usage') == usage or arg.get('usage') == "use_def"):
@@ -207,13 +210,16 @@ def _gen_register_read_write_info(insn, arch):
           else:
             yield '  Register%s(%s);' % (usage.capitalize(), implicit_fixed_reg)
         continue
-      if (_get_arg_type_name(arg, insn.get('type', None)) in register_types_to_gen
-          and 'x86' in arch):
-        if arg.get('usage') == usage or arg.get('usage') == "use_def":
-          if usage == 'def' and arg.get('class') == "GeneralReg32":
-            yield '  Register%s(arg%d, true);' % (usage.capitalize(), arg_count)
-          else:
-            yield '  Register%s(arg%d);' % (usage.capitalize(), arg_count)
+      if 'x86' in arch:
+        if _get_arg_type_name(arg, insn.get('type', None)) in register_types_to_gen:
+          if arg.get('usage') == usage or arg.get('usage') == "use_def":
+            if usage == 'def' and arg.get('class') == "GeneralReg32":
+              yield '  Register%s(arg%d, true);' % (usage.capitalize(), arg_count)
+            else:
+              yield '  Register%s(arg%d);' % (usage.capitalize(), arg_count)
+        elif asm_defs.is_mem_op(arg.get('class')):
+          yield '  if (arg%d.base.has_value()) RegisterUse(*arg%d.base);' % (arg_count, arg_count)
+          yield '  if (arg%d.index.has_value()) RegisterUse(*arg%d.index);' % (arg_count, arg_count)
       arg_count += 1
 
 def _check_insn_uses_xmm(insn, arch):
@@ -662,7 +668,7 @@ def main(argv):
 #error This file is supposed to be included from berberis/intrinsics/macro_assembler-inl.h
 #endif
 """, file=out_file)
-      for name in instruction_names:
+      for name in sorted(instruction_names):
         print('using Assembler::%s;' % name, file=out_file)
 
 if __name__ == '__main__':

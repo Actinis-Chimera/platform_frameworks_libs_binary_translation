@@ -23,7 +23,7 @@
 
 namespace berberis {
 
-template <class Type>
+template <typename Type>
 using ArenaList = std::list<Type, ArenaAllocator<Type> >;
 
 }  // namespace berberis

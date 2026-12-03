@@ -80,6 +80,16 @@ inline void FeSetExceptionsImm(uint8_t exceptions) {
   FeSetExceptions(exceptions);
 }
 
+inline void FeSetExceptionsAndRound(uint64_t exceptions, uint8_t round) {
+  FeSetExceptions(exceptions);
+  FeSetRound(round);
+}
+
+inline void FeSetExceptionsAndRoundImm(uint8_t exceptions_and_round) {
+  FeSetExceptionsImm(exceptions_and_round & 0b1'1111);
+  FeSetRoundImm(exceptions_and_round >> 5);
+}
+
 #else
 
 #error Unsupported libc.

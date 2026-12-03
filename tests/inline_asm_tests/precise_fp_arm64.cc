@@ -223,6 +223,7 @@ TEST(Arm64InsnTest, MinNumberFp64PreciseNaN) {
 
 TEST(Arm64InsnTest, MaxNumberF32x4PreciseNaN) {
   constexpr auto AsmFmaxnm = ASM_INSN_WRAP_FUNC_W_RES_WW_ARG("fmaxnm %0.4s, %1.4s, %2.4s");
+
   __uint128_t arg1 = MakeU32x4(std::bit_cast<uint32_t>(1.0f),
                                std::bit_cast<uint32_t>(-1.0f),
                                kSignalingNaN32AsInteger_1,
@@ -232,10 +233,24 @@ TEST(Arm64InsnTest, MaxNumberF32x4PreciseNaN) {
                                std::bit_cast<uint32_t>(1.0f),
                                std::bit_cast<uint32_t>(-1.0f));
   ASSERT_EQ(AsmFmaxnm(arg1, arg2),
-            MakeU32x4(kQuietNaN32AsInteger_1,
-                      std::bit_cast<uint32_t>(-1.0f),
-                      kQuietNaN32AsInteger_1,
-                      std::bit_cast<uint32_t>(-1.0f)));
+            MakeF32x4(std::bit_cast<float>(kQuietNaN32AsInteger_1),
+                      -1.0f,
+                      std::bit_cast<float>(kQuietNaN32AsInteger_1),
+                      -1.0f));
+
+  __uint128_t arg3 = MakeU32x4(kSignalingNaN32AsInteger_1,
+                               kSignalingNaN32AsInteger_1,
+                               kQuietNaN32AsInteger,
+                               kQuietNaN32AsInteger);
+  __uint128_t arg4 = MakeU32x4(kSignalingNaN32AsInteger_1,
+                               kQuietNaN32AsInteger,
+                               kSignalingNaN32AsInteger_1,
+                               kQuietNaN32AsInteger);
+  ASSERT_EQ(AsmFmaxnm(arg3, arg4),
+            MakeF32x4(std::bit_cast<float>(kQuietNaN32AsInteger_1),
+                      std::bit_cast<float>(kQuietNaN32AsInteger_1),
+                      std::bit_cast<float>(kQuietNaN32AsInteger_1),
+                      std::bit_cast<float>(kDefaultNaN32AsInteger)));
 }
 
 TEST(Arm64InsnTest, MaxNumberF64x2PreciseNaN) {
@@ -247,6 +262,7 @@ TEST(Arm64InsnTest, MaxNumberF64x2PreciseNaN) {
 
 TEST(Arm64InsnTest, MinNumberF32x4PreciseNaN) {
   constexpr auto AsmFminnm = ASM_INSN_WRAP_FUNC_W_RES_WW_ARG("fminnm %0.4s, %1.4s, %2.4s");
+
   __uint128_t arg1 = MakeU32x4(std::bit_cast<uint32_t>(1.0f),
                                std::bit_cast<uint32_t>(-1.0f),
                                kSignalingNaN32AsInteger_1,
@@ -256,10 +272,24 @@ TEST(Arm64InsnTest, MinNumberF32x4PreciseNaN) {
                                std::bit_cast<uint32_t>(1.0f),
                                std::bit_cast<uint32_t>(-1.0f));
   ASSERT_EQ(AsmFminnm(arg1, arg2),
-            MakeU32x4(kQuietNaN32AsInteger_1,
-                      std::bit_cast<uint32_t>(-1.0f),
-                      kQuietNaN32AsInteger_1,
-                      std::bit_cast<uint32_t>(-1.0f)));
+            MakeF32x4(std::bit_cast<float>(kQuietNaN32AsInteger_1),
+                      -1.0f,
+                      std::bit_cast<float>(kQuietNaN32AsInteger_1),
+                      -1.0f));
+
+  __uint128_t arg3 = MakeU32x4(kSignalingNaN32AsInteger_1,
+                               kSignalingNaN32AsInteger_1,
+                               kQuietNaN32AsInteger,
+                               kQuietNaN32AsInteger);
+  __uint128_t arg4 = MakeU32x4(kSignalingNaN32AsInteger_1,
+                               kQuietNaN32AsInteger,
+                               kSignalingNaN32AsInteger_1,
+                               kQuietNaN32AsInteger);
+  ASSERT_EQ(AsmFminnm(arg3, arg4),
+            MakeF32x4(std::bit_cast<float>(kQuietNaN32AsInteger_1),
+                      std::bit_cast<float>(kQuietNaN32AsInteger_1),
+                      std::bit_cast<float>(kQuietNaN32AsInteger_1),
+                      std::bit_cast<float>(kDefaultNaN32AsInteger)));
 }
 
 TEST(Arm64InsnTest, MinNumberF64x2PreciseNaN) {
@@ -332,6 +362,8 @@ TEST(Arm64InsnTest, AbdF64PreciseNaN) {
   ASSERT_EQ(AsmFabd(arg1, arg2), kDefaultNaN64AsInteger);
 }
 
+#ifndef VIXL_INCLUDE_SIMULATOR_AARCH64
+
 TEST(Arm64InsnTest, DivFp32FlushToZero) {
   constexpr auto AsmFdiv = ASM_INSN_WRAP_FUNC_W_RES_WWC_ARG("fdiv %s0, %s1, %s2");
 
@@ -359,14 +391,10 @@ TEST(Arm64InsnTest, AddFp64FpStatusIdcWhenFzOn) {
   __uint128_t arg2 = std::bit_cast<uint64_t>(0.0);
 
   uint64_t fpcr = kFpcrFzBit;
-  uint64_t fpsr;
-  __uint128_t res;
-  asm("msr fpsr, xzr\n\t"
+  constexpr auto AsmFadd = ASM_INSN_WRAP_FUNC_WQ_RES_R_WW_ARG(
       "msr fpcr, %x2\n\t"
-      "fadd %d0, %d3, %d4\n\t"
-      "mrs %1, fpsr"
-      : "=w"(res), "=r"(fpsr)
-      : "r"(fpcr), "w"(arg1), "w"(arg2));
+      "fadd %d0, %d3, %d4");
+  auto [res, fpsr] = AsmFadd(fpcr, arg1, arg2);
   ASSERT_EQ(fpsr, kFpsrIdcBit);
 }
 
@@ -401,28 +429,19 @@ TEST(Arm64InsnTest, AddFp64FpStatusDzc) {
 }
 
 TEST(Arm64InsnTest, AddFp64FpStatusOfe) {
-  __uint128_t res;
-  uint64_t fpsr;
-  asm("msr fpsr, xzr\n\t"
-      "msr fpcr, xzr\n\t"
-      "fmul %d0, %d2, %d2\n\t"
-      "mrs %1, fpsr"
-      : "=w"(res), "=r"(fpsr)
-      : "w"(std::numeric_limits<double>::max()));
+  constexpr auto FmulStatus = ASM_INSN_WRAP_FUNC_WQ_RES_W_ARG("fmul %d0, %d2, %d2");
+  auto [res, fpsr] = FmulStatus(std::bit_cast<uint64_t>(std::numeric_limits<double>::max()));
   ASSERT_EQ(fpsr, kFpsrOfcBit | kFpsrIxcBit) << "OFE should be set upon overflow (as well as IXC).";
 }
 
 TEST(Arm64InsnTest, AddFp64FpStatusUfe) {
-  __uint128_t res;
-  uint64_t fpsr;
-  asm("msr fpsr, xzr\n\t"
-      "msr fpcr, xzr\n\t"
-      "fdiv %d0, %d2, %d3\n\t"
-      "mrs %1, fpsr"
-      : "=w"(res), "=r"(fpsr)
-      : "w"(std::numeric_limits<double>::min()), "w"(std::numeric_limits<double>::max()));
+  constexpr auto FdivStatus = ASM_INSN_WRAP_FUNC_WQ_RES_WW_ARG("fdiv %d0, %d2, %d3");
+  auto [res, fpsr] = FdivStatus(std::bit_cast<uint64_t>(std::numeric_limits<double>::min()),
+                                std::bit_cast<uint64_t>(std::numeric_limits<double>::max()));
   ASSERT_EQ(fpsr, kFpsrUfcBit | kFpsrIxcBit)
       << "UFE should be set upon underflow (as well as IXC).";
 }
+
+#endif
 
 }  // namespace

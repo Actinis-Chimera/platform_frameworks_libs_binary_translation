@@ -104,6 +104,166 @@ TEST(MachineIR, SplitBasicBlockWithOutcomingEdges) {
   EXPECT_EQ(bb3->in_edges().front()->dst(), bb3);
 }
 
+TEST(MachineInsnX86_64, CloneAndCompareMovq) {
+  Arena arena;
+  x86_64::MachineIR machine_ir(&arena);
+  auto* insn = machine_ir.NewInsn<x86_64::MovqRegImm>(MachineReg{1}, 42);
+
+  auto* cloned = machine_ir.CloneInsn(insn);
+  EXPECT_EQ(*insn, *cloned);
+
+  // Modifying imm causes inequality.
+  static_cast<x86_64::MachineInsnX86_64*>(cloned)->set_imm(43);
+  EXPECT_NE(*insn, *cloned);
+
+  static_cast<x86_64::MachineInsnX86_64*>(cloned)->set_imm(42);
+  EXPECT_EQ(*insn, *cloned);
+
+  // Modifying register operand causes inequality.
+  cloned->SetRegAt(0, MachineReg{2});
+  EXPECT_EQ(insn->RegAt(0), MachineReg{1});
+  EXPECT_NE(*insn, *cloned);
+}
+
+TEST(MachineInsnX86_64, CloneAndCompareDispAndScale) {
+  Arena arena;
+  x86_64::MachineIR machine_ir(&arena);
+  auto* insn = machine_ir.NewInsn<x86_64::MovqRegOp>(MachineReg{1},
+                                                     {.base = MachineReg{2},
+                                                      .index = MachineReg{3},
+                                                      .scale = x86_64::Assembler::kTimesEight,
+                                                      .disp = 16});
+
+  auto* cloned = machine_ir.CloneInsn(insn);
+  EXPECT_EQ(*insn, *cloned);
+
+  static_cast<x86_64::MachineInsnX86_64*>(cloned)->set_disp(32);
+  EXPECT_NE(*insn, *cloned);
+
+  static_cast<x86_64::MachineInsnX86_64*>(cloned)->set_disp(16);
+  static_cast<x86_64::MachineInsnX86_64*>(cloned)->set_scale(x86_64::Assembler::kTimesFour);
+  EXPECT_NE(*insn, *cloned);
+}
+
+TEST(MachineInsnX86_64, CloneAndCompareCondition) {
+  Arena arena;
+  x86_64::MachineIR machine_ir(&arena);
+  auto* insn = machine_ir.NewInsn<x86_64::MovqRegReg>(MachineReg{1}, MachineReg{2});
+  static_cast<x86_64::MachineInsnX86_64*>(insn)->set_cond(CodeEmitter::Condition::kZero);
+
+  auto* cloned = machine_ir.CloneInsn(insn);
+  EXPECT_EQ(*insn, *cloned);
+
+  static_cast<x86_64::MachineInsnX86_64*>(cloned)->set_cond(CodeEmitter::Condition::kNotZero);
+  EXPECT_NE(*insn, *cloned);
+}
+
+TEST(MachineInsnX86_64, CloneEnter) {
+  Arena arena;
+  x86_64::MachineIR machine_ir(&arena);
+  auto* enter = machine_ir.NewInsn<x86_64::Enter>();
+  enter->SetRegAt(0, MachineReg{10});
+
+  auto* cloned = machine_ir.CloneInsn(enter);
+  EXPECT_EQ(*enter, *cloned);
+  EXPECT_EQ(cloned->RegAt(0), MachineReg{10});
+
+  cloned->SetRegAt(0, MachineReg{20});
+  EXPECT_EQ(enter->RegAt(0), MachineReg{10});
+  EXPECT_NE(*enter, *cloned);
+}
+
+TEST(MachineIR, CloneComplexIR) {
+  Arena arena;
+  x86_64::MachineIR machine_ir(&arena);
+
+  auto* bb0 = machine_ir.NewBasicBlock();
+  auto* bb1 = machine_ir.NewBasicBlock();
+  auto* bb2 = machine_ir.NewBasicBlock();
+
+  machine_ir.AddEdge(bb0, bb1);
+  machine_ir.AddEdge(bb0, bb2);
+  machine_ir.AddEdge(bb1, bb2);
+
+  x86_64::MachineIRBuilder builder(&machine_ir);
+  builder.StartBasicBlock(bb0);
+  builder.Gen<CondBranch>(CodeEmitter::Condition::kZero, bb1, bb2, MachineReg{1});
+  builder.StartBasicBlock(bb1);
+  builder.Gen<Branch>(bb2);
+  builder.StartBasicBlock(bb2);
+  builder.Gen<x86_64::MovqRegImm>(MachineReg{2}, 100);
+  builder.Gen<Jump>(kNullGuestAddr);
+
+  EXPECT_EQ(x86_64::CheckMachineIR(machine_ir), x86_64::kMachineIRCheckSuccess);
+
+  x86_64::MachineIR cloned = machine_ir.Clone(&arena);
+
+  EXPECT_EQ(x86_64::CheckMachineIR(cloned), x86_64::kMachineIRCheckSuccess);
+  EXPECT_EQ(machine_ir, cloned);
+  EXPECT_EQ(cloned.bb_list().size(), 3UL);
+
+  auto it = cloned.bb_list().begin();
+  auto* cbb0 = *it++;
+  auto* cbb1 = *it++;
+  auto* cbb2 = *it++;
+
+  EXPECT_EQ(cbb0->out_edges().size(), 2UL);
+  EXPECT_EQ(cbb1->out_edges().size(), 1UL);
+  EXPECT_EQ(cbb2->in_edges().size(), 2UL);
+
+  auto* cond_branch = reinterpret_cast<CondBranch*>(cbb0->insn_list().front());
+  EXPECT_EQ(cond_branch->then_bb(), cbb1);
+  EXPECT_EQ(cond_branch->else_bb(), cbb2);
+
+  auto* branch = reinterpret_cast<Branch*>(cbb1->insn_list().front());
+  EXPECT_EQ(branch->then_bb(), cbb2);
+}
+
+TEST(MachineIR, ComparisonDetectsDifferences) {
+  Arena arena;
+  x86_64::MachineIR ir1(&arena);
+  x86_64::MachineIR ir2(&arena);
+
+  EXPECT_EQ(ir1, ir2);
+
+  // Different ABI.
+  x86_64::MachineIR ir_abi(&arena, x86_64::MachineIR::ABI::kOptimizedEnabled);
+  EXPECT_NE(ir1, ir_abi);
+
+  // Different bb_order.
+  ir1.set_bb_order(x86_64::MachineIR::BasicBlockOrder::kReversePostOrder);
+  EXPECT_NE(ir1, ir2);
+  ir2.set_bb_order(x86_64::MachineIR::BasicBlockOrder::kReversePostOrder);
+  EXPECT_EQ(ir1, ir2);
+
+  // Different insn_folding_executed.
+  ir1.set_insn_folding_executed();
+  EXPECT_NE(ir1, ir2);
+  ir2.set_insn_folding_executed();
+  EXPECT_EQ(ir1, ir2);
+
+  // Different contains_irreducible_loops.
+  ir1.set_contains_irreducible_loops();
+  EXPECT_NE(ir1, ir2);
+  ir2.set_contains_irreducible_loops();
+  EXPECT_EQ(ir1, ir2);
+
+  // Different basic blocks.
+  auto* bb1 = ir1.NewBasicBlock();
+  ir1.bb_list().push_back(bb1);
+  EXPECT_NE(ir1, ir2);
+
+  auto* bb2 = ir2.NewBasicBlock();
+  ir2.bb_list().push_back(bb2);
+  EXPECT_EQ(ir1, ir2);
+
+  bb1->insn_list().push_back(ir1.NewInsn<x86_64::MovqRegImm>(MachineReg{1}, 42));
+  EXPECT_NE(ir1, ir2);
+
+  bb2->insn_list().push_back(ir2.NewInsn<x86_64::MovqRegImm>(MachineReg{1}, 42));
+  EXPECT_EQ(ir1, ir2);
+}
+
 }  // namespace
 
 }  // namespace berberis

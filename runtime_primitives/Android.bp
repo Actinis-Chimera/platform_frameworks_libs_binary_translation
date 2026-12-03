@@ -50,7 +50,6 @@ cc_library_static {
         "exec_region_anonymous.cc",
         "guest_code_region.cc",
         "guest_function_wrapper_impl.cc",
-        "host_entries.cc",
         "host_function_wrapper_impl.cc",
         "known_guest_function_wrapper.cc",
         "platform.cc",
@@ -67,6 +66,7 @@ cc_library_static {
         "libberberis_guest_state_headers",
         "libberberis_instrument_headers",
         "libberberis_runtime_primitives_headers",
+        "libberberis_cpu_emulation_library_headers",
     ],
     export_header_lib_headers: ["libberberis_runtime_primitives_headers"],
 }
@@ -84,6 +84,7 @@ cc_defaults {
     srcs: [":berberis_memory_region_reservation_srcs"],
     header_libs: [
         "libberberis_runtime_primitives_headers",
+        "libberberis_cpu_emulation_library_headers",
     ],
     arch: {
         x86_64: {
@@ -121,9 +122,11 @@ cc_library_static {
         "libberberis_base_headers",
         "libberberis_guest_state_riscv64_headers",
         "libberberis_runtime_primitives_headers",
+        "libberberis_cpu_emulation_library_headers",
     ],
     export_header_lib_headers: [
         "libberberis_runtime_primitives_headers",
+        "libberberis_cpu_emulation_library_headers",
         "libberberis_guest_state_riscv64_headers",
     ],
 }
@@ -173,6 +176,7 @@ cc_test_library {
         "berberis_test_utils_headers",
         "libberberis_guest_state_riscv64_headers",
         "libberberis_runtime_primitives_headers",
+        "libberberis_cpu_emulation_library_headers",
     ],
     // libgmock does not have header_lib
     static_libs: ["libgmock"],
@@ -193,6 +197,7 @@ cc_test_library {
         "berberis_test_utils_headers",
         "libberberis_guest_state_riscv64_headers",
         "libberberis_runtime_library_headers",
+        "libberberis_cpu_emulation_library_headers",
         "libberberis_runtime_primitives_headers",
     ],
 }
@@ -213,6 +218,7 @@ cc_library_static {
     header_libs: [
         "libberberis_base_headers",
         "libberberis_runtime_primitives_headers",
+        "libberberis_cpu_emulation_library_headers",
         "libberberis_tinyloader_headers",
     ],
 }
@@ -234,6 +240,7 @@ cc_library_static {
     header_libs: [
         "libberberis_base_headers",
         "libberberis_runtime_primitives_headers",
+        "libberberis_cpu_emulation_library_headers",
     ],
 }
 
@@ -248,6 +255,7 @@ cc_test_library {
     header_libs: [
         "libberberis_base_headers",
         "libberberis_runtime_primitives_headers",
+        "libberberis_cpu_emulation_library_headers",
     ],
 }
 
@@ -266,10 +274,12 @@ cc_library_static {
         "libberberis_guest_state_arm_or_arm64_headers",
         "libberberis_instrument_headers",
         "libberberis_runtime_primitives_headers",
+        "libberberis_cpu_emulation_library_headers",
     ],
     export_header_lib_headers: [
         "libberberis_guest_state_arm_or_arm64_headers",
         "libberberis_runtime_primitives_headers",
+        "libberberis_cpu_emulation_library_headers",
     ],
     arch: {
         x86: {
@@ -306,6 +316,7 @@ cc_test_library {
         "libberberis_base_headers",
         "libberberis_guest_state_arm_or_arm64_headers",
         "libberberis_runtime_primitives_headers",
+        "libberberis_cpu_emulation_library_headers",
     ],
     arch: {
         x86: {

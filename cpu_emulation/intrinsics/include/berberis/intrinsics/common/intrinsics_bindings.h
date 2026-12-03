@@ -88,32 +88,65 @@ class IntrinsicBindingInfo<kIntrinsic_,
 }  // namespace intrinsics::bindings
 
 template <typename IntrinsicBindingInfo, typename AssemblerType>
-constexpr void Check32BitRegistersAreZeroExtended(AssemblerType* as) {
+constexpr bool Check32BitRegistersAreZeroExtended(AssemblerType* as) {
+  bool success = true;
   TypesToValues::ForEachWithTemporary<typename IntrinsicBindingInfo::OperandsAndBindings,
-                                      /* id = */ int>([&as]<typename BindingInfo>(int& id) {
-    using Operand = std::tuple_element_t<0, BindingInfo>;
-    using Binding = std::tuple_element_t<1, BindingInfo>;
-    if constexpr (!device_arch_info::kIsImmediate<Operand> &&
-                  !device_arch_info::kIsFLAGS<Operand>) {
-      if constexpr (HaveOutput(Binding::kArgInfo)) {
-        static_assert(Operand::kUsage != device_arch_info::kUse);
-        if constexpr (device_arch_info::kIsGeneralReg32<Operand>) {
-          as->Check32BitGeneralRegisterIsZeroExtended(id);
-        } else if constexpr (device_arch_info::kIsEAX<Operand>) {
-          as->Check32BitFixedRegisterIsZeroExtended(0);
-        } else if constexpr (device_arch_info::kIsEBX<Operand>) {
-          as->Check32BitFixedRegisterIsZeroExtended(1);
-        } else if constexpr (device_arch_info::kIsECX<Operand>) {
-          as->Check32BitFixedRegisterIsZeroExtended(2);
-        } else if constexpr (device_arch_info::kIsEDX<Operand>) {
-          as->Check32BitFixedRegisterIsZeroExtended(3);
+                                      /* id = */ int>(
+      [&as, &success]<typename BindingInfo>(int& id) {
+        using Operand = std::tuple_element_t<0, BindingInfo>;
+        using Binding = std::tuple_element_t<1, BindingInfo>;
+        if constexpr (!device_arch_info::kIsImmediate<Operand> &&
+                      !device_arch_info::kIsFLAGS<Operand>) {
+          if constexpr (HaveOutput(Binding::kArgInfo)) {
+            static_assert(Operand::kUsage != device_arch_info::kUse);
+            if constexpr (device_arch_info::kIsGeneralReg32<Operand>) {
+              success &= as->Check32BitGeneralRegisterIsZeroExtended(id);
+            } else if constexpr (device_arch_info::kIsEAX<Operand>) {
+              success &= as->Check32BitFixedRegisterIsZeroExtended(0);
+            } else if constexpr (device_arch_info::kIsEBX<Operand>) {
+              success &= as->Check32BitFixedRegisterIsZeroExtended(1);
+            } else if constexpr (device_arch_info::kIsECX<Operand>) {
+              success &= as->Check32BitFixedRegisterIsZeroExtended(2);
+            } else if constexpr (device_arch_info::kIsEDX<Operand>) {
+              success &= as->Check32BitFixedRegisterIsZeroExtended(3);
+            }
+          }
+          if constexpr (Operand::kUsage != device_arch_info::kUse) {
+            id++;
+          }
         }
-      }
-      if constexpr (Operand::kUsage != device_arch_info::kUse) {
-        id++;
-      }
-    }
-  });
+      });
+  return success;
+}
+
+template <typename IntrinsicBindingInfo, typename AssemblerType>
+constexpr bool CheckAllOperandsUsedAreValid(
+    AssemblerType* as,
+    const int* register_numbers,
+    const device_arch_info::RegBindingKind* override_usages = nullptr) {
+  bool success = true;
+  TypesToValues::ForEachWithTemporary<typename IntrinsicBindingInfo::OperandsAndBindings,
+                                      /* arg_counter = */ int>(
+      [&as, register_numbers, override_usages, &success]<typename BindingInfo>(int& arg_counter) {
+        using Operand = std::tuple_element_t<0, BindingInfo>;
+        if constexpr (!device_arch_info::kIsImmediate<Operand> &&
+                      !device_arch_info::kIsFLAGS<Operand>) {
+          int arg_no = register_numbers[arg_counter];
+          if constexpr (device_arch_info::kIsRegister<Operand>) {
+            device_arch_info::RegBindingKind usage =
+                override_usages ? override_usages[arg_counter] : Operand::kUsage;
+            if (usage == device_arch_info::kDef || usage == device_arch_info::kDefEarlyClobber ||
+                usage == device_arch_info::kUseDef) {
+              success &= as->CheckRegisterIsWritten(arg_no);
+            }
+            if (usage == device_arch_info::kUse || usage == device_arch_info::kUseDef) {
+              success &= as->CheckRegisterIsRead(arg_no);
+            }
+          }
+          arg_counter++;
+        }
+      });
+  return success;
 }
 
 template <typename DeviceInsnInfo>
@@ -150,14 +183,20 @@ constexpr bool CheckIntrinsicHasFlagsBinding() {
 }
 
 template <typename DeviceInsnInfo, typename AssemblerType>
-constexpr void CallVerifierAssembler(AssemblerType* as, int* register_numbers) {
+constexpr void CallVerifierAssembler(
+    AssemblerType* as,
+    int* register_numbers,
+    const device_arch_info::RegBindingKind* override_usages = nullptr) {
   int gpr_macroassembler_constants_index =
       TypesToValues::Produce<typename DeviceInsnInfo::Operands>(
-          /* arg_counter = */ 0, [&as, register_numbers]<typename Operand>(int& arg_counter) {
+          /* arg_counter = */ 0,
+          [&as, register_numbers, override_usages]<typename Operand>(int& arg_counter) {
             if constexpr (device_arch_info::kIsImplicitReg<Operand> &&
                           !device_arch_info::kIsFLAGS<Operand>) {
+              device_arch_info::RegBindingKind usage =
+                  override_usages ? override_usages[arg_counter] : Operand::kUsage;
               as->*(Operand::Class::template kAssemblerRegisterPointer<AssemblerType>) =
-                  typename AssemblerType::Register{register_numbers[arg_counter], Operand::kUsage};
+                  typename AssemblerType::Register{register_numbers[arg_counter], usage};
             }
             ++arg_counter;
           });
@@ -167,63 +206,71 @@ constexpr void CallVerifierAssembler(AssemblerType* as, int* register_numbers) {
       typename AssemblerType::Register{gpr_macroassembler_constants_index, device_arch_info::kUse};
   std::apply(
       DeviceInsnInfo::kEmitInsnFunc,
-      std::tuple_cat(
-          std::tuple<AssemblerType&>{*as},
-          TypesToValues::FlatMapWithTemporary<
-              typename DeviceInsnInfo::Operands,
-              /* arg_counter, scratch_counter = */ std::pair<int, int>>(
-              [&as, register_numbers]<typename Operand>(std::pair<int, int>& counters) {
-                auto& [arg_counter, scratch_counter] = counters;
-                if constexpr (device_arch_info::kIsImmediate<Operand>) {
-                  // TODO(b/394278175): We don't have access to the value of the immediate argument
-                  // here. The value of the immediate argument often decides which instructions in
-                  // an intrinsic are called, by being used in conditional statements. We need to
-                  // make sure that all possible instructions in the intrinsic are executed when
-                  // using VerifierAssembler on inline-only intrinsics. For now, we set immediate
-                  // argument to 2, since it generally covers most instructions in inline-only
-                  // intrinsics.
-                  return std::tuple{2};
-                } else if constexpr (device_arch_info::kIsMemoryOperand<Operand>) {
-                  static_assert(Operand::kUsage == device_arch_info::kDefEarlyClobber);
-                  if (scratch_counter == 0) {
-                    as->gpr_macroassembler_scratch = typename AssemblerType::Register(
-                        arg_counter++, device_arch_info::kDefEarlyClobber);
-                  } else if (scratch_counter == 1) {
-                    as->gpr_macroassembler_scratch2 = typename AssemblerType::Register(
-                        arg_counter++, device_arch_info::kDefEarlyClobber);
-                  } else {
-                    FATAL("Only two scratch registers are supported for now");
-                  }
-                  // Note: as->gpr_scratch in combination with offset is treated by text
-                  // assembler specially.  We rely on offset set here to be the same as
-                  // scratch2 address in scratch buffer.
-                  return std::tuple{typename AssemblerType::Operand{
-                      .base = as->gpr_scratch,
-                      .disp =
-                          static_cast<int32_t>(config::kScratchAreaSlotSize * scratch_counter++)}};
-                } else {
-                  if constexpr (!device_arch_info::kIsFLAGS<Operand>) {
-                    if constexpr (device_arch_info::kIsImplicitReg<Operand>) {
-                      ++arg_counter;
-                      return std::tuple{};
-                    } else {
-                      using RegisterClass = Operand::Class;
-                      if constexpr (RegisterClass::kAsRegister == 'q' ||
-                                    RegisterClass::kAsRegister == 'r') {
-                        return std::tuple{typename AssemblerType::Register{
-                            register_numbers[arg_counter++], Operand::kUsage}};
-                      } else if constexpr (RegisterClass::kAsRegister == 'x') {
-                        return std::tuple{typename AssemblerType::XRegister{
-                            register_numbers[arg_counter++], Operand::kUsage}};
-                      } else {
-                        static_assert(kDependentValueFalse<RegisterClass::kAsRegister>);
-                      }
-                    }
-                  } else {
-                    return std::tuple{};
-                  }
-                }
-              })));
+      std::tuple_cat(std::tuple<AssemblerType&>{*as},
+                     TypesToValues::FlatMapWithTemporary<
+                         typename DeviceInsnInfo::Operands,
+                         /* arg_counter, scratch_counter = */ std::pair<int, int>>(
+                         [&as, register_numbers, override_usages]<typename Operand>(
+                             std::pair<int, int>& counters) {
+                           auto& [arg_counter, scratch_counter] = counters;
+                           if constexpr (device_arch_info::kIsImmediate<Operand>) {
+                             // TODO(b/394278175): We don't have access to the value of the
+                             // immediate argument here. The value of the immediate argument often
+                             // decides which instructions in an intrinsic are called, by being used
+                             // in conditional statements. We need to make sure that all possible
+                             // instructions in the intrinsic are executed when using
+                             // VerifierAssembler on inline-only intrinsics. For now, we set
+                             // immediate argument to 2, since it generally covers most instructions
+                             // in inline-only intrinsics.
+                             return std::tuple{2};
+                           } else if constexpr (device_arch_info::kIsMemoryOperand<Operand>) {
+                             static_assert(Operand::kUsage == device_arch_info::kDefEarlyClobber);
+                             if (scratch_counter == 0) {
+                               as->gpr_macroassembler_scratch = typename AssemblerType::Register(
+                                   arg_counter++, device_arch_info::kDefEarlyClobber);
+                             } else if (scratch_counter == 1) {
+                               as->gpr_macroassembler_scratch2 = typename AssemblerType::Register(
+                                   arg_counter++, device_arch_info::kDefEarlyClobber);
+                             } else {
+                               FATAL("Only two scratch registers are supported for now");
+                             }
+                             // Note: as->gpr_scratch in combination with offset is treated by text
+                             // assembler specially.  We rely on offset set here to be the same as
+                             // scratch2 address in scratch buffer.
+                             return std::tuple{typename AssemblerType::Operand{
+                                 .base = as->gpr_scratch,
+                                 .disp = static_cast<int32_t>(config::kScratchAreaSlotSize *
+                                                              scratch_counter++)}};
+                           } else {
+                             if constexpr (!device_arch_info::kIsFLAGS<Operand>) {
+                               if constexpr (device_arch_info::kIsImplicitReg<Operand>) {
+                                 ++arg_counter;
+                                 return std::tuple{};
+                               } else {
+                                 using RegisterClass = Operand::Class;
+                                 device_arch_info::RegBindingKind usage =
+                                     override_usages ? override_usages[arg_counter]
+                                                     : Operand::kUsage;
+                                 if constexpr (RegisterClass::kAsRegister == 'q' ||
+                                               RegisterClass::kAsRegister == 'r') {
+                                   return std::tuple{
+                                       typename DependentType<AssemblerType,
+                                                              RegisterClass>::Register{
+                                           register_numbers[arg_counter++], usage}};
+                                 } else if constexpr (RegisterClass::kAsRegister == 'x') {
+                                   return std::tuple{
+                                       typename DependentType<AssemblerType,
+                                                              RegisterClass>::XMMRegister{
+                                           register_numbers[arg_counter++], usage}};
+                                 } else {
+                                   static_assert(kDependentValueFalse<RegisterClass::kAsRegister>);
+                                 }
+                               }
+                             } else {
+                               return std::tuple{};
+                             }
+                           }
+                         })));
 }
 
 }  // namespace berberis

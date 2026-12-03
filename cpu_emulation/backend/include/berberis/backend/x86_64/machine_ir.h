@@ -274,15 +274,17 @@ class MachineInsnX86_64 : public MachineInsn {
                     info->kind) {}
 
  private:
+  [[nodiscard]] bool IsEqualSpecific(const MachineInsn& other) const override;
+
   struct {
     Assembler::ScaleFactor scale_ = Assembler::kTimesOne;
     Assembler::ScaleFactor scale2_ = Assembler::kTimesOne;
     Assembler::ScaleFactor scale3_ = Assembler::kTimesOne;
-    Assembler::Condition cond_;
-    uint32_t disp_;
-    uint32_t disp2_;
-    uint32_t disp3_;
-    uint64_t imm_;
+    Assembler::Condition cond_ = Assembler::Condition::kInvalidCondition;
+    uint32_t disp_ = 0;
+    uint32_t disp2_ = 0;
+    uint32_t disp3_ = 0;
+    uint64_t imm_ = 0;
   } x86_64_insn_info_;
 };
 
@@ -409,6 +411,11 @@ class MachineInsn final : public MachineInsnX86_64 {
   using BindingsTuple = Type<&kBindingsInfo>;
 
  private:
+  // We enforce that instructions without kUseDef operands (natively SSA-compliant instructions)
+  // have exactly one representation (with kSSAMode == false) and no virtual SSA siblings, whereas
+  // instructions with kUseDef operands must explicitly specify either kSSA or kNoSSA.
+  // Optimization passes (such as RemoveLoopGuestContextAccesses) rely on this property to inspect
+  // and manipulate instructions without kUseDef operands safely both before and after SSA lowering.
   static_assert((std::is_same_v<decltype(kSSAMode), bool> && kSSAMode == false) ||
                     (std::is_same_v<decltype(kSSAMode), enum SSAMode> && kSSAMode == kNoSSA) ||
                     (std::is_same_v<decltype(kSSAMode), enum SSAMode> && kSSAMode == kSSA),
@@ -917,10 +924,31 @@ class MachineIR : public berberis::MachineIR {
         insn_folding_executed_(false),
         contains_irreducible_loops_(false) {}
 
+  MachineIR(Arena* arena, const MachineIR& other)
+      : berberis::MachineIR(arena, other),
+        abi_(other.abi_),
+        bb_order_(other.bb_order_),
+        insn_folding_executed_(other.insn_folding_executed_),
+        contains_irreducible_loops_(other.contains_irreducible_loops_) {}
+
+  [[nodiscard]] MachineIR Clone(Arena* arena = nullptr) const {
+    return MachineIR(arena ? arena : this->arena(), *this);
+  }
+
+  [[nodiscard]] bool operator==(const MachineIR& other) const {
+    if (this == &other) {
+      return true;
+    }
+    if (abi_ != other.abi_ || bb_order_ != other.bb_order_ ||
+        insn_folding_executed_ != other.insn_folding_executed_ ||
+        contains_irreducible_loops_ != other.contains_irreducible_loops_) {
+      return false;
+    }
+    return berberis::MachineIR::operator==(other);
+  }
+
   void AddEdge(MachineBasicBlock* src, MachineBasicBlock* dst) {
-    MachineEdge* edge = NewInArena<MachineEdge>(arena(), arena(), src, dst);
-    src->out_edges().push_back(edge);
-    dst->in_edges().push_back(edge);
+    berberis::MachineIR::AddEdge(src, dst);
     bb_order_ = BasicBlockOrder::kUnordered;
   }
 
@@ -1025,6 +1053,14 @@ class MachineIR : public berberis::MachineIR {
 
   void set_insn_folding_executed() { insn_folding_executed_ = true; }
   void set_contains_irreducible_loops() { contains_irreducible_loops_ = true; }
+
+  [[nodiscard]] auto GenGet(MachineReg dst_reg, int32_t offset) {
+    return NewInsn<MovqRegOp>(dst_reg, {.base = kMachineRegRBP, .disp = offset});
+  }
+
+  [[nodiscard]] auto GenGetSimd(MachineReg dst_reg, int32_t offset) {
+    return NewInsn<MovdqaXRegOp>(dst_reg, {.base = kMachineRegRBP, .disp = offset});
+  }
 
   using berberis::MachineIR::NewInsn;
 

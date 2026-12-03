@@ -47,23 +47,21 @@ cc_defaults {
         darwin: {
             enabled: false,
         },
+        android_arm: {
+            enabled: false,
+        },
+        android_arm64: {
+            enabled: false,
+        },
+        host_linux_arm64: {
+            enabled: false,
+        },
     },
-    arch: {
-        arm: {
-            enabled: false,
+    multilib: {
+        lib32: {
             cflags: ["-DBERBERIS_GUEST_ILP32=1"],
         },
-        arm64: {
-            enabled: false,
-            cflags: ["-DBERBERIS_GUEST_LP64=1"],
-        },
-        riscv64: {
-            cflags: ["-DBERBERIS_GUEST_LP64=1"],
-        },
-        x86: {
-            cflags: ["-DBERBERIS_GUEST_ILP32=1"],
-        },
-        x86_64: {
+        lib64: {
             cflags: ["-DBERBERIS_GUEST_LP64=1"],
         },
     },
@@ -187,6 +185,7 @@ cc_library_shared {
                 "libberberis_lite_translator_riscv64_to_x86_64",
                 "libberberis_macro_assembler_riscv64_to_x86_64",
                 "libberberis_runtime_library_riscv64",
+                "libberberis_cpu_emulation_library_riscv64",
                 "libberberis_runtime_primitives_riscv64",
                 "libberberis_translator_riscv64",
             ],
@@ -279,6 +278,7 @@ cc_test_host {
                 "libberberis_macro_assembler_riscv64_to_x86_64",
                 "libberberis_runtime_riscv64",
                 "libberberis_runtime_library_riscv64",
+                "libberberis_cpu_emulation_library_riscv64",
                 "libberberis_runtime_primitives_riscv64",
                 "libberberis_translator_riscv64",
             ],
@@ -457,6 +457,26 @@ cc_test_host {
 }
 // endregion
 
+BERBERIS_DEV_PRODUCT_PACKAGES = [
+    "berberis_ndk_program_tests",
+    "libberberis_emulated_libcamera2ndk_api_checker",
+]
+
+BERBERIS_DEV_PRODUCT_HOST_PACKAGES = [
+    "berberis_host_tests",
+    "berberis_host_tests_avx",
+    "berberis_host_tests_no_avx",
+    "berberis_vixl_tests",
+    "dwarf_reader",
+    "gen_intrinsics_tests",
+    "inline_asm_tests_arm64_vixl",
+    "nogrod_unit_tests",
+]
+
+BERBERIS_DEV_PRODUCT_PACKAGES_RISCV64 = [
+    "berberis_guest_loader_riscv64_tests",
+]
+
 phony_rule_defaults {
     name: "berberis_all_deps_defaults",
     phony_deps: [
@@ -470,7 +490,7 @@ phony_rule_defaults {
         "gen_intrinsics_tests",
         // The intermediate packages to declare those deps which are native_bridge variant.
         "berberis_all_deps_intermediate_package",
-    ],
+    ] + BERBERIS_DEV_PRODUCT_PACKAGES + BERBERIS_DEV_PRODUCT_HOST_PACKAGES,
 }
 
 // This module is used as a workaround to define those deps of berberis_all_deps_defaults which are native_bridge only.
@@ -556,8 +576,7 @@ phony_rule_defaults {
         // The intermediate packages to declare those deps which are native_bridge variant.
         "berberis_all_riscv64_to_x86_64_intermediate_package",
         // Everything else.
-        "berberis_guest_loader_riscv64_tests",
-    ],
+    ] + BERBERIS_DEV_PRODUCT_PACKAGES_RISCV64,
 }
 
 // region digitalis - soong config module type for arch-conditional defaults

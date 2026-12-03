@@ -162,7 +162,7 @@ void InsertNodeOnEdge(MachineIR* ir, MachineEdge* edge, int in_edge_index) {
   ir->bb_list().push_back(new_bb);
 
   // Create a new edge between new_bb and bb.
-  MachineEdge* new_edge = NewInArena<MachineEdge>(ir->arena(), ir->arena(), new_bb, succ_bb);
+  MachineEdge* new_edge = NewInArena<MachineEdge>(ir->arena(), new_bb, succ_bb);
   new_bb->out_edges().push_back(new_edge);
   succ_bb->in_edges()[in_edge_index] = new_edge;
 

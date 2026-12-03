@@ -69,6 +69,7 @@ enum ConfigFlag {
   // A convenience flag which enables a custom platform capability.
   kPlatformCustomCPUCapability,
   kOptimizedInterRegionABI,
+  kUseGlobalSSA,
   // Setting this flag enables instrumentation of every executed region in the
   // main translation loop (ExecuteGuest).
   kAllJumpsExitGeneratedCode,
@@ -79,7 +80,7 @@ enum ConfigFlag {
   // current region. Instead we dispatch to another region. Also
   // disables loops (back jumps).
   kDisableLinkJumpsWithinRegion,
-  kGlobalContextOptimization,
+  kLinkDirectJumpsUnsafePrototype,
   // region digitalis
   // Skip the MachineIR validation passes in GenCode. The checks stay on by
   // default (host tests and any product that does not opt out); a product can
