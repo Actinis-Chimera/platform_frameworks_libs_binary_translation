@@ -18,6 +18,7 @@
 #include "berberis/base/fd.h"
 #include "berberis/base/raw_syscall.h"
 #include "berberis/base/tracing.h"
+#include "berberis/kernel_api/scoped_enter_translation_runtime.h"
 
 namespace berberis {
 
@@ -157,6 +158,7 @@ long MaybeEmulateProcSelfSyscallOpen(const char* guest_path, long host_fd) {
   }
   int fd_flags = fcntl(fd, F_GETFD);
 
+  ScopedEnterTranslationRuntime scoped_enter_translation_runtime;
   std::lock_guard lock(g_mutex);
   EmulatedSyscallFile* slot = nullptr;
   for (auto& file : g_files) {
@@ -201,6 +203,7 @@ void RefreshEmulatedProcSelfSyscall(long fd,
   if (!HasEmulatedProcSelfSyscallFds()) {
     return;
   }
+  ScopedEnterTranslationRuntime scoped_enter_translation_runtime;
   std::lock_guard lock(g_mutex);
   EmulatedSyscallFile* file = FindLocked(fd);
   if (file == nullptr) {
@@ -230,6 +233,7 @@ bool GetEmulatedProcSelfSyscallStat(long fd, struct stat* st) {
   if (!HasEmulatedProcSelfSyscallFds()) {
     return false;
   }
+  ScopedEnterTranslationRuntime scoped_enter_translation_runtime;
   std::lock_guard lock(g_mutex);
   EmulatedSyscallFile* file = FindLocked(fd);
   if (file == nullptr) {
@@ -243,6 +247,7 @@ void ForgetEmulatedProcSelfSyscall(long fd) {
   if (!HasEmulatedProcSelfSyscallFds()) {
     return;
   }
+  ScopedEnterTranslationRuntime scoped_enter_translation_runtime;
   std::lock_guard lock(g_mutex);
   EmulatedSyscallFile* file = FindLocked(fd);
   if (file != nullptr) {
