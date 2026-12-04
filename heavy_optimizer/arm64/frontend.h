@@ -1020,7 +1020,8 @@ class HeavyOptimizerFrontend {
   void ReplaceJumpWithBranch(MachineBasicBlock* bb, MachineBasicBlock* target_bb);
   void UpdateBranchTargetsAfterSplit(GuestAddr addr,
                                      const MachineBasicBlock* old_bb,
-                                     MachineBasicBlock* new_bb);
+                                     MachineBasicBlock* new_bb,
+                                     MachineInsnList::iterator split_it);
 
   void StartRegion() {
     auto* region_entry_bb = builder_.ir()->NewBasicBlock();

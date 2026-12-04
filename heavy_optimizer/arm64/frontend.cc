@@ -2719,7 +2719,7 @@ void HeavyOptimizerFrontend::ResolveJumps() {
     } else {
       // target_bb is split from target_containing_bb.
       target_bb = ir->SplitBasicBlock(target_containing_bb, target_insn_it);
-      UpdateBranchTargetsAfterSplit(target, target_containing_bb, target_bb);
+      UpdateBranchTargetsAfterSplit(target, target_containing_bb, target_bb, target_insn_it);
 
       // Make sure target_bb is also considered for jump resolution. Otherwise we
       // may leave code referenced by it unlinked from the rest of the IR.
@@ -2783,12 +2783,46 @@ void HeavyOptimizerFrontend::ReplaceJumpWithBranch(MachineBasicBlock* bb,
 
 void HeavyOptimizerFrontend::UpdateBranchTargetsAfterSplit(GuestAddr addr,
                                                            const MachineBasicBlock* old_bb,
-                                                           MachineBasicBlock* new_bb) {
+                                                           MachineBasicBlock* new_bb,
+                                                           MachineInsnList::iterator split_it) {
   auto map_it = branch_targets_.find(addr);
   CHECK(map_it != branch_targets_.end());
-  while (map_it != branch_targets_.end() && map_it->second.first == old_bb) {
+
+  // Zero-instruction guest ops (e.g. NOP, BTI, PRFM, load/store-only barriers)
+  // immediately preceding `addr` share `split_it` inside `old_bb`. Move those
+  // aliases to `new_bb` too; otherwise a later jump targeting an earlier guest
+  // address passes `split_it` (now owned by `new_bb`) back into
+  // SplitBasicBlock(old_bb, split_it) and loops forever in std::list::splice.
+  auto back_it = map_it;
+  while (back_it != branch_targets_.begin()) {
+    --back_it;
+    if (!back_it->second.first) {
+      continue;
+    }
+    if (back_it->second.first != old_bb) {
+      break;
+    }
+    CHECK(back_it->second.second.has_value());
+    if (back_it->second.second.value() != split_it) {
+      break;
+    }
+    back_it->second.first = new_bb;
+  }
+
+  // Move `addr` and every subsequent entry still in `old_bb` to `new_bb`.
+  // Skip null entries (e.g. fused-B.cond gap targets cleared to region exits
+  // by AddFusedCondBranchEntries) so they cannot cut off later `old_bb`
+  // entries.
+  while (map_it != branch_targets_.end()) {
+    if (!map_it->second.first) {
+      ++map_it;
+      continue;
+    }
+    if (map_it->second.first != old_bb) {
+      break;
+    }
     map_it->second.first = new_bb;
-    map_it++;
+    ++map_it;
   }
 }
 

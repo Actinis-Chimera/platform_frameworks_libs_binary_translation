@@ -2653,6 +2653,153 @@ TEST_F(Arm64HeavyOptimizerFrontendTest, BranchCondBackwardLoop) {
   EXPECT_EQ(state_.cpu.x[1], 3u);     // body ran 3 times
 }
 
+// Regression: zero-instruction guest ops (NOP, BTI, PRFM, load/store-only
+// barriers) share the following instruction's MachineInsn iterator in
+// branch_targets_. When ResolveJumps splits the basic block at the following
+// instruction first, UpdateBranchTargetsAfterSplit must also move preceding
+// aliases at the split iterator to the new block; otherwise resolving a later
+// jump to the NOP passes an iterator owned by the new block back into
+// SplitBasicBlock(old_bb, it) and spins forever inside std::list::splice.
+TEST_F(Arm64HeavyOptimizerFrontendTest, ResolveJumpsSplitAfterNopThenJumpToNop) {
+  static const uint32_t code[] = {
+      AddImmX(0, 0, 1),    // [0] +0x00: X0++ (stays in old_bb)
+      0xd503201f,          // [1] +0x04: NOP (emits 0 insns; aliases [2])
+      AddImmX(1, 1, 1),    // [2] +0x08: X1++ (split point for [4])
+      SubsImmX(2, 2, 1),   // [3] +0x0c: X2--
+      Bcond(kCondGT, -8),  // [4] +0x10: B.GT [2] (splits old_bb at [2] first)
+      SubsImmX(3, 3, 1),   // [5] +0x14: X3--
+      Bcond(kCondGT, -20), // [6] +0x18: B.GT [1] (targets the aliased NOP)
+  };
+  GuestAddr end_pc = ToGuestAddr(code) + sizeof(code);
+  state_.cpu.x[0] = 0;
+  state_.cpu.x[1] = 0;
+  state_.cpu.x[2] = 2;
+  state_.cpu.x[3] = 2;
+  bool ok = false;
+  GuestAddr landed = RunRegion(&state_, code, end_pc, &ok);
+  ASSERT_TRUE(ok);
+  EXPECT_EQ(landed, end_pc);
+  EXPECT_EQ(state_.cpu.x[0], 1u);
+  EXPECT_EQ(state_.cpu.x[1], 3u);
+  EXPECT_EQ(state_.cpu.x[2], static_cast<uint64_t>(-1));
+  EXPECT_EQ(state_.cpu.x[3], 0u);
+}
+
+// Multiple consecutive NOPs before a split point: jumping to the post-NOP
+// instruction, a middle NOP, and the first NOP must all resolve cleanly into
+// the split block without corrupting branch_targets_.
+TEST_F(Arm64HeavyOptimizerFrontendTest, ResolveJumpsMultipleLeadingNopsSplit) {
+  static const uint32_t code[] = {
+      AddImmX(0, 0, 1),     // [0] +0x00: X0++ (stays in old_bb)
+      0xd503201f,           // [1] +0x04: NOP 1
+      0xd503201f,           // [2] +0x08: NOP 2
+      AddImmX(1, 1, 1),     // [3] +0x0c: X1++ (split point)
+      SubsImmX(2, 2, 1),    // [4] +0x10: X2--
+      Bcond(kCondGT, -8),   // [5] +0x14: B.GT [3]
+      SubsImmX(3, 3, 1),    // [6] +0x18: X3--
+      Bcond(kCondGT, -16),  // [7] +0x1c: B.GT [2] (middle NOP)
+      SubsImmX(4, 4, 1),    // [8] +0x20: X4--
+      Bcond(kCondGT, -28),  // [9] +0x24: B.GT [1] (first NOP)
+  };
+  GuestAddr end_pc = ToGuestAddr(code) + sizeof(code);
+  state_.cpu.x[0] = 0;
+  state_.cpu.x[1] = 0;
+  state_.cpu.x[2] = 2;
+  state_.cpu.x[3] = 2;
+  state_.cpu.x[4] = 2;
+  bool ok = false;
+  GuestAddr landed = RunRegion(&state_, code, end_pc, &ok);
+  ASSERT_TRUE(ok);
+  EXPECT_EQ(landed, end_pc);
+  EXPECT_EQ(state_.cpu.x[0], 1u);
+  EXPECT_EQ(state_.cpu.x[1], 4u);
+  EXPECT_EQ(state_.cpu.x[4], 0u);
+}
+
+// When AddFusedCondBranchEntries clears a jumped-to gap instruction inside a
+// block to a null position, splitting that block earlier must still update all
+// remaining entries past the null hole so no entry retains a stale old_bb
+// pointer for an instruction now owned by the new block.
+TEST_F(Arm64HeavyOptimizerFrontendTest, ResolveJumpsSplitAcrossNullGapHoleUpdatesAllTargets) {
+  static const uint32_t code[] = {
+      AddImmX(0, 0, 1),     // [0] +0x00: stays in old_bb
+      SubsImmX(2, 2, 1),    // [1] +0x04: split point (flag setter)
+      MovzX(4, 7),          // [2] +0x08: gap insn 1 (jumped to -> cleared to nullptr)
+      MovzX(5, 9),          // [3] +0x0c: gap insn 2 (not jumped to -> stays in split bb)
+      Bcond(kCondGT, -12),  // [4] +0x10: fused B.GT [1] (splits old_bb at [1])
+      CbzX(6, -12),         // [5] +0x14: CBZ X6, [2] (makes [2] a jumped-to gap entry)
+  };
+  Arena arena;
+  x86_64::MachineIR machine_ir(&arena);
+  GuestAddr start_pc = ToGuestAddr(code);
+  GuestAddr end_pc = start_pc + sizeof(code);
+  HeavyOptimizerFrontend frontend(&machine_ir, start_pc);
+  SemanticsPlayer sem_player(&frontend);
+  Decoder decoder(&sem_player);
+  while (frontend.GetInsnAddr() < end_pc && !frontend.IsRegionEndReached()) {
+    frontend.StartInsn();
+    auto size = decoder.Decode(ToHostAddr<const uint16_t>(frontend.GetInsnAddr()));
+    ASSERT_TRUE(frontend.success());
+    frontend.IncrementInsnAddr(size);
+  }
+  frontend.Finalize(frontend.GetInsnAddr());
+
+  // Every non-null entry in branch_targets_ must point to an iterator that
+  // actually belongs to its recorded basic block.
+  for (const auto& [addr, pos] : frontend.branch_targets()) {
+    if (!pos.first) {
+      continue;
+    }
+    ASSERT_TRUE(pos.second.has_value()) << "addr=0x" << std::hex << addr;
+    bool found = false;
+    for (auto it = pos.first->insn_list().begin(); it != pos.first->insn_list().end(); ++it) {
+      if (it == pos.second.value()) {
+        found = true;
+        break;
+      }
+    }
+    EXPECT_TRUE(found) << "stale basic block for guest addr 0x" << std::hex << addr
+                       << " (offset +0x" << (addr - start_pc) << ")";
+  }
+}
+
+// Splitting the same original basic block twice (later target first, then an
+// earlier target preceded by a NOP) must update the NOP alias and the middle
+// slice to the second split block while leaving the earlier-split suffix block
+// intact.
+TEST_F(Arm64HeavyOptimizerFrontendTest, ResolveJumpsSplitTwicePreservesLaterSplitBlock) {
+  static const uint32_t code[] = {
+      AddImmX(0, 0, 1),     // [0] +0x00: stays in bb0
+      0xd503201f,           // [1] +0x04: NOP (aliases [2])
+      AddImmX(1, 1, 1),     // [2] +0x08: second split point (bb2)
+      AddImmX(4, 4, 1),     // [3] +0x0c: first split point (bb1)
+      SubsImmX(2, 2, 1),    // [4] +0x10: X2--
+      Bcond(kCondGT, -8),   // [5] +0x14: B.GT [3] (splits bb0 at [3] -> bb1 first)
+      SubsImmX(3, 3, 1),    // [6] +0x18: X3--
+      Bcond(kCondGT, -20),  // [7] +0x1c: B.GT [2] (splits bb0 at [2] -> bb2 second)
+      SubsImmX(5, 5, 1),    // [8] +0x20: X5--
+      Bcond(kCondGT, -32),  // [9] +0x24: B.GT [1] (targets aliased NOP -> bb2)
+      SubsImmX(6, 6, 1),    // [10] +0x28: X6--
+      Bcond(kCondGT, -32),  // [11] +0x2c: B.GT [3] (re-targets bb1)
+  };
+  GuestAddr end_pc = ToGuestAddr(code) + sizeof(code);
+  state_.cpu.x[0] = 0;
+  state_.cpu.x[1] = 0;
+  state_.cpu.x[4] = 0;
+  state_.cpu.x[2] = 2;
+  state_.cpu.x[3] = 2;
+  state_.cpu.x[5] = 2;
+  state_.cpu.x[6] = 2;
+  bool ok = false;
+  GuestAddr landed = RunRegion(&state_, code, end_pc, &ok);
+  ASSERT_TRUE(ok);
+  EXPECT_EQ(landed, end_pc);
+  EXPECT_EQ(state_.cpu.x[0], 1u);
+  EXPECT_EQ(state_.cpu.x[1], 3u);
+  EXPECT_EQ(state_.cpu.x[4], 5u);
+  EXPECT_EQ(state_.cpu.x[6], 0u);
+}
+
 // BR (indirect): exit to the address held in a register. X5 holds an arbitrary
 // guest address; BR X5 must land cpu.insn_addr there.
 TEST_F(Arm64HeavyOptimizerFrontendTest, BranchRegisterBr) {
