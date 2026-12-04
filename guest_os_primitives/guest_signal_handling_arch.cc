@@ -29,6 +29,7 @@
 #include "berberis/base/gettid.h"
 #endif
 #include <cstring>
+#include <optional>
 
 #include "berberis/base/bit_util.h"
 // endregion
@@ -37,6 +38,7 @@
 #include "berberis/guest_abi/guest_call.h"
 #include "berberis/guest_os_primitives/guest_signal_arch.h"
 #include "berberis/guest_os_primitives/guest_thread.h"
+#include "berberis/guest_os_primitives/scoped_pending_signals.h"
 
 #include "guest_context_arch.h"
 #include "scoped_signal_blocker.h"
@@ -51,7 +53,7 @@ void ProcessGuestSignal(GuestThread* thread, const Guest_sigaction* sa, Guest_si
   if ((sa->sa_flags & SA_NODEFER) == 0u) {
     HostSigaddset(&block_mask, info->si_signo);
   }
-  ScopedSignalBlocker signal_blocker(&block_mask);
+  std::optional<ScopedSignalBlocker> signal_blocker(std::in_place, &block_mask);
 
   // Save state to ucontext.
   ThreadState* state = thread->state();
@@ -149,6 +151,16 @@ void ProcessGuestSignal(GuestThread* thread, const Guest_sigaction* sa, Guest_si
   // endregion
   // Restore state from ucontext, it may be updated by the handler.
   ctx.Restore(&state->cpu);
+
+  // Unblock the signal mask while pending signals are disabled so any signal
+  // queued to the host kernel during the handler (including a guest handler
+  // self-requeuing SIGSEGV with si_code > 0 via rt_tgsigqueueinfo) runs
+  // through HandleHostSignal's kOutsideGeneratedCode path instead of being
+  // mistaken for an unrecoverable host fault at rt_sigprocmask.
+  {
+    ScopedPendingSignalsDisabler pending_signals_disabler(thread);
+    signal_blocker.reset();
+  }
 }
 
 }  // namespace berberis
