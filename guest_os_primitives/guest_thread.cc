@@ -20,6 +20,7 @@
 #include <bit>
 
 #if defined(__BIONIC__)
+#include "bionic/pthread_internal.h"
 #include "private/bionic_constants.h"
 #include "private/bionic_tls.h"
 #endif
@@ -33,6 +34,7 @@
 #include "berberis/guest_state/guest_addr.h"  // ToGuestAddr
 #include "berberis/guest_state/guest_state_opaque.h"
 #include "berberis/runtime_primitives/host_stack.h"
+#include "host_tls_handoff.h"
 #include "native_bridge_support/linker/static_tls_config.h"
 
 #if defined(__BIONIC__)
@@ -193,6 +195,16 @@ void GuestThread::Destroy(GuestThread* thread) {
   if (thread->scs_region_ != nullptr) {
     MunmapOrDie(thread->scs_region_, SCS_GUARD_REGION_SIZE);
   }
+  // region digitalis
+  // InitStaticTls ran on this thread, so Destroy runs on it too.
+  if (thread->claimed_guest_state_slot_ && thread->state_) {
+    void** host_tls = GetTls();
+    host_tls[TLS_SLOT_NATIVE_BRIDGE_GUEST_STATE] =
+        GuestStateSlotAfterDestroy(host_tls[TLS_SLOT_NATIVE_BRIDGE_GUEST_STATE],
+                                   GetThreadStateStorage(*thread->state_),
+                                   thread->host_guest_state_slot_);
+  }
+  // endregion
 #endif  // defined(__BIONIC__)
   if (thread->state_) {
     DestroyThreadState(thread->state_);
@@ -375,13 +387,21 @@ void GuestThread::InitStaticTls() {
   // pthread_internal_t*. Such a host seeds a synthetic bionic pthread record in
   // TLS_SLOT_NATIVE_BRIDGE_GUEST_STATE; take the thread id from there and let
   // the store below replace it with the live GuestThread pointer.
-  const size_t host_thread_id_slot = IsConfigFlagSet(kGlibcHostThreadIdHandoff)
-                                         ? TLS_SLOT_NATIVE_BRIDGE_GUEST_STATE
-                                         : TLS_SLOT_THREAD_ID;
+  const bool glibc_handoff = IsConfigFlagSet(kGlibcHostThreadIdHandoff);
+  const size_t host_thread_id_slot =
+      glibc_handoff ? TLS_SLOT_NATIVE_BRIDGE_GUEST_STATE : TLS_SLOT_THREAD_ID;
   tls[g_static_tls_config.tls_slot_thread_id] = GetTls()[host_thread_id_slot];
+  tls[g_static_tls_config.tls_slot_bionic_tls] = HostBionicTlsForGuest<pthread_internal_t>(
+      glibc_handoff, GetTls()[TLS_SLOT_NATIVE_BRIDGE_GUEST_STATE], GetTls()[TLS_SLOT_BIONIC_TLS]);
+  // Remember the host's value so Destroy can put it back. The main thread runs
+  // this twice; its second run must not save its own guest state.
+  void* const own_state_storage = GetThreadStateStorage(*state_);
+  if (GetTls()[TLS_SLOT_NATIVE_BRIDGE_GUEST_STATE] != own_state_storage) {
+    host_guest_state_slot_ = GetTls()[TLS_SLOT_NATIVE_BRIDGE_GUEST_STATE];
+  }
+  claimed_guest_state_slot_ = true;
   // endregion
-  tls[g_static_tls_config.tls_slot_bionic_tls] = GetTls()[TLS_SLOT_BIONIC_TLS];
-  GetTls()[TLS_SLOT_NATIVE_BRIDGE_GUEST_STATE] = GetThreadStateStorage(*state_);
+  GetTls()[TLS_SLOT_NATIVE_BRIDGE_GUEST_STATE] = own_state_storage;
   SetTlsAddr(*state_, ToGuestAddr(tls));
 #else
   // For Glibc we provide stub which is only usable to distinguish different threads.

@@ -97,6 +97,12 @@ class GuestThread {
   bool IsOnSigAltStack() const;
 
   void DisallowStackUnmap() { mmap_size_ = 0; }
+
+  // region digitalis
+  // Counts the pthread key destructor rounds that ran for this thread's guest
+  // thread key and returns the new count (b/280671643).
+  int CountKeyDestructorRound() { return ++key_destructor_rounds_; }
+  // endregion
   [[nodiscard]] GuestAddr GetStackTop() const { return stack_top_; }
 
   // TODO(b/156271630): Refactor to make this private.
@@ -148,6 +154,15 @@ class GuestThread {
 
   void* sig_alt_stack_ = nullptr;
   size_t sig_alt_stack_size_ = 0;
+
+  // region digitalis
+  int key_destructor_rounds_ = 0;
+
+  // What the host kept in TLS_SLOT_NATIVE_BRIDGE_GUEST_STATE before
+  // InitStaticTls replaced it, and whether InitStaticTls ran on this thread.
+  void* host_guest_state_slot_ = nullptr;
+  bool claimed_guest_state_slot_ = false;
+  // endregion
 };
 
 using GuestThreadExitListenerFn = void (*)(pid_t);
