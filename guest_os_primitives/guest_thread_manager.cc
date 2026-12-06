@@ -14,6 +14,7 @@
  * limitations under the License.
  */
 
+#include <limits.h>  // PTHREAD_DESTRUCTOR_ITERATIONS
 #include <pthread.h>
 #include <sys/types.h>  // pid_t
 #include <cstddef>      // size_t
@@ -37,10 +38,21 @@ namespace {
 
 GuestThreadExitListenerFn g_guest_thread_exit_listener = nullptr;
 
-void GuestThreadDtor(void* /* arg */) {
+void GuestThreadDtor(void* arg) {
   // TLS cache was cleared by pthread_exit.
-  // TODO(b/280671643): Postpone detach to last pthread destructor iteration.
-  // On previous iterations, simply restore TLS cache and return.
+  // region digitalis
+  // b/280671643: keep the thread attached until the last pthread destructor
+  // round, so destructors of keys created after g_guest_thread_key (guest key
+  // destructors, C++ thread_local destructors, runtime thread-exit hooks) still
+  // find the GuestThread and its static TLS. On earlier rounds, restore the TLS
+  // cache and return; setting it again makes libc run another round.
+  auto* thread = static_cast<GuestThread*>(arg);
+  if (thread != nullptr && thread == GuestThreadMap::GetInstance()->FindThread(GettidSyscall()) &&
+      thread->CountKeyDestructorRound() < PTHREAD_DESTRUCTOR_ITERATIONS &&
+      pthread_setspecific(g_guest_thread_key, thread) == 0) {
+    return;
+  }
+  // endregion
   DetachCurrentThread();
 }
 
