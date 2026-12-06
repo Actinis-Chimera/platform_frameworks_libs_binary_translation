@@ -293,6 +293,7 @@ cc_test_library {
     defaults: ["berberis_test_library_defaults_64"],
     srcs: [
         "arm64/guest_map_shadow_exec_transition_test.cc",
+        "arm64/guest_setjmp_test.cc",
         "arm64/guest_signal_action_dual_abi_test.cc",
         "arm64/ucontext_layout_test.cc",
     ],
