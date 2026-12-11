@@ -610,6 +610,157 @@ TEST_P(ReadFlagsVariantsTest, IsEligibleReadFlagChecksPostloopNode) {
   ASSERT_FALSE(res.has_value());
 }
 
+// region drion (#3037): post-loop nodes that rewrite a copy of the READ_FLAGS result
+// CheckPostLoopNode must reject a node that rewrites a copy of the flags in place, as the fused
+// B.cond NZCV store tail does (COPY; AND mask; [XOR carry]; MOVW [cpu.flags]).
+TEST(MachineIRReadFlagsOptimizer, CheckPostLoopNodeChecksRedefinedCopies) {
+  Arena arena;
+  MachineIR machine_ir(&arena);
+  MachineIRBuilder builder(&machine_ir);
+
+  MachineReg flags = machine_ir.AllocVReg();
+  MachineReg flags_copy = machine_ir.AllocVReg();
+  MachineRegVector regs({flags}, machine_ir.arena());
+
+  auto* loop_exit = machine_ir.NewBasicBlock();
+  auto* postloop = machine_ir.NewBasicBlock();
+  machine_ir.AddEdge(loop_exit, postloop);
+
+  builder.StartBasicBlock(loop_exit);
+  builder.Gen<Branch>(postloop);
+  loop_exit->live_out().push_back(flags);
+
+  postloop->live_in().push_back(flags);
+  builder.StartBasicBlock(postloop);
+  builder.Gen<Copy>(flags_copy, flags, kMeta<&kGeneralReg64>);
+  builder.Gen<AndqRegImm, kNoSSA>(flags_copy, int32_t{0xc1}, kMachineRegFLAGS);
+  builder.Gen<Jump>(kNullGuestAddr);
+
+  ASSERT_EQ(CheckMachineIR(machine_ir), kMachineIRCheckSuccess);
+
+  ASSERT_FALSE(CheckPostLoopNode(postloop, regs));
+}
+
+// Same as above, but the rewritten register is a copy of a copy.
+TEST(MachineIRReadFlagsOptimizer, CheckPostLoopNodeChecksRedefinedCopyOfCopy) {
+  Arena arena;
+  MachineIR machine_ir(&arena);
+  MachineIRBuilder builder(&machine_ir);
+
+  MachineReg flags = machine_ir.AllocVReg();
+  MachineReg flags_copy = machine_ir.AllocVReg();
+  MachineReg flags_copy_copy = machine_ir.AllocVReg();
+  MachineRegVector regs({flags}, machine_ir.arena());
+
+  auto* loop_exit = machine_ir.NewBasicBlock();
+  auto* postloop = machine_ir.NewBasicBlock();
+  machine_ir.AddEdge(loop_exit, postloop);
+
+  builder.StartBasicBlock(loop_exit);
+  builder.Gen<Branch>(postloop);
+  loop_exit->live_out().push_back(flags);
+
+  postloop->live_in().push_back(flags);
+  builder.StartBasicBlock(postloop);
+  builder.Gen<Copy>(flags_copy, flags, kMeta<&kGeneralReg64>);
+  builder.Gen<Copy>(flags_copy_copy, flags_copy, kMeta<&kGeneralReg64>);
+  builder.Gen<XorqRegImm, kNoSSA>(flags_copy_copy, int32_t{0x100}, kMachineRegFLAGS);
+  builder.Gen<Jump>(kNullGuestAddr);
+
+  ASSERT_EQ(CheckMachineIR(machine_ir), kMachineIRCheckSuccess);
+
+  ASSERT_FALSE(CheckPostLoopNode(postloop, regs));
+}
+
+// A copy that is only read stays eligible.
+TEST(MachineIRReadFlagsOptimizer, CheckPostLoopNodeAllowsUsedCopies) {
+  Arena arena;
+  MachineIR machine_ir(&arena);
+  MachineIRBuilder builder(&machine_ir);
+
+  MachineReg flags = machine_ir.AllocVReg();
+  MachineReg flags_copy = machine_ir.AllocVReg();
+  MachineRegVector regs({flags}, machine_ir.arena());
+
+  auto* loop_exit = machine_ir.NewBasicBlock();
+  auto* postloop = machine_ir.NewBasicBlock();
+  machine_ir.AddEdge(loop_exit, postloop);
+
+  builder.StartBasicBlock(loop_exit);
+  builder.Gen<Branch>(postloop);
+  loop_exit->live_out().push_back(flags);
+
+  postloop->live_in().push_back(flags);
+  builder.StartBasicBlock(postloop);
+  builder.Gen<Copy>(flags_copy, flags, kMeta<&kGeneralReg64>);
+  builder.Gen<AddqRegReg, kNoSSA>(machine_ir.AllocVReg(), flags_copy, kMachineRegFLAGS);
+  builder.Gen<Jump>(kNullGuestAddr);
+
+  ASSERT_EQ(CheckMachineIR(machine_ir), kMachineIRCheckSuccess);
+
+  ASSERT_TRUE(CheckPostLoopNode(postloop, regs));
+}
+
+// A copy of a copy must not be live_out either.
+TEST(MachineIRReadFlagsOptimizer, CheckPostLoopNodeChecksCopyOfCopyLiveOut) {
+  Arena arena;
+  MachineIR machine_ir(&arena);
+  MachineIRBuilder builder(&machine_ir);
+
+  MachineReg flags = machine_ir.AllocVReg();
+  MachineReg flags_copy = machine_ir.AllocVReg();
+  MachineReg flags_copy_copy = machine_ir.AllocVReg();
+  MachineRegVector regs({flags}, machine_ir.arena());
+
+  auto* loop_exit = machine_ir.NewBasicBlock();
+  auto* postloop = machine_ir.NewBasicBlock();
+  auto* next = machine_ir.NewBasicBlock();
+  machine_ir.AddEdge(loop_exit, postloop);
+  machine_ir.AddEdge(postloop, next);
+
+  builder.StartBasicBlock(loop_exit);
+  builder.Gen<Branch>(postloop);
+  loop_exit->live_out().push_back(flags);
+
+  postloop->live_in().push_back(flags);
+  builder.StartBasicBlock(postloop);
+  builder.Gen<Copy>(flags_copy, flags, kMeta<&kGeneralReg64>);
+  builder.Gen<Copy>(flags_copy_copy, flags_copy, kMeta<&kGeneralReg64>);
+  builder.Gen<Branch>(next);
+  postloop->live_out().push_back(flags_copy_copy);
+
+  next->live_in().push_back(flags_copy_copy);
+  builder.StartBasicBlock(next);
+  builder.Gen<Jump>(kNullGuestAddr);
+
+  ASSERT_FALSE(CheckPostLoopNode(postloop, regs));
+}
+
+// Pass-level: IsEligibleReadFlag rejects a loop whose post-loop node has the fused B.cond NZCV
+// store tail shape.
+TEST_P(ReadFlagsVariantsTest, IsEligibleReadFlagRejectsPostloopRewritingFlagsCopy) {
+  Arena arena;
+  MachineIR machine_ir(&arena);
+  auto testloop = BuildBasicLoop(&machine_ir, GenReadFlags, GetReadOpcode());
+  MachineReg flags_copy = machine_ir.AllocVReg();
+
+  testloop.postloop->live_in().push_back(testloop.flags_reg);
+  // Note the instructions are inserted in reverse order.
+  testloop.postloop->insn_list().push_front(
+      machine_ir.NewInsn<AndqRegImm, kNoSSA>(flags_copy, int32_t{0xc1}, kMachineRegFLAGS));
+  testloop.postloop->insn_list().push_front(
+      machine_ir.NewInsn<Copy>(flags_copy, testloop.flags_reg, kMeta<&kGeneralReg64>));
+
+  ASSERT_EQ(CheckMachineIR(machine_ir), kMachineIRCheckSuccess);
+  auto loop_tree = BuildLoopTree(&machine_ir);
+  auto res = IsEligibleReadFlag(&machine_ir,
+                                loop_tree.root()->GetInnerloopNode(0)->loop(),
+                                testloop.loop_exit,
+                                testloop.readflags_it);
+  ASSERT_FALSE(res.has_value());
+}
+// endregion
+
 // Tests that IsEligibleReadFlags checks loop successor node.
 TEST_P(ReadFlagsVariantsTest, IsEligibleReadFlagChecksSuccessorNode) {
   Arena arena;
