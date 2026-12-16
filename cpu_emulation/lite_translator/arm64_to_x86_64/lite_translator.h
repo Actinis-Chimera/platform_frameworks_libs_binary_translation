@@ -181,6 +181,12 @@ class LiteTranslator {
   // signalling-before-quiet order of two NaN sources in arithmetic. FP16 is not guarded.
   void FpNaNGuardSources(std::initializer_list<uint8_t> srcs, bool is_double, int lanes);
   void FpNaNGuardResult(uint8_t rd, bool is_double);
+  // Round `val` to nearest integer with ties away from zero, independent of host MXCSR
+  // rounding mode and without raising IXC.
+  void EmitRoundTiesAway(SimdRegister val,
+                         bool is_double,
+                         bool is_vector,
+                         bool raise_inexact = false);
 
   // Mirror host MXCSR cumulative exception bits into emulated_fpsr at ARM FPSR
   // positions. Called from every region-exit path: System V x86_64 ABI lets

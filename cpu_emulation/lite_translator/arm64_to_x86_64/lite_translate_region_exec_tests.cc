@@ -50747,6 +50747,77 @@ TEST_F(Arm64LiteTranslateRegionTest, FaddpV2D) {
   EXPECT_EQ(out[1], 7.0);  // 3+4
 }
 
+// Regression (review finding 1): FRINTA / FCVTAS / FCVTAU must round ties away
+// from zero under all four MXCSR rounding modes, without raising FPSR.IXC on FRINTA(0.5).
+TEST_F(Arm64LiteTranslateRegionTest, FrintaFcvtasAllRoundingModesAndNoIxc) {
+  static const uint32_t kFrintaS[] = {0x1e264020u};  // frinta s0, s1
+  static const uint32_t kFcvtasS[] = {0x1e240020u};  // fcvtas w0, s1
+  static const uint32_t kFcvtauS[] = {0x1e250020u};  // fcvtau w0, s1
+  constexpr uint32_t kMxcsrModes[4] = {0x0000u, 0x2000u, 0x4000u, 0x6000u};  // RN, RM, RP, RZ
+  struct Case {
+    uint32_t in_bits;
+    float expected_f;
+    int32_t expected_s;
+    uint32_t expected_u;
+  };
+  const Case cases[] = {
+      {0x3f000000u, 1.0f, 1, 1u},      // +0.5
+      {0x3effffffu, 0.0f, 0, 0u},      // +pred(0.5)
+      {0x3f000001u, 1.0f, 1, 1u},      // +next(0.5)
+      {0xbf000000u, -1.0f, -1, 0u},    // -0.5
+      {0xbeffffffu, -0.0f, 0, 0u},     // -pred(0.5)
+      {0xbf000001u, -1.0f, -1, 0u},    // -next(0.5)
+  };
+  const uint32_t saved_csr = _mm_getcsr();
+  for (uint32_t rc : kMxcsrModes) {
+    for (const Case& c : cases) {
+      std::memset(&state_.cpu, 0, sizeof(state_.cpu));
+      std::memcpy(&state_.cpu.v[1], &c.in_bits, 4);
+      _mm_setcsr((saved_csr & ~0x603fu) | rc);
+      ASSERT_TRUE(Run(kFrintaS, ToGuestAddr(kFrintaS) + sizeof(kFrintaS)));
+      uint32_t out_bits = 0;
+      std::memcpy(&out_bits, &state_.cpu.v[0], 4);
+      uint32_t exp_bits = 0;
+      std::memcpy(&exp_bits, &c.expected_f, 4);
+      EXPECT_EQ(out_bits, exp_bits) << "rc=0x" << std::hex << rc << " in=0x" << c.in_bits;
+      EXPECT_EQ((_mm_getcsr() & 0x20u), 0u) << "FRINTA must not raise host MXCSR PE/IXC";
+      EXPECT_EQ(state_.cpu.emulated_fpsr & (1u << 4), 0u) << "FRINTA must not raise IXC";
+
+      std::memset(&state_.cpu, 0, sizeof(state_.cpu));
+      std::memcpy(&state_.cpu.v[1], &c.in_bits, 4);
+      _mm_setcsr((saved_csr & ~0x603fu) | rc);
+      ASSERT_TRUE(Run(kFcvtasS, ToGuestAddr(kFcvtasS) + sizeof(kFcvtasS)));
+      EXPECT_EQ(static_cast<int32_t>(state_.cpu.x[0]), c.expected_s)
+          << "FCVTAS rc=0x" << std::hex << rc << " in=0x" << c.in_bits;
+
+      std::memset(&state_.cpu, 0, sizeof(state_.cpu));
+      std::memcpy(&state_.cpu.v[1], &c.in_bits, 4);
+      _mm_setcsr((saved_csr & ~0x603fu) | rc);
+      ASSERT_TRUE(Run(kFcvtauS, ToGuestAddr(kFcvtauS) + sizeof(kFcvtauS)));
+      EXPECT_EQ(static_cast<uint32_t>(state_.cpu.x[0]), c.expected_u)
+          << "FCVTAU rc=0x" << std::hex << rc << " in=0x" << c.in_bits;
+    }
+  }
+  // FCVTAS / FCVTAU on fractional input 2.25f must return 2 AND raise IXC (MXCSR PE bit 5).
+  {
+    const float two_quarter = 2.25f;
+    std::memset(&state_.cpu, 0, sizeof(state_.cpu));
+    std::memcpy(&state_.cpu.v[1], &two_quarter, 4);
+    _mm_setcsr(saved_csr & ~0x603fu);
+    ASSERT_TRUE(Run(kFcvtasS, ToGuestAddr(kFcvtasS) + sizeof(kFcvtasS)));
+    EXPECT_EQ(static_cast<int32_t>(state_.cpu.x[0]), 2);
+    EXPECT_NE(_mm_getcsr() & 0x20u, 0u) << "FCVTAS(2.25f) must raise IXC";
+
+    std::memset(&state_.cpu, 0, sizeof(state_.cpu));
+    std::memcpy(&state_.cpu.v[1], &two_quarter, 4);
+    _mm_setcsr(saved_csr & ~0x603fu);
+    ASSERT_TRUE(Run(kFcvtauS, ToGuestAddr(kFcvtauS) + sizeof(kFcvtauS)));
+    EXPECT_EQ(static_cast<uint32_t>(state_.cpu.x[0]), 2u);
+    EXPECT_NE(_mm_getcsr() & 0x20u, 0u) << "FCVTAU(2.25f) must raise IXC";
+  }
+  _mm_setcsr(saved_csr);
+}
+
 }  // namespace
 
 }  // namespace berberis

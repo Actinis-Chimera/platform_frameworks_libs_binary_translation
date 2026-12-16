@@ -1065,6 +1065,12 @@ class HeavyOptimizerFrontend {
   void FpNaNGuardResult(uint8_t rd, bool is_double);
   // Flags of a test that is non-zero when one of the low `bytes` bytes of nan_mask is set.
   Register TestNaNMask(SimdReg nan_mask, int bytes);
+  // Round `val` to nearest integer with ties away from zero, independent of host MXCSR
+  // rounding mode and without raising IXC. For scalar FP32/FP64 only lane 0 is rounded.
+  void EmitRoundTiesAway(FpRegister val,
+                         bool is_double,
+                         bool is_vector,
+                         bool raise_inexact = false);
   void ExitRegionIndirect(Register target);
 
   // After a faulting host memory access, split off a recovery basic block that

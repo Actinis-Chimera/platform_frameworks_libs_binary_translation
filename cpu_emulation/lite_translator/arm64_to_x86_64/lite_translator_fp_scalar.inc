@@ -1205,70 +1205,20 @@
 
       SimdRegister xmm = AllocTempSimdReg();
       if (!success()) { return; }
-      SimdRegister half_xmm = AllocTempSimdReg();
-      if (!success()) { return; }
       Register tmp = AllocTempReg();
       if (tmp == no_register) { success_ = false; return; }
       Register sign_tmp = AllocTempReg();
       if (sign_tmp == no_register) { success_ = false; return; }
 
       int32_t src_off = VRegOffset(args.rn);
-      if (args.ftype == 0b00) {
+      const bool is_double = (args.ftype != 0b00);
+      if (!is_double) {
         as_.Movss(xmm, {.base = Assembler::rbp, .disp = src_off});
       } else {
         as_.Movsd(xmm, {.base = Assembler::rbp, .disp = src_off});
       }
-
-      // Magnitude gate via integer-domain compare on |bits(x)|.  IEEE-754
-      // bits compare as unsigned int for non-negative values: larger
-      // exponent -> larger bit value; mantissa breaks ties left-to-right.
-      // NaN bits (exponent all 1) and +/-Inf both exceed any finite
-      // threshold, so they skip the add (NaN+0.5=NaN passes through
-      // ROUNDSS and the saturation fix-up classifies them correctly).
-      Assembler::Label* skip_add = as_.MakeLabel();
-      if (args.ftype == 0b00) {
-        as_.Movd(sign_tmp, xmm);
-        as_.Andl(sign_tmp, int32_t{0x7FFFFFFF});
-        as_.Cmpl(sign_tmp, int32_t{0x4B000000});  // FP32 bits of 2^23
-        as_.Jcc(Assembler::Condition::kAboveEqual, *skip_add);
-      } else {
-        as_.Movq(sign_tmp, xmm);
-        as_.Movq(tmp, static_cast<int64_t>(0x7FFFFFFFFFFFFFFFLL));
-        as_.Andq(sign_tmp, tmp);
-        as_.Movq(tmp, static_cast<int64_t>(0x4330000000000000LL));  // FP64 bits of 2^52
-        as_.Cmpq(sign_tmp, tmp);
-        as_.Jcc(Assembler::Condition::kAboveEqual, *skip_add);
-      }
-
-      // |x| < threshold: build copysign(0.5, x) in half_xmm, add to xmm.
-      // Adds copysign(pred(0.5), x): adding 0.5 itself would round 0.4999... up to 1.
-      // FP32 bits = (bits(x) & 0x80000000) | 0x3EFFFFFF.
-      // FP64 high 32 bits = (high32(bits(x)) & 0x80000000) | 0x3FDFFFFF;
-      // low 32 bits are all ones.  Mirrors the FRINTA pattern at line ~5400.
-      if (args.ftype == 0b00) {
-        as_.Movd(tmp, xmm);
-        as_.Andl(tmp, static_cast<int32_t>(0x80000000));
-        as_.Orl(tmp, int32_t{0x3EFFFFFF});  // pred(0.5): 0.5 would round 0.49999997 up
-        as_.Movd(half_xmm, tmp);
-        as_.Addss(xmm, half_xmm);
-      } else {
-        as_.Movl(tmp, {.base = Assembler::rbp, .disp = src_off + 4});
-        as_.Andl(tmp, static_cast<int32_t>(0x80000000));
-        as_.Orl(tmp, int32_t{0x3FDFFFFF});  // high32(pred(0.5d))
-        as_.Pcmpeqd(half_xmm, half_xmm);    // low32(pred(0.5d)) = ~0
-        as_.Pinsrd(half_xmm, tmp, int8_t{1});
-        as_.Addsd(xmm, half_xmm);
-      }
-      as_.Bind(skip_add);
-
-      // Truncate toward zero.  For exact-integer skipped-add inputs this
-      // is a no-op; for |x| < threshold inputs the add already produced a
-      // (possibly half-)integer whose trunc is the ARM result.
-      if (args.ftype == 0b00) {
-        as_.Roundss(xmm, xmm, int8_t{0x03});
-      } else {
-        as_.Roundsd(xmm, xmm, int8_t{0x03});
-      }
+      EmitRoundTiesAway(xmm, is_double, /*is_vector=*/false, /*raise_inexact=*/true);
+      if (!success()) { return; }
 
       if (!is_unsigned) {
         // Signed saturation fix-up (mirror of FCVTZS).

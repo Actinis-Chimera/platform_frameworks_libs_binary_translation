@@ -135,23 +135,13 @@
       // the ADDSS + ROUNDSS imm=3 (truncate), and narrow back.
       if (args.opcode == 0b001100) {
         SimdRegister xmm_val = AllocTempSimdReg();
-        SimdRegister xmm_half = AllocTempSimdReg();
         if (!success()) { return; }
-        Register tmp = AllocTempReg();
-        // bits-of-copysign(0.5_fp32, src_fp16): sign of FP16 src shifted to
-        // FP32 sign-bit position, OR'd with the FP32 mantissa/exponent bits
-        // of pred(0.5) (0x3EFFFFFF).
-        as_.Movzxwl(tmp, {.base = Assembler::rbp, .disp = src_offset});
-        as_.Andl(tmp, int32_t{0x00008000});
-        as_.Shll(tmp, int8_t{16});
-        as_.Orl(tmp, int32_t{0x3EFFFFFF});  // the float below 0.5 (see FRINTA FP32 below)
-        as_.Movd(xmm_half, tmp);
         as_.Pxor(xmm_val, xmm_val);
         as_.Pinsrw(xmm_val, {.base = Assembler::rbp, .disp = src_offset},
                    int8_t{0});
         as_.Vcvtph2ps(xmm_val, xmm_val);
-        as_.Addss(xmm_val, xmm_half);
-        as_.Roundss(xmm_val, xmm_val, int8_t{0x03});  // truncate toward 0
+        EmitRoundTiesAway(xmm_val, /*is_double=*/false, /*is_vector=*/false);
+        if (!success()) { return; }
         as_.Vcvtps2ph(xmm_val, xmm_val, int8_t{0});
         as_.Movdqu({.base = Assembler::rbp, .disp = dst_offset}, xmm_val);
         return;
@@ -297,63 +287,15 @@
     // preserves NaN and Inf per Intel SDM.
     if (args.opcode == 0b001100) {
       SimdRegister xmm_val = AllocTempSimdReg();
-      SimdRegister xmm_half = AllocTempSimdReg();
       SimdRegister xmm_zero = AllocTempSimdReg();
       if (!success()) { return; }
-      Register tmp = AllocTempReg();
-      Register sign_tmp = AllocTempReg();
-      // Load src into xmm_val first so the magnitude gate can read its
-      // bits without a second memory round-trip.
       if (is_double) {
         as_.Movsd(xmm_val, {.base = Assembler::rbp, .disp = src_offset});
       } else {
         as_.Movss(xmm_val, {.base = Assembler::rbp, .disp = src_offset});
       }
-      // Magnitude gate via integer-domain compare on |bits(x)|.  IEEE-754
-      // bits compare as unsigned int for non-negative values; clearing
-      // the sign bit gives |bits(x)|.  Compare against the bit pattern
-      // of 2^23 (FP32) / 2^52 (FP64).
-      Assembler::Label* skip_add = as_.MakeLabel();
-      if (is_double) {
-        as_.Movq(sign_tmp, xmm_val);
-        as_.Movq(tmp, static_cast<int64_t>(0x7FFFFFFFFFFFFFFFLL));
-        as_.Andq(sign_tmp, tmp);
-        as_.Movq(tmp, static_cast<int64_t>(0x4330000000000000LL));  // 2^52
-        as_.Cmpq(sign_tmp, tmp);
-        as_.Jcc(Assembler::Condition::kAboveEqual, *skip_add);
-      } else {
-        as_.Movd(sign_tmp, xmm_val);
-        as_.Andl(sign_tmp, int32_t{0x7FFFFFFF});
-        as_.Cmpl(sign_tmp, int32_t{0x4B000000});  // 2^23
-        as_.Jcc(Assembler::Condition::kAboveEqual, *skip_add);
-      }
-      // |x| < threshold: build copysign(0.5, x) and add to xmm_val.
-      if (is_double) {
-        // FP64: high 32 bits hold sign+exp; low 32 of 0.5_fp64 are zero.
-        as_.Movl(tmp, {.base = Assembler::rbp, .disp = src_offset + 4});
-        as_.Andl(tmp, static_cast<int32_t>(0x80000000));  // sign bit only
-        as_.Orl(tmp, int32_t{0x3FDFFFFF});                 // |= high32(pred(0.5d))
-        as_.Pcmpeqd(xmm_half, xmm_half);                   // low32(pred(0.5d)) = ~0
-        as_.Pinsrd(xmm_half, tmp, int8_t{1});              // copysign(pred(0.5d), src)
-        as_.Addsd(xmm_val, xmm_half);
-      } else {
-        // FP32: one word holds sign+exp+mantissa.
-        as_.Movl(tmp, {.base = Assembler::rbp, .disp = src_offset});
-        as_.Andl(tmp, static_cast<int32_t>(0x80000000));  // sign bit only
-        // Adding the float just below 0.5 (adding 0.5 itself would round 0.49999997 up to 1).
-        as_.Orl(tmp, int32_t{0x3EFFFFFF});                 // |= bits of pred(0.5)
-        as_.Movd(xmm_half, tmp);                           // copysign(pred(0.5), src)
-        as_.Addss(xmm_val, xmm_half);
-      }
-      as_.Bind(skip_add);
-      // Truncate toward zero (no-op for the skip-add path; rounds away
-      // from zero for the add-half path because adding sign(x)*0.5
-      // pushed |x| up by half).
-      if (is_double) {
-        as_.Roundsd(xmm_val, xmm_val, int8_t{0x03});
-      } else {
-        as_.Roundss(xmm_val, xmm_val, int8_t{0x03});
-      }
+      EmitRoundTiesAway(xmm_val, is_double, /*is_vector=*/false);
+      if (!success()) { return; }
       // Write back to v[d], zeroing the high 64 bits of the scalar
       // AArch64 layout.
       as_.Pxor(xmm_zero, xmm_zero);

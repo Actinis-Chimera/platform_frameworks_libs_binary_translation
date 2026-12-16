@@ -310,13 +310,7 @@
         const bool is_double = ((args.size & 1) != 0);
 
         SimdRegister xn = AllocTempSimdReg();
-        SimdRegister copysign = AllocTempSimdReg();
-        SimdRegister half = AllocTempSimdReg();
-        SimdRegister abs_bits = AllocTempSimdReg();
-        Register gp_half = AllocTempReg();
-        if (xn == no_simd_register || copysign == no_simd_register ||
-            half == no_simd_register || abs_bits == no_simd_register ||
-            gp_half == no_register) {
+        if (xn == no_simd_register) {
           success_ = false; return;
         }
         if (is_double) {
@@ -324,45 +318,8 @@
         } else {
           as_.Movss(xn, {.base = Assembler::rbp, .disp = vn_off});
         }
-        // |bits(xn)| = xn AND 0x7FFF... (sign-bit-cleared).
-        as_.Pcmpeqd(abs_bits, abs_bits);
-        if (is_double) as_.Psrlq(abs_bits, int8_t{1});  // 0x7FFFFFFFFFFFFFFF
-        else as_.Psrld(abs_bits, int8_t{1});             // 0x7FFFFFFF
-        as_.Pand(abs_bits, xn);
-        // sign(xn) | 0.5.
-        as_.Pcmpeqd(copysign, copysign);
-        if (is_double) as_.Psllq(copysign, int8_t{63});  // 0x8000000000000000
-        else as_.Pslld(copysign, int8_t{31});             // 0x80000000
-        as_.Pand(copysign, xn);
-        if (is_double) {
-          as_.Movq(gp_half, int64_t{0x3FDFFFFFFFFFFFFFLL});  // pred(0.5) (FP64): 0.5 would
-        } else {                                               // round 0.4999... up to 1
-          as_.Movl(gp_half, int32_t{0x3EFFFFFF});             // pred(0.5) (FP32)
-        }
-        if (is_double) as_.Movq(half, gp_half);
-        else as_.Movd(half, gp_half);
-        as_.Por(copysign, half);
-        // Mask gate: if |x| < threshold, keep addend; else zero it.
-        // Threshold: 2^52 for FP64, 2^23 for FP32 — beyond that, the value
-        // is already integer so the addend would corrupt it.
-        if (is_double) {
-          as_.Movq(gp_half, int64_t{0x4330000000000000LL});  // 2^52
-        } else {
-          as_.Movl(gp_half, int32_t{0x4B000000});             // 2^23
-        }
-        if (is_double) as_.Movq(half, gp_half);
-        else as_.Movd(half, gp_half);
-        // Compare lane: 1s where |x| < threshold (signed compare safe; both
-        // are non-negative bit patterns at this point).
-        if (is_double) as_.Pcmpgtq(half, abs_bits);
-        else as_.Pcmpgtd(half, abs_bits);
-        as_.Pand(copysign, half);
-        // xn += copysign.
-        if (is_double) as_.Addpd(xn, copysign);
-        else as_.Addps(xn, copysign);
-        // ROUNDSx imm=3: truncate toward zero, suppress inexact.
-        if (is_double) as_.Roundsd(xn, xn, int8_t{0x03});
-        else as_.Roundss(xn, xn, int8_t{0x03});
+        EmitRoundTiesAway(xn, is_double, /*is_vector=*/false, /*raise_inexact=*/true);
+        if (!success()) { return; }
 
         // Now apply FCVTZS/FCVTZU-style saturation on the single-lane result.
         SimdRegister xzero = AllocTempSimdReg();
