@@ -23,7 +23,6 @@
 # delete its line in the commit that implements it.
 #
 # Regenerate the corpus with decoder/arm64_test/harvest_encodings.py.
-abs
 addha
 bfmla
 bfmlal
@@ -62,9 +61,6 @@ fclamp
 fcvt
 fcvtn2
 fdot
-fmaxnmv
-fmaxv
-fminv
 fmlal
 fmlal2
 fmlalb
