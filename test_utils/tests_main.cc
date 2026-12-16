@@ -16,9 +16,19 @@
 
 #include "gtest/gtest.h"
 
+// region drion
+#include <sys/resource.h>
+// endregion
+
 #include "berberis/runtime/berberis.h"
 
 int main(int argc, char** argv) {
+  // region drion
+  // Disable core dumps for host gtest binaries so intentional crashes in death
+  // tests do not stall or fill disk via systemd-coredump.
+  const struct rlimit no_core = {0, 0};
+  setrlimit(RLIMIT_CORE, &no_core);
+  // endregion
   testing::InitGoogleTest(&argc, argv);
   berberis::InitBerberis();
   return RUN_ALL_TESTS();
