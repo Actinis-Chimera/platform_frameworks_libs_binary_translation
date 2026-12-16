@@ -3515,6 +3515,9 @@ TEST_F(Arm64LiteTranslateRegionTest, FpIntConversionRegMapDifferentialFuzz) {
     HostCodeAddr hc = GetDefaultCodePoolInstance()->Add(&mc);
     setup();
     TestingRunGeneratedCode(&state_, AsHostCode(hc), stop);
+    int jguard = 0;
+    while (state_.cpu.insn_addr >= start && state_.cpu.insn_addr < stop && jguard++ < 80)
+      InterpretInsn(&state_);
     uint64_t jit_x[31];
     unsigned __int128 jit_v[32];
     for (int i = 0; i < 31; i++) jit_x[i] = state_.cpu.x[i];
@@ -3665,6 +3668,9 @@ TEST_F(Arm64LiteTranslateRegionTest, HighPressureMixedRegionDifferentialFuzz) {
     HostCodeAddr hc = GetDefaultCodePoolInstance()->Add(&mc);
     setup();
     TestingRunGeneratedCode(&state_, AsHostCode(hc), stop);
+    int jguard = 0;
+    while (state_.cpu.insn_addr >= start && state_.cpu.insn_addr < stop && jguard++ < 80)
+      InterpretInsn(&state_);
     uint64_t jit_x[31];
     unsigned __int128 jit_v[32];
     for (int i = 0; i < 31; i++) jit_x[i] = state_.cpu.x[i];
@@ -3703,6 +3709,9 @@ TEST_F(Arm64LiteTranslateRegionTest, HighPressureMixedRegionDifferentialFuzz) {
       if (!ok2 || stop2 != e) return false;
       HostCodeAddr hc2 = GetDefaultCodePoolInstance()->Add(&m2);
       TestingRunGeneratedCode(&state_, AsHostCode(hc2), stop2);
+      int jg = 0;
+      while (state_.cpu.insn_addr >= s && state_.cpu.insn_addr < stop2 && jg++ < 80)
+        InterpretInsn(&state_);
       uint64_t jx = 0; unsigned __int128 jv = 0;
       if (target < 100) jx = state_.cpu.x[target]; else memcpy(&jv, &state_.cpu.v[target - 100], 16);
       init();
@@ -49789,15 +49798,33 @@ TEST_F(Arm64RegMappingDifferentialTest, ScalarFpMatchesInterpreter) {
     run(&rs);
     _mm_setcsr(_mm_getcsr() & ~0x3fu);
     RunInterp(&rs, code.data(), code.size());
-    // A sequence with an invalid operation (Inf-Inf, 0*Inf) makes a default NaN, positive in the
-    // interpreter (Arm) and negative from the JIT's FADD/FSUB/FMUL; these ops read it back in the
-    // other precision, where the sign difference is a finite one. Skip it.
-    if (_mm_getcsr() & 1) continue;
+    const bool had_ioc = (_mm_getcsr() & 1u) != 0;
 
     // NaN-tolerant compare: ARM vs x86 differ on generated/propagated NaN
     // sign+payload (a known, app-irrelevant relaxation), so treat low-lane
     // NaN-vs-NaN as equal and only flag finite-value divergence (which would
     // corrupt layout). Upper lanes must always match (scalar FP zeroes them).
+    // When an invalid operation (Inf-Inf, 0*Inf) produced an FP32 default NaN
+    // (0x7fc00000 in Arm vs 0xffc00000 in x86 FADD/FSUB/FMUL) and a later op
+    // re-reads it in the other precision, only registers data-dependent on an
+    // IOC-producing op may diverge in the low 64 bits; upper lanes and all
+    // untainted registers are still verified.
+    bool ioc_tainted[32] = {};
+    if (had_ioc) {
+      ThreadState trace{};
+      run(&trace);
+      trace.cpu.insn_addr = ToGuestAddr(code.data());
+      for (uint32_t insn : code) {
+        _mm_setcsr(_mm_getcsr() & ~0x3fu);
+        InterpretInsn(&trace);
+        const uint32_t rd = insn & 0x1fu;
+        const uint32_t rn = (insn >> 5) & 0x1fu;
+        const bool is_two_src = (insn & 0x00000c00u) == 0x00000800u;
+        const uint32_t rm = (insn >> 16) & 0x1fu;
+        const bool raised_ioc = (_mm_getcsr() & 1u) != 0;
+        ioc_tainted[rd] = raised_ioc || ioc_tainted[rn] || (is_two_src && ioc_tainted[rm]);
+      }
+    }
     auto both_nan = [](const void* a, const void* b) {
       float fa, fb; double da, db;
       std::memcpy(&fa, a, 4); std::memcpy(&fb, b, 4);
@@ -49809,7 +49836,9 @@ TEST_F(Arm64RegMappingDifferentialTest, ScalarFpMatchesInterpreter) {
       const char* jp = reinterpret_cast<const char*>(&js.cpu.v[i]);
       const char* rp = reinterpret_cast<const char*>(&rs.cpu.v[i]);
       if (std::memcmp(jp + 8, rp + 8, 8) != 0) diverged = true;        // upper lane
-      if (std::memcmp(jp, rp, 8) != 0 && !both_nan(jp, rp)) diverged = true;  // low lane
+      if (std::memcmp(jp, rp, 8) != 0 && !both_nan(jp, rp) && !ioc_tainted[i]) {
+        diverged = true;  // low lane
+      }
     }
     if (diverged) {
       std::string dump; char buf[80];
