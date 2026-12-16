@@ -18422,6 +18422,33 @@ TEST_F(Arm64HeavyOptimizerFrontendTest, ScalarFmaxInactiveLaneSNaNNoIoc) {
   EXPECT_EQ(state_.cpu.emulated_fpsr & 1u, 0u);
 }
 
+// Regression: Heavy JIT SQRDMLAH/SQRDMLSH wide-precision accumulation on
+// (INT16_MIN, INT16_MIN) corner and exact halfway tie.
+TEST_F(Arm64HeavyOptimizerFrontendTest, SqrdmlahAndSqrdmlshHalfWideAccumulation) {
+  static const uint32_t kSqrdmlahH[] = {0x7e428420u};  // sqrdmlah h0, h1, h2
+  std::memset(&state_.cpu, 0, sizeof(state_.cpu));
+  int16_t acc = -1, a = -32768, b = -32768;
+  std::memcpy(&state_.cpu.v[0], &acc, 2);
+  std::memcpy(&state_.cpu.v[1], &a, 2);
+  std::memcpy(&state_.cpu.v[2], &b, 2);
+  state_.cpu.insn_addr = ToGuestAddr(kSqrdmlahH);
+  ASSERT_TRUE(RunOneInstruction(&state_, ToGuestAddr(kSqrdmlahH) + sizeof(kSqrdmlahH)));
+  int16_t out = 0;
+  std::memcpy(&out, &state_.cpu.v[0], 2);
+  EXPECT_EQ(out, 32767);
+
+  static const uint32_t kSqrdmlshH[] = {0x7e428c20u};  // sqrdmlsh h0, h1, h2
+  std::memset(&state_.cpu, 0, sizeof(state_.cpu));
+  acc = 0; a = 128; b = 128;
+  std::memcpy(&state_.cpu.v[0], &acc, 2);
+  std::memcpy(&state_.cpu.v[1], &a, 2);
+  std::memcpy(&state_.cpu.v[2], &b, 2);
+  state_.cpu.insn_addr = ToGuestAddr(kSqrdmlshH);
+  ASSERT_TRUE(RunOneInstruction(&state_, ToGuestAddr(kSqrdmlshH) + sizeof(kSqrdmlshH)));
+  std::memcpy(&out, &state_.cpu.v[0], 2);
+  EXPECT_EQ(out, 0);
+}
+
 // Regression: Heavy JIT .2S FDIV, FSQRT, and FMIN must not raise MXCSR flags
 // from inactive upper lanes [2..3].
 TEST_F(Arm64HeavyOptimizerFrontendTest, Vec2SInactiveUpperLanesDoNotRaiseFlags) {

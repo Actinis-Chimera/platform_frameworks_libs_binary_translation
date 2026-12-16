@@ -13022,15 +13022,33 @@ void HeavyOptimizerFrontend::AdvSimdScalarThreeSame(const Decoder::AdvSimdScalar
       FpRegister xm_c = AllocTempSimdReg();
       GenRaw<x86_64::MovdqaXRegXReg>(xn_c.machine_reg(), xn.machine_reg());
       GenRaw<x86_64::MovdqaXRegXReg>(xm_c.machine_reg(), xm.machine_reg());
-      GenRaw<x86_64::PmulhrswXRegXReg>(xn.machine_reg(), xm.machine_reg());  // stage 1
-      GenRaw<x86_64::PcmpeqwXRegXReg>(xn_c.machine_reg(), x_min.machine_reg());
-      GenRaw<x86_64::PcmpeqwXRegXReg>(xm_c.machine_reg(), x_min.machine_reg());
-      GenRaw<x86_64::PandXRegXReg>(xn_c.machine_reg(), xm_c.machine_reg());
-      GenRaw<x86_64::PxorXRegXReg>(xn.machine_reg(), xn_c.machine_reg());  // corner fix
-      if (is_sub)
+      if (is_sub) {
+        FpRegister x_tie = AllocTempSimdReg();
+        GenRaw<x86_64::MovdqaXRegXReg>(x_tie.machine_reg(), xn.machine_reg());
+        GenRaw<x86_64::PmullwXRegXReg>(x_tie.machine_reg(), xm.machine_reg());
+        GenRaw<x86_64::PsllwXRegImm>(x_tie.machine_reg(), int8_t{1});
+        GenRaw<x86_64::PcmpeqwXRegXReg>(x_tie.machine_reg(), x_min.machine_reg());
+        GenRaw<x86_64::PmulhrswXRegXReg>(xn.machine_reg(), xm.machine_reg());
+        GenRaw<x86_64::PcmpeqwXRegXReg>(xn_c.machine_reg(), x_min.machine_reg());
+        GenRaw<x86_64::PcmpeqwXRegXReg>(xm_c.machine_reg(), x_min.machine_reg());
+        GenRaw<x86_64::PandXRegXReg>(xn_c.machine_reg(), xm_c.machine_reg());
+        GenRaw<x86_64::PxorXRegXReg>(xn.machine_reg(), xn_c.machine_reg());
+        GenRaw<x86_64::PaddwXRegXReg>(xn.machine_reg(), x_tie.machine_reg());
+      } else {
+        GenRaw<x86_64::PmulhrswXRegXReg>(xn.machine_reg(), xm.machine_reg());  // stage 1
+        GenRaw<x86_64::PcmpeqwXRegXReg>(xn_c.machine_reg(), x_min.machine_reg());
+        GenRaw<x86_64::PcmpeqwXRegXReg>(xm_c.machine_reg(), x_min.machine_reg());
+        GenRaw<x86_64::PandXRegXReg>(xn_c.machine_reg(), xm_c.machine_reg());
+        GenRaw<x86_64::PxorXRegXReg>(xn.machine_reg(), xn_c.machine_reg());  // corner fix
+      }
+      GenRaw<x86_64::PsrlwXRegImm>(xn_c.machine_reg(), int8_t{15});
+      if (is_sub) {
         GenRaw<x86_64::PsubswXRegXReg>(xd.machine_reg(), xn.machine_reg());
-      else
+        GenRaw<x86_64::PsubswXRegXReg>(xd.machine_reg(), xn_c.machine_reg());
+      } else {
         GenRaw<x86_64::PaddswXRegXReg>(xd.machine_reg(), xn.machine_reg());
+        GenRaw<x86_64::PaddswXRegXReg>(xd.machine_reg(), xn_c.machine_reg());
+      }
       SetVRegFull(args.rd, xd, /*q=*/false);
       return;
     }
@@ -13062,41 +13080,45 @@ void HeavyOptimizerFrontend::AdvSimdScalarThreeSame(const Decoder::AdvSimdScalar
     GenRaw<x86_64::MovdqaXRegXReg>(xp.machine_reg(), xn.machine_reg());
     GenRaw<x86_64::PmuldqXRegXReg>(xp.machine_reg(), xm.machine_reg());
     GenRaw<x86_64::PsllqXRegImm>(xp.machine_reg(), int8_t{1});  // double
+    if (is_sub) {
+      GenRaw<x86_64::PxorXRegXReg>(x_const.machine_reg(), x_const.machine_reg());
+      GenRaw<x86_64::PsubqXRegXReg>(x_const.machine_reg(), xp.machine_reg());
+      GenRaw<x86_64::MovdqaXRegXReg>(xp.machine_reg(), x_const.machine_reg());
+    }
     GenRaw<x86_64::PcmpeqdXRegXReg>(x_const.machine_reg(), x_const.machine_reg());
     GenRaw<x86_64::PsllqXRegImm>(x_const.machine_reg(), int8_t{63});
     GenRaw<x86_64::PsrlqXRegImm>(x_const.machine_reg(), int8_t{32});         // 2^31 per qword
     GenRaw<x86_64::PaddqXRegXReg>(xp.machine_reg(), x_const.machine_reg());  // rounding
     GenRaw<x86_64::PsrlqXRegImm>(xp.machine_reg(), int8_t{32});              // high32 -> dword0
-    GenRaw<x86_64::PxorXRegXReg>(xp.machine_reg(), corner.machine_reg());    // corner -> INT32_MAX
-    // Stage 2: 32-bit signed-saturating accumulate xd (+/-)= xp (wrap + XOR-blend).
+    if (!is_sub) {
+      GenRaw<x86_64::PxorXRegXReg>(xp.machine_reg(), corner.machine_reg());    // corner -> INT32_MAX
+    }
+    // Stage 2: 32-bit signed-saturating accumulate xd += xp (wrap + XOR-blend).
     FpRegister t_sum = AllocTempSimdReg();
     FpRegister t_ovf = AllocTempSimdReg();
     FpRegister t_sat = AllocTempSimdReg();
     GenRaw<x86_64::MovdqaXRegXReg>(t_sum.machine_reg(), xd.machine_reg());
-    if (is_sub)
-      GenRaw<x86_64::PsubdXRegXReg>(t_sum.machine_reg(), xp.machine_reg());
-    else
-      GenRaw<x86_64::PadddXRegXReg>(t_sum.machine_reg(), xp.machine_reg());
+    GenRaw<x86_64::PadddXRegXReg>(t_sum.machine_reg(), xp.machine_reg());
     GenRaw<x86_64::MovdqaXRegXReg>(t_ovf.machine_reg(), xd.machine_reg());
     GenRaw<x86_64::PxorXRegXReg>(t_ovf.machine_reg(), xp.machine_reg());  // d ^ p
     GenRaw<x86_64::MovdqaXRegXReg>(t_sat.machine_reg(), xd.machine_reg());
     GenRaw<x86_64::PxorXRegXReg>(t_sat.machine_reg(), t_sum.machine_reg());  // d ^ sum
-    if (!is_sub) {
-      GenRaw<x86_64::PcmpeqdXRegXReg>(xp.machine_reg(), xp.machine_reg());  // -1
-      GenRaw<x86_64::PxorXRegXReg>(t_ovf.machine_reg(), xp.machine_reg());  // ~(d^p)
-      GenRaw<x86_64::PandXRegXReg>(t_ovf.machine_reg(), t_sat.machine_reg());
-      GenRaw<x86_64::PsrldXRegImm>(xp.machine_reg(), int8_t{1});  // 0x7FFFFFFF
-    } else {
-      GenRaw<x86_64::PandXRegXReg>(t_ovf.machine_reg(), t_sat.machine_reg());
-      GenRaw<x86_64::PcmpeqdXRegXReg>(xp.machine_reg(), xp.machine_reg());
-      GenRaw<x86_64::PsrldXRegImm>(xp.machine_reg(), int8_t{1});  // 0x7FFFFFFF
-    }
+    GenRaw<x86_64::PcmpeqdXRegXReg>(xp.machine_reg(), xp.machine_reg());  // -1
+    GenRaw<x86_64::PxorXRegXReg>(t_ovf.machine_reg(), xp.machine_reg());  // ~(d^p)
+    GenRaw<x86_64::PandXRegXReg>(t_ovf.machine_reg(), t_sat.machine_reg());
+    GenRaw<x86_64::PsrldXRegImm>(xp.machine_reg(), int8_t{1});  // 0x7FFFFFFF
     GenRaw<x86_64::PsradXRegImm>(t_ovf.machine_reg(), int8_t{31});     // ovf mask
     GenRaw<x86_64::PsradXRegImm>(xd.machine_reg(), int8_t{31});        // sign(d)
     GenRaw<x86_64::PxorXRegXReg>(xd.machine_reg(), xp.machine_reg());  // sat
     GenRaw<x86_64::PxorXRegXReg>(xd.machine_reg(), t_sum.machine_reg());
     GenRaw<x86_64::PandXRegXReg>(xd.machine_reg(), t_ovf.machine_reg());
     GenRaw<x86_64::PxorXRegXReg>(xd.machine_reg(), t_sum.machine_reg());
+    if (!is_sub) {
+      GenRaw<x86_64::MovdqaXRegXReg>(t_sat.machine_reg(), xd.machine_reg());
+      GenRaw<x86_64::PcmpeqdXRegXReg>(t_sat.machine_reg(), xp.machine_reg());
+      GenRaw<x86_64::PandnXRegXReg>(t_sat.machine_reg(), corner.machine_reg());
+      GenRaw<x86_64::PsubdXRegXReg>(xd.machine_reg(), t_sat.machine_reg());
+    }
     SetVRegFull(args.rd, xd, /*q=*/false);
     return;
   }

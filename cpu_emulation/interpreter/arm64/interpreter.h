@@ -5021,34 +5021,18 @@ class Interpreter {
       case Decoder::AdvSimdThreeSameOpcode::kSqrdmlahVec:
       case Decoder::AdvSimdThreeSameOpcode::kSqrdmlshVec: {
         uint8_t bits_local = esize * 8;
-        int64_t smax = (1LL << (bits_local - 1)) - 1;
-        int64_t smin = -(1LL << (bits_local - 1));
-        __int128 round = static_cast<__int128>(1) << (bits_local - 1);
         bool is_sub = (args.opcode == Decoder::AdvSimdThreeSameOpcode::kSqrdmlshVec);
         uint8_t shift = (8 - esize) * 8;
 
         for (uint8_t i = 0; i < num_elements; i++) {
-          uint64_t a_u = 0, b_u = 0;
-          memcpy(&a_u,
-                 reinterpret_cast<const uint8_t*>(&src_n) + i * esize,
-                 esize);
-          memcpy(&b_u,
-                 reinterpret_cast<const uint8_t*>(&src_m) + i * esize,
-                 esize);
+          uint64_t a_u = 0, b_u = 0, acc_u = 0;
+          memcpy(&a_u, reinterpret_cast<const uint8_t*>(&src_n) + i * esize, esize);
+          memcpy(&b_u, reinterpret_cast<const uint8_t*>(&src_m) + i * esize, esize);
+          memcpy(&acc_u, reinterpret_cast<const uint8_t*>(&dst) + i * esize, esize);
           int64_t a = static_cast<int64_t>(a_u << shift) >> shift;
           int64_t b = static_cast<int64_t>(b_u << shift) >> shift;
-
-          // Stage 1: SQRDMULH(a, b).  2*a*b fits int64_t for esize<=4.
-          __int128 product = (static_cast<__int128>(2) * a * b) + round;
-          int64_t addend = SatClampSigned(static_cast<int64_t>(product >> bits_local), smin, smax);
-
-          // Stage 2: signed-saturating add/sub into Vd[i].
-          uint64_t acc_u = 0;
-          memcpy(&acc_u,
-                 reinterpret_cast<const uint8_t*>(&dst) + i * esize,
-                 esize);
           int64_t acc = static_cast<int64_t>(acc_u << shift) >> shift;
-          int64_t out = SatClampSigned(is_sub ? acc - addend : acc + addend, smin, smax);
+          int64_t out = SqrdmlahElem(acc, a, b, bits_local, is_sub);
           uint64_t out_u = static_cast<uint64_t>(out);
           memcpy(reinterpret_cast<uint8_t*>(&result) + i * esize, &out_u, esize);
         }
@@ -6611,17 +6595,9 @@ class Interpreter {
         const int64_t sd =
             static_cast<int64_t>(static_cast<uint64_t>(state_->cpu.v[args.rd])
                                  << shift_to_64) >> shift_to_64;
-        const __int128 round = static_cast<__int128>(1) << (bits_local - 1);
-        const __int128 product =
-            (static_cast<__int128>(2) * sa * sb) + round;
-        int64_t addend = static_cast<int64_t>(product >> bits_local);
-        const int64_t smax = (int64_t{1} << (bits_local - 1)) - 1;
-        const int64_t smin = -(int64_t{1} << (bits_local - 1));
-        addend = SatClampSigned(addend, smin, smax);
         const bool is_sub =
             (args.opcode == Decoder::AdvSimdScalarThreeSameOpcode::kSqrdmlshScalar);
-        int64_t res = is_sub ? sd - addend : sd + addend;
-        res = SatClampSigned(res, smin, smax);
+        int64_t res = SqrdmlahElem(sd, sa, sb, bits_local, is_sub);
         const uint64_t mask = (uint64_t{1} << bits_local) - 1;
         state_->cpu.v[args.rd] =
             static_cast<__uint128_t>(static_cast<uint64_t>(res) & mask);
@@ -8283,26 +8259,12 @@ class Interpreter {
           static_cast<int64_t>(indexed_u << shift) >> shift;
 
       for (uint8_t i = 0; i < num_elements; i++) {
-        uint64_t lane_u = 0;
-        memcpy(&lane_u,
-               reinterpret_cast<const uint8_t*>(&src_n) + i * esize,
-               esize);
-        int64_t lane_s =
-            static_cast<int64_t>(lane_u << shift) >> shift;
-
-        // Stage 1: SQRDMULH(lane_s, indexed_s).  The doubled product
-        // 2*lane_s*indexed_s fits int64_t for esize <= 4 (|product| <= 2^62).
-        __int128 product =
-            (static_cast<__int128>(2) * lane_s * indexed_s) + round;
-        int64_t addend = SatClampSigned(static_cast<int64_t>(product >> bits_local), smin, smax);
-
-        // Stage 2: signed-saturating add/sub of addend into Vd[i].
-        uint64_t acc_u = 0;
-        memcpy(&acc_u,
-               reinterpret_cast<const uint8_t*>(&result) + i * esize,
-               esize);
+        uint64_t lane_u = 0, acc_u = 0;
+        memcpy(&lane_u, reinterpret_cast<const uint8_t*>(&src_n) + i * esize, esize);
+        memcpy(&acc_u, reinterpret_cast<const uint8_t*>(&result) + i * esize, esize);
+        int64_t lane_s = static_cast<int64_t>(lane_u << shift) >> shift;
         int64_t acc = static_cast<int64_t>(acc_u << shift) >> shift;
-        int64_t out = SatClampSigned(is_sub ? acc - addend : acc + addend, smin, smax);
+        int64_t out = SqrdmlahElem(acc, lane_s, indexed_s, bits_local, is_sub);
         uint64_t out_u = static_cast<uint64_t>(out);
         memcpy(reinterpret_cast<uint8_t*>(&result) + i * esize, &out_u, esize);
       }
@@ -8661,15 +8623,8 @@ class Interpreter {
       const int64_t sa = static_cast<int64_t>(n_u << shift_to_64) >> shift_to_64;
       const int64_t sb = static_cast<int64_t>(m_u << shift_to_64) >> shift_to_64;
       const int64_t sd = static_cast<int64_t>(d_u << shift_to_64) >> shift_to_64;
-      const __int128 round = static_cast<__int128>(1) << (bits_local - 1);
-      const __int128 product = (static_cast<__int128>(2) * sa * sb) + round;
-      int64_t addend = static_cast<int64_t>(product >> bits_local);
-      const int64_t smax = (int64_t{1} << (bits_local - 1)) - 1;
-      const int64_t smin = -(int64_t{1} << (bits_local - 1));
-      addend = SatClampSigned(addend, smin, smax);
       const bool is_sub = (args.opcode == Op::kSqrdmlshScalarIdx);
-      int64_t res = is_sub ? sd - addend : sd + addend;
-      res = SatClampSigned(res, smin, smax);
+      int64_t res = SqrdmlahElem(sd, sa, sb, bits_local, is_sub);
       const uint64_t mask = (uint64_t{1} << bits_local) - 1;
       state_->cpu.v[args.rd] =
           static_cast<__uint128_t>(static_cast<uint64_t>(res) & mask);
@@ -9790,6 +9745,16 @@ class Interpreter {
 
   // FPSR.QC: cumulative saturation flag, set by every saturating integer op that saturates.
   void SetFpsrQc() { state_->cpu.emulated_fpsr |= uint32_t{1} << 27; }
+
+  int64_t SqrdmlahElem(int64_t acc, int64_t a, int64_t b, uint8_t bits, bool is_sub) {
+    const int64_t smax = (int64_t{1} << (bits - 1)) - 1;
+    const int64_t smin = -(int64_t{1} << (bits - 1));
+    const __int128 scaled_acc = static_cast<__int128>(acc) << bits;
+    const __int128 prod = static_cast<__int128>(2) * a * b;
+    const __int128 round = static_cast<__int128>(1) << (bits - 1);
+    const __int128 wide = (is_sub ? scaled_acc - prod : scaled_acc + prod) + round;
+    return SatClampSigned(static_cast<int64_t>(wide >> bits), smin, smax);
+  }
 
   enum class FpRound { kNearest, kPlusInf, kMinusInf, kZero, kTiesAway };
 
