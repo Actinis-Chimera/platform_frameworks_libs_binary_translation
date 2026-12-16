@@ -1507,7 +1507,8 @@ TEST_F(Arm64HeavyDifferentialFuzz, ScalarFrintFcvt) {
     InitState in = RandomInit();
     for (int i = 0; i < 32; i++) in.v[i] = RandomFcvtaFpVReg();
     std::string desc;
-    Result r = RunDifferential(code, 1, in, /*compare_fpsr=*/false, &desc);
+    Result r = RunDifferential(code, 1, in, /*compare_fpsr=*/false, &desc,
+                               /*interpret_after_exit=*/true);
     if (r == kDeclined) continue;
     compared++;
     if (r == kDiverge) {
@@ -1913,7 +1914,8 @@ TEST_F(Arm64HeavyDifferentialFuzz, FcselMixedRegion) {
     code[Rnd() % n] = GenFcsel(8);
     InitState in = RandomInit();
     std::string desc;
-    Result r = RunDifferential(code, n, in, /*compare_fpsr=*/false, &desc);
+    Result r = RunDifferential(code, n, in, /*compare_fpsr=*/false, &desc,
+                               /*interpret_after_exit=*/true);
     if (r == kDeclined) continue;
     compared++;
     if (r == kDiverge) ADD_FAILURE() << "iter " << iter << " " << desc;
