@@ -50919,6 +50919,124 @@ TEST_F(Arm64LiteTranslateRegionTest, SqrdmlahHalfWideAccumulationNoPrematureQc) 
   EXPECT_EQ(out_s[1], -32768);
 }
 
+// Regression (review finding 5): FRECPX with FPCR.DN=1 and sNaN returns
+// default NaN 0x7fc00000 and sets IOC=1.
+TEST_F(Arm64LiteTranslateRegionTest, FrecpxDnSignalingNaN) {
+  std::memset(&state_.cpu, 0, sizeof(state_.cpu));
+  state_.cpu.cached_fpcr = 1u << 25;  // DN=1
+  uint32_t snan = 0xff800123u;
+  std::memcpy(&state_.cpu.v[1], &snan, 4);
+  Interpret(0x5ea1f820u);  // frecpx s0, s1
+  uint32_t out = 0;
+  std::memcpy(&out, &state_.cpu.v[0], 4);
+  EXPECT_EQ(out, 0x7fc00000u);
+  EXPECT_EQ(state_.cpu.emulated_fpsr & 1u, 1u);
+}
+
+// Regression (review finding 6): FCVTNS / FCVTZS #fbits / FCMGT #0 / FCMEQ #0
+// exception flags in interpreter.
+TEST_F(Arm64LiteTranslateRegionTest, ConversionAndComparisonExceptionFlags) {
+  const uint32_t saved_csr = _mm_getcsr();
+
+  // FCVTNS qNaN -> FPSR=0x01 (IOC)
+  std::memset(&state_.cpu, 0, sizeof(state_.cpu));
+  uint32_t qnan = 0x7fc00000u;
+  std::memcpy(&state_.cpu.v[1], &qnan, 4);
+  _mm_setcsr(saved_csr & ~0x3fu);
+  Interpret(0x5e21a820u);  // fcvtns s0, s1
+  EXPECT_EQ(state_.cpu.emulated_fpsr & 0x1fu, 0x01u);
+
+  // FCVTNS 2.5f -> FPSR=0x10 (IXC)
+  std::memset(&state_.cpu, 0, sizeof(state_.cpu));
+  float two_half = 2.5f;
+  std::memcpy(&state_.cpu.v[1], &two_half, 4);
+  _mm_setcsr(saved_csr & ~0x3fu);
+  Interpret(0x5e21a820u);  // fcvtns s0, s1
+  EXPECT_EQ(state_.cpu.emulated_fpsr & 0x1fu, 0x10u);
+
+  // FCVTZS x0, d1, #2 on DBL_MAX -> FPSR=0x01 (IOC only, no host OE|PE)
+  std::memset(&state_.cpu, 0, sizeof(state_.cpu));
+  double dbl_max = std::numeric_limits<double>::max();
+  std::memcpy(&state_.cpu.v[1], &dbl_max, 8);
+  _mm_setcsr(saved_csr & ~0x3fu);
+  Interpret(0x9e58f820u);  // fcvtzs x0, d1, #2
+  EXPECT_EQ(state_.cpu.x[0], static_cast<uint64_t>(std::numeric_limits<int64_t>::max()));
+  EXPECT_EQ(state_.cpu.emulated_fpsr & 0x1fu, 0x01u);
+  EXPECT_EQ(_mm_getcsr() & 0x3fu, 0u);
+
+  // FCMGT s0, s1, #0.0 on qNaN -> FPSR=0x01 (IOC)
+  std::memset(&state_.cpu, 0, sizeof(state_.cpu));
+  std::memcpy(&state_.cpu.v[1], &qnan, 4);
+  _mm_setcsr(saved_csr & ~0x3fu);
+  Interpret(0x5ea0c820u);  // fcmgt s0, s1, #0.0
+  EXPECT_EQ(state_.cpu.emulated_fpsr & 0x1fu, 0x01u);
+
+  // FCMEQ s0, s1, #0.0 on qNaN -> FPSR=0x00 (no IOC)
+  std::memset(&state_.cpu, 0, sizeof(state_.cpu));
+  std::memcpy(&state_.cpu.v[1], &qnan, 4);
+  _mm_setcsr(saved_csr & ~0x3fu);
+  Interpret(0x5ea0d820u);  // fcmeq s0, s1, #0.0
+  EXPECT_EQ(state_.cpu.emulated_fpsr & 0x1fu, 0x00u);
+
+  _mm_setcsr(saved_csr);
+}
+
+// Regression (review finding 7): FPCR.FZ=1 raises IDC on subnormal inputs in
+// vector FADD, scalar FSQRT, and FRECPX.
+TEST_F(Arm64LiteTranslateRegionTest, FpcrFzRaisesIdcOnVectorFaddFsqrtFrecpx) {
+  constexpr uint32_t kSubnormal = 0x00000001u;
+  constexpr uint32_t kIdcBit = 1u << 7;
+
+  // Vector FADD v0.4s, v1.4s, v2.4s
+  std::memset(&state_.cpu, 0, sizeof(state_.cpu));
+  state_.cpu.cached_fpcr = 1u << 24;  // FZ=1
+  std::memcpy(&state_.cpu.v[1], &kSubnormal, 4);
+  Interpret(0x4e22d420u);
+  EXPECT_NE(state_.cpu.emulated_fpsr & kIdcBit, 0u);
+
+  // Scalar FSQRT s0, s1
+  std::memset(&state_.cpu, 0, sizeof(state_.cpu));
+  state_.cpu.cached_fpcr = 1u << 24;
+  std::memcpy(&state_.cpu.v[1], &kSubnormal, 4);
+  Interpret(0x1e21c020u);
+  EXPECT_NE(state_.cpu.emulated_fpsr & kIdcBit, 0u);
+
+  // Scalar FRECPX s0, s1
+  std::memset(&state_.cpu, 0, sizeof(state_.cpu));
+  state_.cpu.cached_fpcr = 1u << 24;
+  std::memcpy(&state_.cpu.v[1], &kSubnormal, 4);
+  Interpret(0x5ea1f820u);
+  EXPECT_NE(state_.cpu.emulated_fpsr & kIdcBit, 0u);
+
+  // Vector reduction FMAXV s0, v1.4s with FZ=1 and min subnormal -> 0.0f + IDC
+  std::memset(&state_.cpu, 0, sizeof(state_.cpu));
+  state_.cpu.cached_fpcr = 1u << 24;
+  uint32_t fmaxv_in[4] = {kSubnormal, 0xbf800000u, 0xc0000000u, 0xc0400000u};
+  std::memcpy(&state_.cpu.v[1], fmaxv_in, sizeof(fmaxv_in));
+  Interpret(0x6e30f820u);  // fmaxv s0, v1.4s
+  uint32_t fmaxv_out = 0;
+  std::memcpy(&fmaxv_out, &state_.cpu.v[0], 4);
+  EXPECT_EQ(fmaxv_out, 0x00000000u);
+  EXPECT_NE(state_.cpu.emulated_fpsr & kIdcBit, 0u);
+
+  // Scalar FRINTA s0, s1 and vector FRINTA v0.4s, v1.4s with DN=1 canonicalize NaN
+  std::memset(&state_.cpu, 0, sizeof(state_.cpu));
+  state_.cpu.cached_fpcr = 1u << 25;  // DN=1
+  uint32_t nan_payload = 0xffc00001u;
+  std::memcpy(&state_.cpu.v[1], &nan_payload, 4);
+  Interpret(0x1e264020u);  // frinta s0, s1
+  uint32_t frinta_out = 0;
+  std::memcpy(&frinta_out, &state_.cpu.v[0], 4);
+  EXPECT_EQ(frinta_out, 0x7fc00000u);
+
+  std::memset(&state_.cpu, 0, sizeof(state_.cpu));
+  state_.cpu.cached_fpcr = 1u << 25;  // DN=1
+  std::memcpy(&state_.cpu.v[1], &nan_payload, 4);
+  Interpret(0x6e218820u);  // frinta v0.4s, v1.4s
+  std::memcpy(&frinta_out, &state_.cpu.v[0], 4);
+  EXPECT_EQ(frinta_out, 0x7fc00000u);
+}
+
 // Regression: .2S FDIV, FSQRT, and FMIN must not raise host MXCSR exception flags
 // from inactive upper lanes [2..3] in Lite JIT.
 TEST_F(Arm64LiteTranslateRegionTest, Vec2SInactiveUpperLanesDoNotRaiseFlags) {
