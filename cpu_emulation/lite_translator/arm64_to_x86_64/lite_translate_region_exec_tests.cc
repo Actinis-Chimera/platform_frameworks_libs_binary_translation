@@ -51007,6 +51007,39 @@ TEST_F(Arm64LiteTranslateRegionTest, ConversionAndComparisonExceptionFlags) {
   Interpret(0x5ea0d820u);  // fcmeq s0, s1, #0.0
   EXPECT_EQ(state_.cpu.emulated_fpsr & 0x1fu, 0x00u);
 
+  // Exact unsigned conversions must not leak host MXCSR IXC/IOC via MRS FPSR.
+  {
+    float one = 1.0f;
+    std::memset(&state_.cpu, 0, sizeof(state_.cpu));
+    std::memcpy(&state_.cpu.v[1], &one, 4);
+    _mm_setcsr(saved_csr & ~0x3fu);
+    Interpret(0x7e21a820u);  // fcvtnu s0, s1
+    Interpret(0xd53b4421u);  // mrs x1, fpsr
+    uint32_t u32 = 0;
+    std::memcpy(&u32, &state_.cpu.v[0], 4);
+    EXPECT_EQ(u32, 1u);
+    EXPECT_EQ(state_.cpu.x[1] & 0x9fu, 0u);
+
+    std::memset(&state_.cpu, 0, sizeof(state_.cpu));
+    std::memcpy(&state_.cpu.v[1], &one, 4);
+    _mm_setcsr(saved_csr & ~0x3fu);
+    Interpret(0x7e21c820u);  // fcvtau s0, s1
+    Interpret(0xd53b4421u);  // mrs x1, fpsr
+    std::memcpy(&u32, &state_.cpu.v[0], 4);
+    EXPECT_EQ(u32, 1u);
+    EXPECT_EQ(state_.cpu.x[1] & 0x9fu, 0u);
+
+    // FCVTZU x0, d1, #1 on 2^62 -> 2^63 with clean FPSR (no host cvttsd2siq IOC).
+    double pow62 = static_cast<double>(uint64_t{1} << 62);
+    std::memset(&state_.cpu, 0, sizeof(state_.cpu));
+    std::memcpy(&state_.cpu.v[1], &pow62, 8);
+    _mm_setcsr(saved_csr & ~0x3fu);
+    Interpret(0x9e59fc20u);  // fcvtzu x0, d1, #1
+    Interpret(0xd53b4421u);  // mrs x1, fpsr
+    EXPECT_EQ(state_.cpu.x[0], uint64_t{1} << 63);
+    EXPECT_EQ(state_.cpu.x[1] & 0x9fu, 0u);
+  }
+
   _mm_setcsr(saved_csr);
 }
 
@@ -51064,6 +51097,86 @@ TEST_F(Arm64LiteTranslateRegionTest, FpcrFzRaisesIdcOnVectorFaddFsqrtFrecpx) {
   Interpret(0x6e218820u);  // frinta v0.4s, v1.4s
   std::memcpy(&frinta_out, &state_.cpu.v[0], 4);
   EXPECT_EQ(frinta_out, 0x7fc00000u);
+
+  // FRINTA with FZ=0 on subnormal must NOT raise IDC (bit 7) via host UCOMISS/UCOMISD.
+  const uint32_t saved_csr = _mm_getcsr();
+  {
+    std::memset(&state_.cpu, 0, sizeof(state_.cpu));
+    std::memcpy(&state_.cpu.v[1], &kSubnormal, 4);
+    _mm_setcsr(saved_csr & ~0x3fu);
+    Interpret(0x1e264020u);  // frinta s0, s1
+    Interpret(0xd53b4421u);  // mrs x1, fpsr
+    std::memcpy(&frinta_out, &state_.cpu.v[0], 4);
+    EXPECT_EQ(frinta_out, 0x00000000u);
+    EXPECT_EQ(state_.cpu.x[1] & kIdcBit, 0u);
+
+    uint64_t sub64 = 1ULL;
+    std::memset(&state_.cpu, 0, sizeof(state_.cpu));
+    std::memcpy(&state_.cpu.v[1], &sub64, 8);
+    _mm_setcsr(saved_csr & ~0x3fu);
+    Interpret(0x1e664020u);  // frinta d0, d1
+    Interpret(0xd53b4421u);  // mrs x1, fpsr
+    uint64_t out64 = 0;
+    std::memcpy(&out64, &state_.cpu.v[0], 8);
+    EXPECT_EQ(out64, 0ULL);
+    EXPECT_EQ(state_.cpu.x[1] & kIdcBit, 0u);
+
+    // With FZ=1, FRINTA on subnormal still raises IDC.
+    std::memset(&state_.cpu, 0, sizeof(state_.cpu));
+    state_.cpu.cached_fpcr = 1u << 24;
+    std::memcpy(&state_.cpu.v[1], &kSubnormal, 4);
+    _mm_setcsr(saved_csr & ~0x3fu);
+    Interpret(0x1e264020u);
+    Interpret(0xd53b4421u);
+    EXPECT_NE(state_.cpu.x[1] & kIdcBit, 0u);
+  }
+  _mm_setcsr(saved_csr);
+}
+
+// Regression: scalar FRINT32Z/X and FRINT64Z/X on qNaN/sNaN must return the
+// most-negative representable integer (-2^31 / -2^63) with FPSR.IOC=1 (for DN=0 and DN=1).
+TEST_F(Arm64LiteTranslateRegionTest, FrintTsNaNReturnsMinIntAndIoc) {
+  const uint32_t saved_csr = _mm_getcsr();
+  const uint32_t s_insns[4] = {0x1e284020u, 0x1e28c020u, 0x1e294020u, 0x1e29c020u};
+  const uint32_t s_exp[4] = {0xcf000000u, 0xcf000000u, 0xdf000000u, 0xdf000000u};
+  const uint32_t s_nans[2] = {0x7fc00001u, 0x7f800001u};
+  for (uint32_t dn : {0u, 1u << 25}) {
+    for (uint32_t nan32 : s_nans) {
+      for (int i = 0; i < 4; ++i) {
+        std::memset(&state_.cpu, 0, sizeof(state_.cpu));
+        state_.cpu.cached_fpcr = dn;
+        std::memcpy(&state_.cpu.v[1], &nan32, 4);
+        _mm_setcsr(saved_csr & ~0x3fu);
+        Interpret(s_insns[i]);
+        Interpret(0xd53b4421u);  // mrs x1, fpsr
+        uint32_t out32 = 0;
+        std::memcpy(&out32, &state_.cpu.v[0], 4);
+        EXPECT_EQ(out32, s_exp[i]);
+        EXPECT_EQ(state_.cpu.x[1] & 1u, 1u);
+      }
+    }
+  }
+  const uint32_t d_insns[4] = {0x1e684020u, 0x1e68c020u, 0x1e694020u, 0x1e69c020u};
+  const uint64_t d_exp[4] = {0xc1e0000000000000ULL, 0xc1e0000000000000ULL,
+                             0xc3e0000000000000ULL, 0xc3e0000000000000ULL};
+  const uint64_t d_nans[2] = {0x7ff8000000000001ULL, 0x7ff0000000000001ULL};
+  for (uint32_t dn : {0u, 1u << 25}) {
+    for (uint64_t nan64 : d_nans) {
+      for (int i = 0; i < 4; ++i) {
+        std::memset(&state_.cpu, 0, sizeof(state_.cpu));
+        state_.cpu.cached_fpcr = dn;
+        std::memcpy(&state_.cpu.v[1], &nan64, 8);
+        _mm_setcsr(saved_csr & ~0x3fu);
+        Interpret(d_insns[i]);
+        Interpret(0xd53b4421u);  // mrs x1, fpsr
+        uint64_t out64 = 0;
+        std::memcpy(&out64, &state_.cpu.v[0], 8);
+        EXPECT_EQ(out64, d_exp[i]);
+        EXPECT_EQ(state_.cpu.x[1] & 1u, 1u);
+      }
+    }
+  }
+  _mm_setcsr(saved_csr);
 }
 
 // Regression: .2S FDIV, FSQRT, and FMIN must not raise host MXCSR exception flags

@@ -5452,11 +5452,7 @@ class Interpreter {
         case 0b001100:  // FRINTA (round to nearest, ties away from zero)
         case 0b001110:  // FRINTX (round to nearest, exact, signal inexact)
         case 0b001111:  // FRINTI (round using FPCR rounding mode)
-        case 0b010000:  // FRINT32Z
-        case 0b010001:  // FRINT32X
-        case 0b010010:  // FRINT64Z
-        case 0b010011:  // FRINT64X
-          if (std::isnan(src)) {
+          if (FpIsNaNBits(src)) {
             result = FpProcessNaNs<float>({src});
           } else {
             switch (opcode) {
@@ -5467,9 +5463,14 @@ class Interpreter {
               case 0b001100: result = std::round(src); break;
               case 0b001110:
               case 0b001111: result = std::rint(src); break;
-              default: result = static_cast<float>(FrintTs(static_cast<double>(src), opcode)); break;
             }
           }
+          break;
+        case 0b010000:  // FRINT32Z
+        case 0b010001:  // FRINT32X
+        case 0b010010:  // FRINT64Z
+        case 0b010011:  // FRINT64X
+          result = static_cast<float>(FrintTs(static_cast<double>(src), opcode));
           break;
         default:
           Undefined();
@@ -5532,11 +5533,7 @@ class Interpreter {
         case 0b001100:  // FRINTA
         case 0b001110:  // FRINTX
         case 0b001111:  // FRINTI
-        case 0b010000:  // FRINT32Z
-        case 0b010001:  // FRINT32X
-        case 0b010010:  // FRINT64Z
-        case 0b010011:  // FRINT64X
-          if (std::isnan(src)) {
+          if (FpIsNaNBits(src)) {
             result = FpProcessNaNs<double>({src});
           } else {
             switch (opcode) {
@@ -5547,9 +5544,14 @@ class Interpreter {
               case 0b001100: result = std::round(src); break;
               case 0b001110:
               case 0b001111: result = std::rint(src); break;
-              default: result = FrintTs(src, opcode); break;
             }
           }
+          break;
+        case 0b010000:  // FRINT32Z
+        case 0b010001:  // FRINT32X
+        case 0b010010:  // FRINT64Z
+        case 0b010011:  // FRINT64X
+          result = FrintTs(src, opcode);
           break;
         default:
           Undefined();
@@ -7640,7 +7642,7 @@ class Interpreter {
       case Decoder::AdvSimdTwoRegMiscOpcode::kFrintiV: {
         auto apply_round_f32 = [&](float x) -> float {
           x = FpFlushIfDenormal(x);
-          if (std::isnan(x)) return FpProcessNaNs<float>({x});
+          if (FpIsNaNBits(x)) return FpProcessNaNs<float>({x});
           switch (args.opcode) {
             case Decoder::AdvSimdTwoRegMiscOpcode::kFrintnV:
               return nearbyintf(x);    // ties-to-even (default FE_TONEAREST)
@@ -7674,7 +7676,7 @@ class Interpreter {
         // here is (bit23=a, bit22=sz); only bit22 selects FP32 (0) vs FP64 (1).
         auto apply_round_f64 = [&](double x) -> double {
           x = FpFlushIfDenormal(x);
-          if (std::isnan(x)) return FpProcessNaNs<double>({x});
+          if (FpIsNaNBits(x)) return FpProcessNaNs<double>({x});
           switch (args.opcode) {
             case Decoder::AdvSimdTwoRegMiscOpcode::kFrintnV:
               return nearbyint(x);
@@ -9711,7 +9713,7 @@ class Interpreter {
     U out = kDefault;
     bool have = false;
     for (F x : ops) {
-      if (x != x && !(std::bit_cast<U>(x) & kQuiet)) {
+      if (FpIsNaNBits(x) && !(std::bit_cast<U>(x) & kQuiet)) {
         out = std::bit_cast<U>(x) | kQuiet;
         state_->cpu.emulated_fpsr |= 1u;  // IOC
         have = true;
@@ -9719,7 +9721,7 @@ class Interpreter {
       }
     }
     for (F x : ops) {
-      if (!have && x != x) {
+      if (!have && FpIsNaNBits(x)) {
         out = std::bit_cast<U>(x);
         have = true;
       }
@@ -9764,6 +9766,39 @@ class Interpreter {
       return FpProcessNaNs<F>({});
     }
     return FpProcessNaNs({addend, op1, op2});
+  }
+
+  // Bit-level NaN check: avoids x86 UCOMISS/UCOMISD raising MXCSR.DE (-> FPSR.IDC)
+  // on subnormal inputs when FPCR.FZ == 0.
+  template <typename F>
+  static bool FpIsNaNBits(F x) {
+    using U = FpBitsOf<F>;
+    constexpr int kFracBits = sizeof(F) == 4 ? 23 : 52;
+    constexpr U kExp = (sizeof(F) == 4 ? U{0xff} : U{0x7ff}) << kFracBits;
+    constexpr U kAbsMask = (U{1} << (sizeof(F) * 8 - 1)) - 1;
+    U u = std::bit_cast<U>(x);
+    // Prevent LLVM from folding bit-level NaN classification back into UCOMISS/UCOMISD.
+    asm volatile("" : "+r"(u));
+    return (u & kAbsMask) > kExp;
+  }
+
+  // Convert a non-negative integral finite float/double x in [0, 2^64) to uint64_t
+  // purely via IEEE-754 bits so x86-64 lowering of FP->uint64_t cannot touch MXCSR.
+  template <typename F>
+  static uint64_t FpExactIntToUint64(F x) {
+    using U = FpBitsOf<F>;
+    constexpr int kFracBits = sizeof(F) == 4 ? 23 : 52;
+    constexpr int kBias = sizeof(F) == 4 ? 127 : 1023;
+    constexpr U kExpMask = (sizeof(F) == 4 ? U{0xff} : U{0x7ff});
+    constexpr U kFracMask = (U{1} << kFracBits) - 1;
+    U u = std::bit_cast<U>(x);
+    int exp = static_cast<int>((u >> kFracBits) & kExpMask) - kBias;
+    if (exp < 0) return 0;  // +0.0 or -0.0
+    uint64_t sig = (uint64_t{1} << kFracBits) | static_cast<uint64_t>(u & kFracMask);
+    if (exp >= kFracBits) {
+      return sig << (exp - kFracBits);
+    }
+    return sig >> (kFracBits - exp);
   }
 
   // Under FPCR.FZ Arm flushes denormal inputs and raises IDC; the host (DAZ) flushes silently.
@@ -9868,7 +9903,7 @@ class Interpreter {
   template <typename F>
   uint64_t FpToInt(F v, unsigned bits, bool is_unsigned, FpRound r) {
     v = FpFlushIfDenormal(v);
-    if (v != v) {
+    if (FpIsNaNBits(v)) {
       state_->cpu.emulated_fpsr |= 1u;  // IOC
       return 0;
     }
@@ -9885,7 +9920,7 @@ class Interpreter {
         return mask;
       }
       if (x != v) state_->cpu.emulated_fpsr |= 1u << 4;  // IXC
-      return static_cast<uint64_t>(x);
+      return FpExactIntToUint64(x);
     }
     if (x >= lim) {
       state_->cpu.emulated_fpsr |= 1u;  // IOC
@@ -9896,14 +9931,15 @@ class Interpreter {
       return (mask >> 1) + 1;
     }
     if (x != v) state_->cpu.emulated_fpsr |= 1u << 4;  // IXC
-    return static_cast<uint64_t>(static_cast<int64_t>(x)) & mask;
+    uint64_t mag = FpExactIntToUint64(std::fabs(x));
+    return (std::signbit(x) ? (~mag + 1) : mag) & mask;
   }
 
   // Arm ARM FPToFixed with arbitrary fbits: check bounds before scaling by 2^fbits
   // so large finite values (e.g. DBL_MAX with fbits>0) saturate with IOC=1 without
   // overflowing host ldexp into OE|PE.
   uint64_t FpToFixed(double v, unsigned bits, int fbits, bool is_unsigned, FpRound r) {
-    if (v != v) {
+    if (FpIsNaNBits(v)) {
       state_->cpu.emulated_fpsr |= 1u;  // IOC
       return 0;
     }
