@@ -1217,7 +1217,8 @@
       } else {
         as_.Movsd(xmm, {.base = Assembler::rbp, .disp = src_off});
       }
-      EmitRoundTiesAway(xmm, is_double, /*is_vector=*/false, /*raise_inexact=*/true);
+      EmitRoundTiesAwayForFcvta(
+          xmm, is_double, is_unsigned, args.sf ? 64 : 32, /*lane_count=*/1);
       if (!success()) { return; }
 
       if (!is_unsigned) {

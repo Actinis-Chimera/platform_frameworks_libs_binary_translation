@@ -2103,7 +2103,8 @@
             success_ = false; return;
           }
           as_.Movdqu(xn, {.base = Assembler::rbp, .disp = vn_off});
-          EmitRoundTiesAway(xn, /*is_double=*/true, /*is_vector=*/true, /*raise_inexact=*/true);
+          EmitRoundTiesAwayForFcvta(
+              xn, /*is_double=*/true, is_unsigned, /*int_bits=*/64, /*lane_count=*/2);
           if (!success()) { return; }
           // Per-lane saturation.  Lane 0 reads xn directly; lane 1 uses
           // Pshufd(xmm, xn, 0xEE) to splat xn dwords[2:3] into xmm dword[0:1].
@@ -2192,7 +2193,8 @@
         }
         as_.Movdqu(xn, {.base = Assembler::rbp, .disp = vn_off});
         if (!args.q) MaskLow64(xn);
-        EmitRoundTiesAway(xn, /*is_double=*/false, /*is_vector=*/true, /*raise_inexact=*/true);
+        EmitRoundTiesAwayForFcvta(
+            xn, /*is_double=*/false, is_unsigned, /*int_bits=*/32, args.q ? 4 : 2);
         if (!success()) { return; }
         if (!is_unsigned) {
           // FCVTZS V .2S/.4S saturation fix-up.

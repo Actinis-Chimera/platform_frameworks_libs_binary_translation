@@ -1515,19 +1515,14 @@ void HeavyOptimizerFrontend::EmitFcvtz(const Decoder::FpIntConvArgs& args,
     xmm = scaled;
   }
 
-  // FCVTAS/FCVTAU (ties-away): add copysign(0.5, x), gated to 0 when |x| is
-  // already an integer (>= 2^23 for FP32, >= 2^52 for FP64, where a 0.5 addend
-  // would round the wrong way), then let the truncating cvtt + saturation ladder
-  // below finish. NaN/±Inf pass through: their |bits| exceed the threshold, so
-  // the addend is gated to 0 and the downstream NaN/overflow branches still fire.
-  // Mirrors the FP32/FP64 FRINTA branchless recipe in FpDataProc1 and lite's
-  // FCVTAS/AU path. Round into a private temp so the guest v[] slot is untouched.
-  // The magnitude compare is a signed PCMPGT on |bits(x)| (top bit cleared, so
-  // signed == unsigned).
+  // FCVTAS/FCVTAU (ties-away): round without premature MXCSR.PE, classify per-lane
+  // IOC (out-of-range/NaN) and IXC (in-range fractional) into emulated_fpsr, then let
+  // the truncating cvtt + saturation ladder below finish.
   if (ties_away) {
     FpRegister rounded = AllocTempSimdReg();
     GenRaw<x86_64::MovdqaXRegXReg>(rounded.machine_reg(), xmm.machine_reg());
-    EmitRoundTiesAway(rounded, is_double, /*is_vector=*/false, /*raise_inexact=*/true);
+    EmitRoundTiesAway(rounded, is_double, /*is_vector=*/false);
+    EmitFcvtaFlags(xmm, rounded, is_double, is_unsigned, args.sf ? 64 : 32, /*lane_count=*/1);
     xmm = rounded;
   }
 
@@ -11224,7 +11219,10 @@ void HeavyOptimizerFrontend::AdvSimdTwoRegMiscLowering(const Decoder::AdvSimdTwo
         GenRaw<x86_64::PslldqXRegImm>(xn.machine_reg(), int8_t{8});
         GenRaw<x86_64::PsrldqXRegImm>(xn.machine_reg(), int8_t{8});
       }
-      EmitRoundTiesAway(xn, /*is_double=*/false, /*is_vector=*/true, /*raise_inexact=*/true);
+      FpRegister orig = AllocTempSimdReg();
+      GenRaw<x86_64::MovdqaXRegXReg>(orig.machine_reg(), xn.machine_reg());
+      EmitRoundTiesAway(xn, /*is_double=*/false, /*is_vector=*/true);
+      EmitFcvtaFlags(orig, xn, /*is_double=*/false, is_unsigned, /*int_bits=*/32, args.q ? 4 : 2);
       if (!is_unsigned) {
         // FCVTZS V .2S/.4S saturation fix-up.
         FpRegister x_dst = AllocTempSimdReg();
@@ -12237,7 +12235,10 @@ void HeavyOptimizerFrontend::AdvSimdScalarTwoRegMisc(const Decoder::AdvSimdScala
     // Scrub to lane 0: keep the low 32 bits (the scalar float), zero bytes [15:4].
     GenRaw<x86_64::PslldqXRegImm>(xn.machine_reg(), int8_t{12});
     GenRaw<x86_64::PsrldqXRegImm>(xn.machine_reg(), int8_t{12});
-    EmitRoundTiesAway(xn, /*is_double=*/false, /*is_vector=*/false, /*raise_inexact=*/true);
+    FpRegister orig = AllocTempSimdReg();
+    GenRaw<x86_64::MovdqaXRegXReg>(orig.machine_reg(), xn.machine_reg());
+    EmitRoundTiesAway(xn, /*is_double=*/false, /*is_vector=*/false);
+    EmitFcvtaFlags(orig, xn, /*is_double=*/false, is_unsigned, /*int_bits=*/32, /*lane_count=*/1);
     if (!is_unsigned) {
       // FCVTZS .2S/.4S saturation fix-up.
       FpRegister x_dst = AllocTempSimdReg();
@@ -16450,20 +16451,16 @@ Register HeavyOptimizerFrontend::TestNaNMask(SimdReg nan_mask, int bytes) {
   return std::get<0>(Gen<x86_64::TestqRegReg>(low, low));
 }
 
-void HeavyOptimizerFrontend::EmitRoundTiesAway(FpRegister val,
-                                               bool is_double,
-                                               bool is_vector,
-                                               bool raise_inexact) {
+void HeavyOptimizerFrontend::EmitRoundTiesAway(FpRegister val, bool is_double, bool is_vector) {
   // Round to nearest integer, ties away from zero, independent of host MXCSR
-  // rounding mode. FRINTA suppresses IXC (imm=0x0B: RZ|SAE); FCVTAS/FCVTAU
-  // raise IXC when fractional (imm=0x03: RZ):
-  //   t = trunc(x)                      (ROUND imm=0x03 or 0x0B)
+  // rounding mode and without raising IXC (ROUND imm=0x0B: RZ|SAE):
+  //   t = trunc(x)                      (ROUND imm=0x0B)
   //   gate = (|x| < 2^23 or 2^52)
   //   frac = (x & gate) - (t & gate)    (exact in all 4 rounding modes, no IOC on Inf)
   //   cmp = (|frac| > pred(0.5))        (integer compare: |frac| >= 0.5, zero FP flags)
   //   step = (1.0 & cmp) | (sign(t) & gate)
   //   result = t + step                 (exact integer add in all 4 rounding modes)
-  const int8_t round_imm = raise_inexact ? int8_t{0x03} : int8_t{0x0B};
+  constexpr int8_t round_imm = int8_t{0x0B};
   FpRegister t = AllocTempSimdReg();
   FpRegister gate = AllocTempSimdReg();
   FpRegister tmp = AllocTempSimdReg();
@@ -16539,6 +16536,124 @@ void HeavyOptimizerFrontend::EmitRoundTiesAway(FpRegister val,
     }
   }
   GenRaw<x86_64::MovdqaXRegXReg>(val.machine_reg(), t.machine_reg());
+}
+
+void HeavyOptimizerFrontend::EmitFcvtaFlags(FpRegister orig,
+                                            FpRegister rounded,
+                                            bool is_double,
+                                            bool is_unsigned,
+                                            int int_bits,
+                                            int lane_count) {
+  const bool is_vector = (lane_count > 1);
+  FpRegister abs_u = AllocTempSimdReg();
+  FpRegister oob = AllocTempSimdReg();
+  FpRegister tmp = AllocTempSimdReg();
+  FpRegister inexact = AllocTempSimdReg();
+  FpRegister all_ones = AllocZeroedSimdReg();
+  GenRaw<x86_64::PcmpeqdXRegXReg>(all_ones.machine_reg(), all_ones.machine_reg());
+
+  if (is_double) {
+    GenRaw<x86_64::MovdqaXRegXReg>(abs_u.machine_reg(), rounded.machine_reg());
+    GenRaw<x86_64::PsllqXRegImm>(abs_u.machine_reg(), int8_t{1});
+    GenRaw<x86_64::PsrlqXRegImm>(abs_u.machine_reg(), int8_t{1});
+    if (!is_unsigned) {
+      const uint64_t hi = (int_bits == 64) ? 0x43E0000000000000ULL : 0x41E0000000000000ULL;
+      GenRaw<x86_64::MovqXRegReg>(tmp.machine_reg(), GetImm(hi));
+      if (is_vector) {
+        GenRaw<x86_64::PshufdXRegXRegImm>(tmp.machine_reg(), tmp.machine_reg(), int8_t{0x44});
+      }
+      GenRaw<x86_64::MovdqaXRegXReg>(oob.machine_reg(), abs_u.machine_reg());
+      GenRaw<x86_64::PcmpgtqXRegXReg>(oob.machine_reg(), tmp.machine_reg());
+      GenRaw<x86_64::PcmpeqqXRegXReg>(tmp.machine_reg(), rounded.machine_reg());
+      GenRaw<x86_64::PorXRegXReg>(oob.machine_reg(), tmp.machine_reg());
+    } else {
+      const uint64_t hi_m1 = (int_bits == 64) ? 0x43EFFFFFFFFFFFFFULL : 0x41EFFFFFFFFFFFFFULL;
+      GenRaw<x86_64::MovqXRegReg>(tmp.machine_reg(), GetImm(hi_m1));
+      if (is_vector) {
+        GenRaw<x86_64::PshufdXRegXRegImm>(tmp.machine_reg(), tmp.machine_reg(), int8_t{0x44});
+      }
+      GenRaw<x86_64::MovdqaXRegXReg>(oob.machine_reg(), abs_u.machine_reg());
+      GenRaw<x86_64::PcmpgtqXRegXReg>(oob.machine_reg(), tmp.machine_reg());
+      FpRegister zero = AllocZeroedSimdReg();
+      GenRaw<x86_64::PcmpeqqXRegXReg>(abs_u.machine_reg(), zero.machine_reg());  // is_zero
+      GenRaw<x86_64::MovdqaXRegXReg>(tmp.machine_reg(), zero.machine_reg());
+      GenRaw<x86_64::PcmpgtqXRegXReg>(tmp.machine_reg(), rounded.machine_reg());  // is_neg
+      GenRaw<x86_64::PandnXRegXReg>(abs_u.machine_reg(), tmp.machine_reg());      // neg_nz
+      GenRaw<x86_64::PorXRegXReg>(oob.machine_reg(), abs_u.machine_reg());
+    }
+    GenRaw<x86_64::MovdqaXRegXReg>(inexact.machine_reg(), orig.machine_reg());
+    GenRaw<x86_64::PcmpeqqXRegXReg>(inexact.machine_reg(), rounded.machine_reg());
+    GenRaw<x86_64::PorXRegXReg>(inexact.machine_reg(), oob.machine_reg());
+    GenRaw<x86_64::PandnXRegXReg>(inexact.machine_reg(), all_ones.machine_reg());
+    if (lane_count == 2) {
+      GenRaw<x86_64::PshufdXRegXRegImm>(
+          tmp.machine_reg(), oob.machine_reg(), static_cast<int8_t>(0xEE));
+      GenRaw<x86_64::PorXRegXReg>(oob.machine_reg(), tmp.machine_reg());
+      GenRaw<x86_64::PshufdXRegXRegImm>(
+          tmp.machine_reg(), inexact.machine_reg(), static_cast<int8_t>(0xEE));
+      GenRaw<x86_64::PorXRegXReg>(inexact.machine_reg(), tmp.machine_reg());
+    }
+  } else {
+    GenRaw<x86_64::MovdqaXRegXReg>(abs_u.machine_reg(), rounded.machine_reg());
+    GenRaw<x86_64::PslldXRegImm>(abs_u.machine_reg(), int8_t{1});
+    GenRaw<x86_64::PsrldXRegImm>(abs_u.machine_reg(), int8_t{1});
+    if (!is_unsigned) {
+      const uint64_t hi = (int_bits == 64) ? 0x5F000000ULL : 0x4F000000ULL;
+      GenRaw<x86_64::MovdXRegReg>(tmp.machine_reg(), GetImm(hi));
+      if (is_vector) {
+        GenRaw<x86_64::PshufdXRegXRegImm>(tmp.machine_reg(), tmp.machine_reg(), int8_t{0x00});
+      }
+      GenRaw<x86_64::MovdqaXRegXReg>(oob.machine_reg(), abs_u.machine_reg());
+      GenRaw<x86_64::PcmpgtdXRegXReg>(oob.machine_reg(), tmp.machine_reg());
+      GenRaw<x86_64::PcmpeqdXRegXReg>(tmp.machine_reg(), rounded.machine_reg());
+      GenRaw<x86_64::PorXRegXReg>(oob.machine_reg(), tmp.machine_reg());
+    } else {
+      const uint64_t hi_m1 = (int_bits == 64) ? 0x5F7FFFFFULL : 0x4F7FFFFFULL;
+      GenRaw<x86_64::MovdXRegReg>(tmp.machine_reg(), GetImm(hi_m1));
+      if (is_vector) {
+        GenRaw<x86_64::PshufdXRegXRegImm>(tmp.machine_reg(), tmp.machine_reg(), int8_t{0x00});
+      }
+      GenRaw<x86_64::MovdqaXRegXReg>(oob.machine_reg(), abs_u.machine_reg());
+      GenRaw<x86_64::PcmpgtdXRegXReg>(oob.machine_reg(), tmp.machine_reg());
+      FpRegister zero = AllocZeroedSimdReg();
+      GenRaw<x86_64::PcmpeqdXRegXReg>(abs_u.machine_reg(), zero.machine_reg());  // is_zero
+      GenRaw<x86_64::MovdqaXRegXReg>(tmp.machine_reg(), rounded.machine_reg());
+      GenRaw<x86_64::PsradXRegImm>(tmp.machine_reg(), int8_t{31});               // is_neg
+      GenRaw<x86_64::PandnXRegXReg>(abs_u.machine_reg(), tmp.machine_reg());     // neg_nz
+      GenRaw<x86_64::PorXRegXReg>(oob.machine_reg(), abs_u.machine_reg());
+    }
+    GenRaw<x86_64::MovdqaXRegXReg>(inexact.machine_reg(), orig.machine_reg());
+    GenRaw<x86_64::PcmpeqdXRegXReg>(inexact.machine_reg(), rounded.machine_reg());
+    GenRaw<x86_64::PorXRegXReg>(inexact.machine_reg(), oob.machine_reg());
+    GenRaw<x86_64::PandnXRegXReg>(inexact.machine_reg(), all_ones.machine_reg());
+    if (lane_count == 4) {
+      GenRaw<x86_64::PshufdXRegXRegImm>(
+          tmp.machine_reg(), oob.machine_reg(), static_cast<int8_t>(0xEE));
+      GenRaw<x86_64::PorXRegXReg>(oob.machine_reg(), tmp.machine_reg());
+      GenRaw<x86_64::PshufdXRegXRegImm>(
+          tmp.machine_reg(), inexact.machine_reg(), static_cast<int8_t>(0xEE));
+      GenRaw<x86_64::PorXRegXReg>(inexact.machine_reg(), tmp.machine_reg());
+    }
+    if (lane_count >= 2) {
+      GenRaw<x86_64::PshufdXRegXRegImm>(
+          tmp.machine_reg(), oob.machine_reg(), static_cast<int8_t>(0x55));
+      GenRaw<x86_64::PorXRegXReg>(oob.machine_reg(), tmp.machine_reg());
+      GenRaw<x86_64::PshufdXRegXRegImm>(
+          tmp.machine_reg(), inexact.machine_reg(), static_cast<int8_t>(0x55));
+      GenRaw<x86_64::PorXRegXReg>(inexact.machine_reg(), tmp.machine_reg());
+    }
+  }
+
+  Register ioc = std::get<0>(Gen<x86_64::MovdRegXReg>(oob.machine_reg()));
+  ioc = std::get<0>(GenInPlace<x86_64::AndlRegImm>(ioc, int32_t{1}));
+  Register ixc = std::get<0>(Gen<x86_64::MovdRegXReg>(inexact.machine_reg()));
+  ixc = std::get<0>(GenInPlace<x86_64::AndlRegImm>(ixc, int32_t{1 << 4}));
+  Register add_flags = std::get<0>(GenInPlace<x86_64::OrlRegReg>(ioc, ixc));
+  const int32_t fpsr_disp = static_cast<int32_t>(offsetof(ThreadState, cpu.emulated_fpsr));
+  Register fpsr =
+      std::get<0>(Gen<x86_64::MovlRegOp>({.base = x86_64::kMachineRegRBP, .disp = fpsr_disp}));
+  fpsr = std::get<0>(GenInPlace<x86_64::OrlRegReg>(fpsr, add_flags));
+  Gen<x86_64::MovlOpReg>({.base = x86_64::kMachineRegRBP, .disp = fpsr_disp}, fpsr);
 }
 
 void HeavyOptimizerFrontend::FpNaNGuardSources(std::initializer_list<uint8_t> srcs,

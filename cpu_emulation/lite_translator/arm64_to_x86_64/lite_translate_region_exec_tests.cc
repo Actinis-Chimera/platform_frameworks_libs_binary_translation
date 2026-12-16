@@ -50828,7 +50828,12 @@ TEST_F(Arm64LiteTranslateRegionTest, FrintaFcvtasAllRoundingModesAndNoIxc) {
           << "FCVTAU rc=0x" << std::hex << rc << " in=0x" << c.in_bits;
     }
   }
-  // FCVTAS / FCVTAU on fractional input 2.25f must return 2 AND raise IXC (MXCSR PE bit 5).
+  // Helper: read architectural FPSR via MRS X1, FPSR (mirrors host MXCSR + emulated_fpsr).
+  auto read_fpsr = [&]() -> uint32_t {
+    Interpret(0xd53b4421u);  // mrs x1, fpsr
+    return static_cast<uint32_t>(state_.cpu.x[1]);
+  };
+  // FCVTAS / FCVTAU boundary FPSR checks (IOC on overflow/negative unsigned, IXC on in-range fractional).
   {
     const float two_quarter = 2.25f;
     std::memset(&state_.cpu, 0, sizeof(state_.cpu));
@@ -50836,14 +50841,50 @@ TEST_F(Arm64LiteTranslateRegionTest, FrintaFcvtasAllRoundingModesAndNoIxc) {
     _mm_setcsr(saved_csr & ~0x603fu);
     ASSERT_TRUE(Run(kFcvtasS, ToGuestAddr(kFcvtasS) + sizeof(kFcvtasS)));
     EXPECT_EQ(static_cast<int32_t>(state_.cpu.x[0]), 2);
-    EXPECT_NE(_mm_getcsr() & 0x20u, 0u) << "FCVTAS(2.25f) must raise IXC";
+    EXPECT_EQ(read_fpsr() & 0x1fu, 0x10u) << "FCVTAS(2.25f) must raise IXC only";
 
     std::memset(&state_.cpu, 0, sizeof(state_.cpu));
     std::memcpy(&state_.cpu.v[1], &two_quarter, 4);
     _mm_setcsr(saved_csr & ~0x603fu);
     ASSERT_TRUE(Run(kFcvtauS, ToGuestAddr(kFcvtauS) + sizeof(kFcvtauS)));
     EXPECT_EQ(static_cast<uint32_t>(state_.cpu.x[0]), 2u);
-    EXPECT_NE(_mm_getcsr() & 0x20u, 0u) << "FCVTAU(2.25f) must raise IXC";
+    EXPECT_EQ(read_fpsr() & 0x1fu, 0x10u) << "FCVTAU(2.25f) must raise IXC only";
+
+    static const uint32_t kFcvtasWD[] = {0x1e640020u};  // fcvtas w0, d1
+    static const uint32_t kFcvtauWD[] = {0x1e650020u};  // fcvtau w0, d1
+    struct FcvtaFlagCase {
+      const uint32_t* insn;
+      double in;
+      uint32_t expected_w;
+      uint32_t expected_fpsr;
+    };
+    const FcvtaFlagCase flag_cases[] = {
+        {kFcvtasWD, 2147483647.5, 0x7fffffffu, 0x01u},   // overflow -> IOC only
+        {kFcvtasWD, 2147483647.25, 0x7fffffffu, 0x10u},  // in-range fractional -> IXC only
+        {kFcvtauWD, -0.5, 0u, 0x01u},                    // rounds to -1 -> IOC only
+        {kFcvtauWD, -0.25, 0u, 0x10u},                   // rounds to -0.0 -> IXC only
+    };
+    for (const auto& fc : flag_cases) {
+      std::memset(&state_.cpu, 0, sizeof(state_.cpu));
+      std::memcpy(&state_.cpu.v[1], &fc.in, 8);
+      _mm_setcsr(saved_csr & ~0x603fu);
+      ASSERT_TRUE(RunN(fc.insn, 1, ToGuestAddr(fc.insn) + 4));
+      EXPECT_EQ(static_cast<uint32_t>(state_.cpu.x[0]), fc.expected_w) << "in=" << fc.in;
+      EXPECT_EQ(read_fpsr() & 0x1fu, fc.expected_fpsr) << "in=" << fc.in;
+    }
+
+    // Vector FCVTAU v0.2s, v1.2s on [-0.5f, +0.5f] -> [0, 1], FPSR = IOC | IXC (0x11).
+    static const uint32_t kFcvtau2S[] = {0x2e21c820u};
+    const float vec_in[4] = {-0.5f, 0.5f, 0.0f, 0.0f};
+    std::memset(&state_.cpu, 0, sizeof(state_.cpu));
+    StoreLanesToV(state_.cpu, 1, vec_in);
+    _mm_setcsr(saved_csr & ~0x603fu);
+    ASSERT_TRUE(Run(kFcvtau2S, ToGuestAddr(kFcvtau2S) + sizeof(kFcvtau2S)));
+    uint32_t vec_out[4] = {};
+    std::memcpy(vec_out, &state_.cpu.v[0], sizeof(vec_out));
+    EXPECT_EQ(vec_out[0], 0u);
+    EXPECT_EQ(vec_out[1], 1u);
+    EXPECT_EQ(read_fpsr() & 0x1fu, 0x11u);
   }
   _mm_setcsr(saved_csr);
 }
