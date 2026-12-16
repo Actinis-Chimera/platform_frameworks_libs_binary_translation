@@ -1067,10 +1067,15 @@ class HeavyOptimizerFrontend {
   Register TestNaNMask(SimdReg nan_mask, int bytes);
   // Round `val` to nearest integer with ties away from zero, independent of host MXCSR
   // rounding mode and without raising IXC. For scalar FP32/FP64 only lane 0 is rounded.
-  void EmitRoundTiesAway(FpRegister val,
-                         bool is_double,
-                         bool is_vector,
-                         bool raise_inexact = false);
+  void EmitRoundTiesAway(FpRegister val, bool is_double, bool is_vector);
+  // Classify per-lane FCVTAS/FCVTAU IOC (out-of-range/NaN) and IXC (in-range fractional)
+  // flags in integer domain from `orig` and ties-away `rounded`, and OR into emulated_fpsr.
+  void EmitFcvtaFlags(FpRegister orig,
+                      FpRegister rounded,
+                      bool is_double,
+                      bool is_unsigned,
+                      int int_bits,
+                      int lane_count);
   void ExitRegionIndirect(Register target);
 
   // After a faulting host memory access, split off a recovery basic block that

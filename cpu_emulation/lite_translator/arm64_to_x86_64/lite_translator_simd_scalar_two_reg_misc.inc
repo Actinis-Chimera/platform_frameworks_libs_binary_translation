@@ -318,7 +318,8 @@
         } else {
           as_.Movss(xn, {.base = Assembler::rbp, .disp = vn_off});
         }
-        EmitRoundTiesAway(xn, is_double, /*is_vector=*/false, /*raise_inexact=*/true);
+        EmitRoundTiesAwayForFcvta(
+            xn, is_double, is_unsigned, is_double ? 64 : 32, /*lane_count=*/1);
         if (!success()) { return; }
 
         // Now apply FCVTZS/FCVTZU-style saturation on the single-lane result.

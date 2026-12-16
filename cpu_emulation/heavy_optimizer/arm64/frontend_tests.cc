@@ -18353,7 +18353,15 @@ TEST_F(Arm64HeavyOptimizerFrontendTest, FrintaFcvtasAllRoundingModesAndNoIxc) {
       EXPECT_EQ(static_cast<uint32_t>(state_.cpu.x[0]), c.expected_u);
     }
   }
-  // FCVTAS / FCVTAU on 2.25f must return 2 AND raise IXC (MXCSR PE bit 5).
+  // Helper: architectural FPSR combining emulated_fpsr and host MXCSR sticky bits.
+  auto read_fpsr = [&]() -> uint32_t {
+    uint32_t mx = _mm_getcsr();
+    uint32_t m = ((mx & 0x01u) ? 0x01u : 0u) | ((mx & 0x02u) ? 0x80u : 0u) |
+                 ((mx & 0x04u) ? 0x02u : 0u) | ((mx & 0x08u) ? 0x04u : 0u) |
+                 ((mx & 0x10u) ? 0x08u : 0u) | ((mx & 0x20u) ? 0x10u : 0u);
+    return state_.cpu.emulated_fpsr | m;
+  };
+  // FCVTAS / FCVTAU boundary FPSR checks in Heavy JIT.
   {
     const float two_quarter = 2.25f;
     std::memset(&state_.cpu, 0, sizeof(state_.cpu));
@@ -18362,7 +18370,7 @@ TEST_F(Arm64HeavyOptimizerFrontendTest, FrintaFcvtasAllRoundingModesAndNoIxc) {
     _mm_setcsr(saved_csr & ~0x603fu);
     ASSERT_TRUE(RunOneInstruction(&state_, ToGuestAddr(kFcvtasS) + sizeof(kFcvtasS)));
     EXPECT_EQ(static_cast<int32_t>(state_.cpu.x[0]), 2);
-    EXPECT_NE(_mm_getcsr() & 0x20u, 0u) << "FCVTAS(2.25f) must raise IXC";
+    EXPECT_EQ(read_fpsr() & 0x1fu, 0x10u) << "FCVTAS(2.25f) must raise IXC only";
 
     std::memset(&state_.cpu, 0, sizeof(state_.cpu));
     std::memcpy(&state_.cpu.v[1], &two_quarter, 4);
@@ -18370,7 +18378,44 @@ TEST_F(Arm64HeavyOptimizerFrontendTest, FrintaFcvtasAllRoundingModesAndNoIxc) {
     _mm_setcsr(saved_csr & ~0x603fu);
     ASSERT_TRUE(RunOneInstruction(&state_, ToGuestAddr(kFcvtauS) + sizeof(kFcvtauS)));
     EXPECT_EQ(static_cast<uint32_t>(state_.cpu.x[0]), 2u);
-    EXPECT_NE(_mm_getcsr() & 0x20u, 0u) << "FCVTAU(2.25f) must raise IXC";
+    EXPECT_EQ(read_fpsr() & 0x1fu, 0x10u) << "FCVTAU(2.25f) must raise IXC only";
+
+    static const uint32_t kFcvtasWD[] = {0x1e640020u};  // fcvtas w0, d1
+    static const uint32_t kFcvtauWD[] = {0x1e650020u};  // fcvtau w0, d1
+    struct FcvtaFlagCase {
+      const uint32_t* insn;
+      double in;
+      uint32_t expected_w;
+      uint32_t expected_fpsr;
+    };
+    const FcvtaFlagCase flag_cases[] = {
+        {kFcvtasWD, 2147483647.5, 0x7fffffffu, 0x01u},
+        {kFcvtasWD, 2147483647.25, 0x7fffffffu, 0x10u},
+        {kFcvtauWD, -0.5, 0u, 0x01u},
+        {kFcvtauWD, -0.25, 0u, 0x10u},
+    };
+    for (const auto& fc : flag_cases) {
+      std::memset(&state_.cpu, 0, sizeof(state_.cpu));
+      std::memcpy(&state_.cpu.v[1], &fc.in, 8);
+      state_.cpu.insn_addr = ToGuestAddr(fc.insn);
+      _mm_setcsr(saved_csr & ~0x603fu);
+      ASSERT_TRUE(RunOneInstruction(&state_, ToGuestAddr(fc.insn) + 4));
+      EXPECT_EQ(static_cast<uint32_t>(state_.cpu.x[0]), fc.expected_w) << "in=" << fc.in;
+      EXPECT_EQ(read_fpsr() & 0x1fu, fc.expected_fpsr) << "in=" << fc.in;
+    }
+
+    static const uint32_t kFcvtau2S[] = {0x2e21c820u};
+    const float vec_in[4] = {-0.5f, 0.5f, 0.0f, 0.0f};
+    std::memset(&state_.cpu, 0, sizeof(state_.cpu));
+    std::memcpy(&state_.cpu.v[1], vec_in, sizeof(vec_in));
+    state_.cpu.insn_addr = ToGuestAddr(kFcvtau2S);
+    _mm_setcsr(saved_csr & ~0x603fu);
+    ASSERT_TRUE(RunOneInstruction(&state_, ToGuestAddr(kFcvtau2S) + sizeof(kFcvtau2S)));
+    uint32_t vec_out[4] = {};
+    std::memcpy(vec_out, &state_.cpu.v[0], sizeof(vec_out));
+    EXPECT_EQ(vec_out[0], 0u);
+    EXPECT_EQ(vec_out[1], 1u);
+    EXPECT_EQ(read_fpsr() & 0x1fu, 0x11u);
   }
   _mm_setcsr(saved_csr);
 }
