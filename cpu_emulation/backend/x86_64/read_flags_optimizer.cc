@@ -66,8 +66,10 @@ bool CheckSuccessorNode(Loop* loop, MachineBasicBlock* bb, MachineRegVector& reg
     return false;
   }
 
-  MachineEdge* postloop_edge;
-  MachineEdge* loop_edge;
+  // region drion (#3037): start both edges null; the loop reads postloop_edge before any write
+  MachineEdge* postloop_edge = nullptr;
+  MachineEdge* loop_edge = nullptr;
+  // endregion
   // Nodes have at most 2 out_edges so if this is a successor node there can be
   // at most one postloop edge.
   for (auto edge : bb->out_edges()) {
@@ -97,6 +99,32 @@ bool CheckSuccessorNode(Loop* loop, MachineBasicBlock* bb, MachineRegVector& reg
   // Check post loop nodes.
   return CheckPostLoopNode(postloop_edge->dst(), regs);
 }
+
+// region drion (#3037): reject a post-loop node that rewrites a copy of the READ_FLAGS result
+// The upstream check follows one level of copies and only for live_out. A
+// copy (or a copy of a copy) that the node later redefines, or that leaves the
+// node, would read the rematerialized flags at the wrong point.
+bool DrionPostLoopNodeRedefinesFlagsCopies(MachineBasicBlock* bb, const MachineRegVector& regs) {
+  MachineRegVector tracked(regs);
+  for (auto* insn : bb->insn_list()) {
+    if (insn->opcode() == kMachineOpCopy && Contains(tracked, insn->RegAt(1))) {
+      tracked.push_back(insn->RegAt(0));
+      continue;
+    }
+    for (int i = 0; i < insn->NumRegOperands(); i++) {
+      if (insn->RegKindAt(i).IsDef() && Contains(tracked, insn->RegAt(i))) {
+        return true;
+      }
+    }
+  }
+  for (auto r : bb->live_out()) {
+    if (Contains(tracked, r)) {
+      return true;
+    }
+  }
+  return false;
+}
+// endregion
 
 // Checks if this post loop node meets requirements for the read flags
 // optimization.
@@ -140,6 +168,12 @@ bool CheckPostLoopNode(MachineBasicBlock* bb, const MachineRegVector& regs) {
       }
     }
   }
+
+  // region drion (#3037): copies of regs count as regs
+  if (DrionPostLoopNodeRedefinesFlagsCopies(bb, regs)) {
+    return false;
+  }
+  // endregion
 
   return true;
 }
