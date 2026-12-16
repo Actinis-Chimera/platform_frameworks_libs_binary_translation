@@ -204,16 +204,20 @@ class LiteTranslator {
   // Lanes per source: scalar 1, vector by Q and the element size.
   static int FpLanes(bool q, bool is_double) { return q ? (is_double ? 2 : 4) : (is_double ? 1 : 2); }
   void FpDataProc1(const Decoder::FpDataProc1Args& args) {
+    const bool is_sqrt = args.opcode == 0b000011 && args.ftype <= 0b01;
+    if (is_sqrt) FpNaNGuardSources({args.rn}, args.ftype == 0b01, 1);
     FpDataProc1Lowering(args);
-    if (args.opcode == 0b000011 && args.ftype <= 0b01) FpNaNGuardResult(args.rd, args.ftype == 0b01);  // FSQRT
+    if (is_sqrt) FpNaNGuardResult(args.rd, args.ftype == 0b01);  // FSQRT
   }
   void FpDataProc2(const Decoder::FpDataProc2Args& args) {
     if (args.ftype > 0b01) return FpDataProc2Lowering(args);
-    if (args.opcode >= 0b0100 && args.opcode <= 0b0111) {  // FMAX, FMIN, FMAXNM, FMINNM
-      FpNaNGuardSources({args.rn, args.rm}, args.ftype == 0b01, 1);
+    const bool is_double = args.ftype == 0b01;
+    const bool is_div = args.opcode == 0b0001;
+    if ((args.opcode >= 0b0100 && args.opcode <= 0b0111) || is_div) {  // FMAX, FMIN, FMAXNM, FMINNM, FDIV
+      FpNaNGuardSources({args.rn, args.rm}, is_double, 1);
     }
     FpDataProc2Lowering(args);
-    if (args.opcode == 0b0001) FpNaNGuardResult(args.rd, args.ftype == 0b01);  // FDIV
+    if (is_div) FpNaNGuardResult(args.rd, is_double);  // FDIV
   }
   void AdvSimdThreeSame(const Decoder::AdvSimdThreeSameArgs& args) {
     using O = Decoder::AdvSimdThreeSameOpcode;
@@ -223,7 +227,7 @@ class LiteTranslator {
                          op == O::kFmaxnmpV || op == O::kFminnmpV;
     if (args.is_fp16 || (!min_max && op != O::kFdivV)) return AdvSimdThreeSameLowering(args);
     const bool is_double = args.size & 1;
-    if (min_max) FpNaNGuardSources({args.rn, args.rm}, is_double, FpLanes(args.q, is_double));
+    FpNaNGuardSources({args.rn, args.rm}, is_double, FpLanes(args.q, is_double));
     AdvSimdThreeSameLowering(args);
     if (op == O::kFdivV) FpNaNGuardResult(args.rd, is_double);
   }
@@ -231,9 +235,11 @@ class LiteTranslator {
     using O = Decoder::AdvSimdTwoRegMiscOpcode;
     const bool across_min_max = args.opcode == O::kFmaxv || args.opcode == O::kFminv ||
                                args.opcode == O::kFmaxnmv || args.opcode == O::kFminnmv;
+    const bool is_sqrt = args.opcode == O::kFsqrtV && !args.is_fp16;
     if (across_min_max && !args.is_fp16) FpNaNGuardSources({args.rn}, /*is_double=*/false, 4);  // .4S
+    if (is_sqrt) FpNaNGuardSources({args.rn}, args.size & 1, FpLanes(args.q, args.size & 1));
     AdvSimdTwoRegMiscLowering(args);
-    if (args.opcode == O::kFsqrtV && !args.is_fp16) FpNaNGuardResult(args.rd, args.size & 1);
+    if (is_sqrt) FpNaNGuardResult(args.rd, args.size & 1);
   }
   void AdvSimdScalarPairwise(const Decoder::AdvSimdScalarPairwiseArgs& args) {
     using O = Decoder::AdvSimdScalarPairwiseOpcode;

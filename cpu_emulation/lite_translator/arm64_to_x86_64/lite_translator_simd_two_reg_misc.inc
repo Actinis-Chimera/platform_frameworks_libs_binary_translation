@@ -2222,12 +2222,13 @@
           SimdRegister x_pow31 = AllocTempSimdReg();
           SimdRegister x_needs_off = AllocTempSimdReg();
           SimdRegister x_scratch = AllocTempSimdReg();
+          auto gp_pow31 = AllocTempReg();
           if (!success()) { return; }
           as_.Movdqa(x_dst, xn);
           as_.Pxor(x_scratch, x_scratch);                    // 0.0 per lane
           as_.Maxps(x_dst, x_scratch);                        // NaN/neg -> 0
-          as_.Movl(gp_half, int32_t{0x4F000000});             // 2^31 (FP32)
-          as_.Movd(x_pow31, gp_half);
+          as_.Movl(gp_pow31, int32_t{0x4F000000});            // 2^31 (FP32)
+          as_.Movd(x_pow31, gp_pow31);
           as_.Pshufd(x_pow31, x_pow31, int8_t{0x00});
           as_.Movdqa(x_needs_off, x_pow31);
           as_.Cmpleps(x_needs_off, x_dst);                    // 2^31 <= clamped src
@@ -2404,6 +2405,7 @@
         SimdRegister xn = AllocTempSimdReg();
         if (!success()) { return; }
         as_.Movdqu(xn, {.base = Assembler::rbp, .disp = vn_off});
+        if (!args.q) as_.Pshufd(xn, xn, static_cast<int8_t>(0x44));
         if (is_double) {
           as_.Sqrtpd(xn, xn);
         } else {

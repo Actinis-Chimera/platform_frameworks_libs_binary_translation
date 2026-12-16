@@ -18375,4 +18375,92 @@ TEST_F(Arm64HeavyOptimizerFrontendTest, FrintaFcvtasAllRoundingModesAndNoIxc) {
   _mm_setcsr(saved_csr);
 }
 
+// Regression (review finding 2): FSQRT and FDIV preserve negative quiet NaN
+// under FPCR.DN=0 in heavy optimizer.
+TEST_F(Arm64HeavyOptimizerFrontendTest, FsqrtAndFdivPreserveNegativeQNaN) {
+  static const uint32_t kFsqrtS[] = {0x1e21c020u};  // fsqrt s0, s1
+  std::memset(&state_.cpu, 0, sizeof(state_.cpu));
+  uint32_t neg_qnan32 = 0xffc00000u;
+  std::memcpy(&state_.cpu.v[1], &neg_qnan32, 4);
+  state_.cpu.insn_addr = ToGuestAddr(kFsqrtS);
+  ASSERT_TRUE(RunOneInstruction(&state_, ToGuestAddr(kFsqrtS) + sizeof(kFsqrtS)));
+  uint32_t out32 = 0;
+  std::memcpy(&out32, &state_.cpu.v[0], 4);
+  EXPECT_EQ(out32, 0xffc00000u);
+
+  static const uint32_t kFdivD[] = {0x1e621820u};  // fdiv d0, d1, d2
+  std::memset(&state_.cpu, 0, sizeof(state_.cpu));
+  uint64_t neg_qnan64 = 0xfff8000000000000ULL;
+  double two = 2.0;
+  std::memcpy(&state_.cpu.v[1], &neg_qnan64, 8);
+  std::memcpy(&state_.cpu.v[2], &two, 8);
+  state_.cpu.insn_addr = ToGuestAddr(kFdivD);
+  ASSERT_TRUE(RunOneInstruction(&state_, ToGuestAddr(kFdivD) + sizeof(kFdivD)));
+  uint64_t out64 = 0;
+  std::memcpy(&out64, &state_.cpu.v[0], 8);
+  EXPECT_EQ(out64, 0xfff8000000000000ULL);
+}
+
+// Regression (review finding 3): scalar FMAX with sNaN in unused upper lane
+// V2.S[2] must not raise FPSR.IOC in heavy optimizer.
+TEST_F(Arm64HeavyOptimizerFrontendTest, ScalarFmaxInactiveLaneSNaNNoIoc) {
+  static const uint32_t kFmaxS[] = {0x1e224820u};  // fmax s0, s1, s2
+  std::memset(&state_.cpu, 0, sizeof(state_.cpu));
+  float one = 1.0f, two = 2.0f;
+  uint32_t snan = 0x7f800001u;
+  std::memcpy(&state_.cpu.v[1], &one, 4);
+  std::memcpy(&state_.cpu.v[2], &two, 4);
+  std::memcpy(reinterpret_cast<uint8_t*>(&state_.cpu.v[2]) + 8, &snan, 4);
+  state_.cpu.insn_addr = ToGuestAddr(kFmaxS);
+  const uint32_t saved_csr = _mm_getcsr();
+  _mm_setcsr(saved_csr & ~0x3fu);
+  ASSERT_TRUE(RunOneInstruction(&state_, ToGuestAddr(kFmaxS) + sizeof(kFmaxS)));
+  _mm_setcsr(saved_csr);
+  float res = 0.0f;
+  std::memcpy(&res, &state_.cpu.v[0], 4);
+  EXPECT_EQ(res, 2.0f);
+  EXPECT_EQ(state_.cpu.emulated_fpsr & 1u, 0u);
+}
+
+// Regression: Heavy JIT .2S FDIV, FSQRT, and FMIN must not raise MXCSR flags
+// from inactive upper lanes [2..3].
+TEST_F(Arm64HeavyOptimizerFrontendTest, Vec2SInactiveUpperLanesDoNotRaiseFlags) {
+  const uint32_t saved_csr = _mm_getcsr();
+
+  static const uint32_t kFdiv2S[] = {0x2e22fc20u};  // fdiv v0.2s, v1.2s, v2.2s
+  std::memset(&state_.cpu, 0, sizeof(state_.cpu));
+  const float div_n[4] = {4.0f, 6.0f, 0.0f, 0.0f};
+  const float div_m[4] = {2.0f, 3.0f, 0.0f, 0.0f};
+  std::memcpy(&state_.cpu.v[1], div_n, sizeof(div_n));
+  std::memcpy(&state_.cpu.v[2], div_m, sizeof(div_m));
+  state_.cpu.insn_addr = ToGuestAddr(kFdiv2S);
+  _mm_setcsr(saved_csr & ~0x3fu);
+  ASSERT_TRUE(RunOneInstruction(&state_, ToGuestAddr(kFdiv2S) + sizeof(kFdiv2S)));
+  EXPECT_EQ(_mm_getcsr() & 0x3fu, 0u);
+
+  static const uint32_t kFsqrt2S[] = {0x2ea1f820u};  // fsqrt v0.2s, v1.2s
+  std::memset(&state_.cpu, 0, sizeof(state_.cpu));
+  const float sqrt_n[4] = {4.0f, 9.0f, -1.0f, -1.0f};
+  std::memcpy(&state_.cpu.v[1], sqrt_n, sizeof(sqrt_n));
+  state_.cpu.insn_addr = ToGuestAddr(kFsqrt2S);
+  _mm_setcsr(saved_csr & ~0x3fu);
+  ASSERT_TRUE(RunOneInstruction(&state_, ToGuestAddr(kFsqrt2S) + sizeof(kFsqrt2S)));
+  EXPECT_EQ(_mm_getcsr() & 0x3fu, 0u);
+
+  static const uint32_t kFmin2S[] = {0x0ea2f420u};  // fmin v0.2s, v1.2s, v2.2s
+  std::memset(&state_.cpu, 0, sizeof(state_.cpu));
+  const float min_n[4] = {1.0f, 2.0f, 0.0f, 0.0f};
+  const float min_m[4] = {3.0f, 4.0f, 0.0f, 0.0f};
+  std::memcpy(&state_.cpu.v[1], min_n, sizeof(min_n));
+  std::memcpy(&state_.cpu.v[2], min_m, sizeof(min_m));
+  uint32_t snan = 0x7f800001u;
+  std::memcpy(reinterpret_cast<uint8_t*>(&state_.cpu.v[2]) + 8, &snan, 4);
+  state_.cpu.insn_addr = ToGuestAddr(kFmin2S);
+  _mm_setcsr(saved_csr & ~0x3fu);
+  ASSERT_TRUE(RunOneInstruction(&state_, ToGuestAddr(kFmin2S) + sizeof(kFmin2S)));
+  EXPECT_EQ(_mm_getcsr() & 0x3fu, 0u);
+
+  _mm_setcsr(saved_csr);
+}
+
 }  // namespace berberis

@@ -1058,7 +1058,7 @@ class HeavyOptimizerFrontend {
   void GenJump(GuestAddr target);
   void ExitGeneratedCode(GuestAddr target);
 
-  // NaN guards: FMAX/FMIN-family instructions with a NaN source leave the region for the
+  // NaN guards: FMAX/FMIN/FDIV/FSQRT instructions with a NaN source leave the region for the
   // interpreter (Jump kind kInterpret); arithmetic results holding x86's negative default NaN get
   // Arm's positive one. Mirrors lite's FpNaNGuardSources/FpNaNGuardResult, which say more.
   void FpNaNGuardSources(std::initializer_list<uint8_t> srcs, bool is_double, int lanes);

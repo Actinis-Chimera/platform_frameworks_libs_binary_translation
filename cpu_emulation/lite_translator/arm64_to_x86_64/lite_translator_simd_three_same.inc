@@ -1461,6 +1461,12 @@
           if (!success()) { return; }
           LoadVReg(xn, args.rn);
           LoadVReg(xm, args.rm);
+          // For .2S (!args.q), replicate the active low 64 bits into the upper
+          // 64 bits so inactive lanes cannot raise spurious MXCSR flags.
+          if (!args.q) {
+            as_.Pshufd(xn, xn, static_cast<int8_t>(0x44));
+            as_.Pshufd(xm, xm, static_cast<int8_t>(0x44));
+          }
           if (is_double) {
             switch (args.opcode) {
               case Decoder::AdvSimdThreeSameOpcode::kFaddV: as_.Addpd(xn, xm); break;
@@ -1821,6 +1827,10 @@
           if (!success()) { return; }
           LoadVReg(xn, args.rn);
           LoadVReg(xm, args.rm);
+          if (!args.q) {
+            as_.Pshufd(xn, xn, static_cast<int8_t>(0x44));
+            as_.Pshufd(xm, xm, static_cast<int8_t>(0x44));
+          }
           if (!EmitArmFpMinMax(xn, xm, is_max, is_nm, is_double)) { return; }
           // .2S (q=0, FP32 only) zeroes upper 64 bits of the destination.
           if (!args.q) MaskLow64(xn);

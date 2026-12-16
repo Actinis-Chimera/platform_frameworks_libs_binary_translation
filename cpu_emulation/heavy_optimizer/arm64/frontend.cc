@@ -6757,6 +6757,10 @@ void HeavyOptimizerFrontend::AdvSimdThreeSameLowering(const Decoder::AdvSimdThre
     FpRegister xm = AllocTempSimdReg();
     builder_.GenGetSimd<16>(xn.machine_reg(), vn_off);
     builder_.GenGetSimd<16>(xm.machine_reg(), vm_off);
+    if (!args.q) {
+      GenRaw<x86_64::PshufdXRegXRegImm>(xn.machine_reg(), xn.machine_reg(), static_cast<int8_t>(0x44));
+      GenRaw<x86_64::PshufdXRegXRegImm>(xm.machine_reg(), xm.machine_reg(), static_cast<int8_t>(0x44));
+    }
     FpRegister result = EmitArmFpMinMax(xn, xm, is_max, is_nm, is_double);
     // Q=0 (.2S) zeroes Vd[127:64] via SetVRegFull's D-form merge.
     SetVRegFull(args.rd, result, args.q);
@@ -6812,6 +6816,10 @@ void HeavyOptimizerFrontend::AdvSimdThreeSameLowering(const Decoder::AdvSimdThre
     FpRegister xm = AllocTempSimdReg();
     builder_.GenGetSimd<16>(xn.machine_reg(), vn_off);
     builder_.GenGetSimd<16>(xm.machine_reg(), vm_off);
+    if (!args.q) {
+      GenRaw<x86_64::PshufdXRegXRegImm>(xn.machine_reg(), xn.machine_reg(), static_cast<int8_t>(0x44));
+      GenRaw<x86_64::PshufdXRegXRegImm>(xm.machine_reg(), xm.machine_reg(), static_cast<int8_t>(0x44));
+    }
     if (is_double) {
       switch (args.opcode) {
         case Decoder::AdvSimdThreeSameOpcode::kFaddV:
@@ -7600,6 +7608,10 @@ void HeavyOptimizerFrontend::AdvSimdThreeSameLowering(const Decoder::AdvSimdThre
     FpRegister xm = AllocTempSimdReg();
     builder_.GenGetSimd<16>(xn.machine_reg(), vn_off);
     builder_.GenGetSimd<16>(xm.machine_reg(), vm_off);
+    if (!args.q) {
+      GenRaw<x86_64::PshufdXRegXRegImm>(xn.machine_reg(), xn.machine_reg(), static_cast<int8_t>(0x44));
+      GenRaw<x86_64::PshufdXRegXRegImm>(xm.machine_reg(), xm.machine_reg(), static_cast<int8_t>(0x44));
+    }
     if (is_double) {
       GenRaw<x86_64::SubpdXRegXReg>(xn.machine_reg(), xm.machine_reg());
     } else {
@@ -11604,6 +11616,9 @@ void HeavyOptimizerFrontend::AdvSimdTwoRegMiscLowering(const Decoder::AdvSimdTwo
       if (is_double && !args.q) { UndefinedReturningVoid(); return; }
       FpRegister xn = AllocTempSimdReg();
       builder_.GenGetSimd<16>(xn.machine_reg(), vn_off);
+      if (!args.q) {
+        GenRaw<x86_64::PshufdXRegXRegImm>(xn.machine_reg(), xn.machine_reg(), static_cast<int8_t>(0x44));
+      }
       FpRegister res = AllocTempSimdReg();
       if (is_double) {
         GenRaw<x86_64::SqrtpdXRegXReg>(res.machine_reg(), xn.machine_reg());
@@ -16413,11 +16428,112 @@ Register HeavyOptimizerFrontend::TestNaNMask(SimdReg nan_mask, int bytes) {
   return std::get<0>(Gen<x86_64::TestqRegReg>(low, low));
 }
 
+void HeavyOptimizerFrontend::EmitRoundTiesAway(FpRegister val,
+                                               bool is_double,
+                                               bool is_vector,
+                                               bool raise_inexact) {
+  // Round to nearest integer, ties away from zero, independent of host MXCSR
+  // rounding mode. FRINTA suppresses IXC (imm=0x0B: RZ|SAE); FCVTAS/FCVTAU
+  // raise IXC when fractional (imm=0x03: RZ):
+  //   t = trunc(x)                      (ROUND imm=0x03 or 0x0B)
+  //   gate = (|x| < 2^23 or 2^52)
+  //   frac = (x & gate) - (t & gate)    (exact in all 4 rounding modes, no IOC on Inf)
+  //   cmp = (|frac| > pred(0.5))        (integer compare: |frac| >= 0.5, zero FP flags)
+  //   step = (1.0 & cmp) | (sign(t) & gate)
+  //   result = t + step                 (exact integer add in all 4 rounding modes)
+  const int8_t round_imm = raise_inexact ? int8_t{0x03} : int8_t{0x0B};
+  FpRegister t = AllocTempSimdReg();
+  FpRegister gate = AllocTempSimdReg();
+  FpRegister tmp = AllocTempSimdReg();
+  GenRaw<x86_64::MovdqaXRegXReg>(t.machine_reg(), val.machine_reg());
+  if (is_double) {
+    // Only scalar FP64 reaches here in heavy_optimizer (vector .2D bails).
+    GenRaw<x86_64::RoundsdXRegXRegImm>(t.machine_reg(), t.machine_reg(), round_imm);
+    GenRaw<x86_64::MovdqaXRegXReg>(tmp.machine_reg(), val.machine_reg());
+    GenRaw<x86_64::PsllqXRegImm>(tmp.machine_reg(), int8_t{1});
+    GenRaw<x86_64::PsrlqXRegImm>(tmp.machine_reg(), int8_t{1});
+    GenRaw<x86_64::MovqXRegReg>(gate.machine_reg(), GetImm(uint64_t{0x4330000000000000ULL}));
+    GenRaw<x86_64::PcmpgtqXRegXReg>(gate.machine_reg(), tmp.machine_reg());
+    GenRaw<x86_64::MovdqaXRegXReg>(tmp.machine_reg(), t.machine_reg());
+    GenRaw<x86_64::PandXRegXReg>(tmp.machine_reg(), gate.machine_reg());
+    GenRaw<x86_64::PandXRegXReg>(val.machine_reg(), gate.machine_reg());
+    GenRaw<x86_64::SubsdXRegXReg>(val.machine_reg(), tmp.machine_reg());
+    GenRaw<x86_64::PsllqXRegImm>(val.machine_reg(), int8_t{1});
+    GenRaw<x86_64::PsrlqXRegImm>(val.machine_reg(), int8_t{1});
+    GenRaw<x86_64::MovqXRegReg>(tmp.machine_reg(), GetImm(uint64_t{0x3FDFFFFFFFFFFFFFULL}));
+    GenRaw<x86_64::PcmpgtqXRegXReg>(val.machine_reg(), tmp.machine_reg());
+    GenRaw<x86_64::MovqXRegReg>(tmp.machine_reg(), GetImm(uint64_t{0x3FF0000000000000ULL}));
+    GenRaw<x86_64::PandXRegXReg>(val.machine_reg(), tmp.machine_reg());
+    GenRaw<x86_64::MovdqaXRegXReg>(tmp.machine_reg(), t.machine_reg());
+    GenRaw<x86_64::PsrlqXRegImm>(tmp.machine_reg(), int8_t{63});
+    GenRaw<x86_64::PsllqXRegImm>(tmp.machine_reg(), int8_t{63});
+    GenRaw<x86_64::PandXRegXReg>(tmp.machine_reg(), gate.machine_reg());
+    GenRaw<x86_64::PorXRegXReg>(val.machine_reg(), tmp.machine_reg());
+    GenRaw<x86_64::AddsdXRegXReg>(t.machine_reg(), val.machine_reg());
+  } else {
+    if (!is_vector) {
+      // Zero upper lanes so Roundps cannot see dirty upper lanes.
+      GenRaw<x86_64::PslldqXRegImm>(t.machine_reg(), int8_t{12});
+      GenRaw<x86_64::PsrldqXRegImm>(t.machine_reg(), int8_t{12});
+    }
+    GenRaw<x86_64::RoundpsXRegXRegImm>(t.machine_reg(), t.machine_reg(), round_imm);
+    GenRaw<x86_64::MovdqaXRegXReg>(tmp.machine_reg(), val.machine_reg());
+    GenRaw<x86_64::PslldXRegImm>(tmp.machine_reg(), int8_t{1});
+    GenRaw<x86_64::PsrldXRegImm>(tmp.machine_reg(), int8_t{1});
+    GenRaw<x86_64::MovdXRegReg>(gate.machine_reg(), GetImm(uint64_t{0x4B000000ULL}));
+    if (is_vector) {
+      GenRaw<x86_64::PshufdXRegXRegImm>(gate.machine_reg(), gate.machine_reg(), int8_t{0x00});
+    }
+    GenRaw<x86_64::PcmpgtdXRegXReg>(gate.machine_reg(), tmp.machine_reg());
+    GenRaw<x86_64::MovdqaXRegXReg>(tmp.machine_reg(), t.machine_reg());
+    GenRaw<x86_64::PandXRegXReg>(tmp.machine_reg(), gate.machine_reg());
+    GenRaw<x86_64::PandXRegXReg>(val.machine_reg(), gate.machine_reg());
+    if (is_vector) {
+      GenRaw<x86_64::SubpsXRegXReg>(val.machine_reg(), tmp.machine_reg());
+    } else {
+      GenRaw<x86_64::SubssXRegXReg>(val.machine_reg(), tmp.machine_reg());
+    }
+    GenRaw<x86_64::PslldXRegImm>(val.machine_reg(), int8_t{1});
+    GenRaw<x86_64::PsrldXRegImm>(val.machine_reg(), int8_t{1});
+    GenRaw<x86_64::MovdXRegReg>(tmp.machine_reg(), GetImm(uint64_t{0x3EFFFFFFULL}));
+    if (is_vector) {
+      GenRaw<x86_64::PshufdXRegXRegImm>(tmp.machine_reg(), tmp.machine_reg(), int8_t{0x00});
+    }
+    GenRaw<x86_64::PcmpgtdXRegXReg>(val.machine_reg(), tmp.machine_reg());
+    GenRaw<x86_64::MovdXRegReg>(tmp.machine_reg(), GetImm(uint64_t{0x3F800000ULL}));
+    if (is_vector) {
+      GenRaw<x86_64::PshufdXRegXRegImm>(tmp.machine_reg(), tmp.machine_reg(), int8_t{0x00});
+    }
+    GenRaw<x86_64::PandXRegXReg>(val.machine_reg(), tmp.machine_reg());
+    GenRaw<x86_64::MovdqaXRegXReg>(tmp.machine_reg(), t.machine_reg());
+    GenRaw<x86_64::PsrldXRegImm>(tmp.machine_reg(), int8_t{31});
+    GenRaw<x86_64::PslldXRegImm>(tmp.machine_reg(), int8_t{31});
+    GenRaw<x86_64::PandXRegXReg>(tmp.machine_reg(), gate.machine_reg());
+    GenRaw<x86_64::PorXRegXReg>(val.machine_reg(), tmp.machine_reg());
+    if (is_vector) {
+      GenRaw<x86_64::AddpsXRegXReg>(t.machine_reg(), val.machine_reg());
+    } else {
+      GenRaw<x86_64::AddssXRegXReg>(t.machine_reg(), val.machine_reg());
+    }
+  }
+  GenRaw<x86_64::MovdqaXRegXReg>(val.machine_reg(), t.machine_reg());
+}
+
 void HeavyOptimizerFrontend::FpNaNGuardSources(std::initializer_list<uint8_t> srcs,
                                                bool is_double,
                                                int lanes) {
   if (!success()) {
     return;
+  }
+  // Integer NaN classification: abs(x) > exp_mask (FP32: 0x7F800000, FP64: 0x7FF0000000000000).
+  // Never executes FP comparisons, so inactive SIMD lanes cannot raise MXCSR.IOC.
+  FpRegister exp = AllocOnesSimdReg();
+  if (is_double) {
+    GenRaw<x86_64::PsrlqXRegImm>(exp.machine_reg(), int8_t{53});
+    GenRaw<x86_64::PsllqXRegImm>(exp.machine_reg(), int8_t{52});
+  } else {
+    GenRaw<x86_64::PsrldXRegImm>(exp.machine_reg(), int8_t{24});
+    GenRaw<x86_64::PslldXRegImm>(exp.machine_reg(), int8_t{23});
   }
   FpRegister any = AllocTempSimdReg();
   bool first = true;
@@ -16425,9 +16541,13 @@ void HeavyOptimizerFrontend::FpNaNGuardSources(std::initializer_list<uint8_t> sr
     FpRegister x = first ? any : AllocTempSimdReg();
     builder_.GenGetSimd<16>(x.machine_reg(), GetVRegOffset(src));
     if (is_double) {
-      GenRaw<x86_64::CmpunordpdXRegXReg>(x.machine_reg(), x.machine_reg());
+      GenRaw<x86_64::PsllqXRegImm>(x.machine_reg(), int8_t{1});
+      GenRaw<x86_64::PsrlqXRegImm>(x.machine_reg(), int8_t{1});
+      GenRaw<x86_64::PcmpgtqXRegXReg>(x.machine_reg(), exp.machine_reg());
     } else {
-      GenRaw<x86_64::CmpunordpsXRegXReg>(x.machine_reg(), x.machine_reg());
+      GenRaw<x86_64::PslldXRegImm>(x.machine_reg(), int8_t{1});
+      GenRaw<x86_64::PsrldXRegImm>(x.machine_reg(), int8_t{1});
+      GenRaw<x86_64::PcmpgtdXRegXReg>(x.machine_reg(), exp.machine_reg());
     }
     if (!first) GenRaw<x86_64::PorXRegXReg>(any.machine_reg(), x.machine_reg());
     first = false;
@@ -16451,11 +16571,20 @@ void HeavyOptimizerFrontend::FpNaNGuardResult(uint8_t rd, bool is_double) {
   }
   const int32_t off = GetVRegOffset(rd);
   FpRegister mask = AllocTempSimdReg();
+  FpRegister exp = AllocOnesSimdReg();
   builder_.GenGetSimd<16>(mask.machine_reg(), off);
   if (is_double) {
-    GenRaw<x86_64::CmpunordpdXRegXReg>(mask.machine_reg(), mask.machine_reg());
+    GenRaw<x86_64::PsrlqXRegImm>(exp.machine_reg(), int8_t{53});
+    GenRaw<x86_64::PsllqXRegImm>(exp.machine_reg(), int8_t{52});
+    GenRaw<x86_64::PsllqXRegImm>(mask.machine_reg(), int8_t{1});
+    GenRaw<x86_64::PsrlqXRegImm>(mask.machine_reg(), int8_t{1});
+    GenRaw<x86_64::PcmpgtqXRegXReg>(mask.machine_reg(), exp.machine_reg());
   } else {
-    GenRaw<x86_64::CmpunordpsXRegXReg>(mask.machine_reg(), mask.machine_reg());
+    GenRaw<x86_64::PsrldXRegImm>(exp.machine_reg(), int8_t{24});
+    GenRaw<x86_64::PslldXRegImm>(exp.machine_reg(), int8_t{23});
+    GenRaw<x86_64::PslldXRegImm>(mask.machine_reg(), int8_t{1});
+    GenRaw<x86_64::PsrldXRegImm>(mask.machine_reg(), int8_t{1});
+    GenRaw<x86_64::PcmpgtdXRegXReg>(mask.machine_reg(), exp.machine_reg());
   }
   Register flags = TestNaNMask(mask, 16);  // lanes rd's instruction does not write are zero
   auto* ir = builder_.ir();
@@ -16493,17 +16622,21 @@ void HeavyOptimizerFrontend::FpNaNGuardResult(uint8_t rd, bool is_double) {
 static int FpLanes(bool q, bool is_double) { return q ? (is_double ? 2 : 4) : (is_double ? 1 : 2); }
 
 void HeavyOptimizerFrontend::FpDataProc1(const Decoder::FpDataProc1Args& args) {
+  const bool is_sqrt = args.opcode == 0b000011 && args.ftype <= 0b01;
+  if (is_sqrt) FpNaNGuardSources({args.rn}, args.ftype == 0b01, 1);
   FpDataProc1Lowering(args);
-  if (args.opcode == 0b000011 && args.ftype <= 0b01) FpNaNGuardResult(args.rd, args.ftype == 0b01);  // FSQRT
+  if (is_sqrt) FpNaNGuardResult(args.rd, args.ftype == 0b01);  // FSQRT
 }
 
 void HeavyOptimizerFrontend::FpDataProc2(const Decoder::FpDataProc2Args& args) {
   if (args.ftype > 0b01) return FpDataProc2Lowering(args);
-  if (args.opcode >= 0b0100 && args.opcode <= 0b0111) {  // FMAX, FMIN, FMAXNM, FMINNM
-    FpNaNGuardSources({args.rn, args.rm}, args.ftype == 0b01, 1);
+  const bool is_double = args.ftype == 0b01;
+  const bool is_div = args.opcode == 0b0001;
+  if ((args.opcode >= 0b0100 && args.opcode <= 0b0111) || is_div) {  // FMAX, FMIN, FMAXNM, FMINNM, FDIV
+    FpNaNGuardSources({args.rn, args.rm}, is_double, 1);
   }
   FpDataProc2Lowering(args);
-  if (args.opcode == 0b0001) FpNaNGuardResult(args.rd, args.ftype == 0b01);  // FDIV
+  if (is_div) FpNaNGuardResult(args.rd, is_double);  // FDIV
 }
 
 void HeavyOptimizerFrontend::AdvSimdThreeSame(const Decoder::AdvSimdThreeSameArgs& args) {
@@ -16514,7 +16647,7 @@ void HeavyOptimizerFrontend::AdvSimdThreeSame(const Decoder::AdvSimdThreeSameArg
                        op == O::kFmaxnmpV || op == O::kFminnmpV;
   if (args.is_fp16 || (!min_max && op != O::kFdivV)) return AdvSimdThreeSameLowering(args);
   const bool is_double = args.size & 1;
-  if (min_max) FpNaNGuardSources({args.rn, args.rm}, is_double, FpLanes(args.q, is_double));
+  FpNaNGuardSources({args.rn, args.rm}, is_double, FpLanes(args.q, is_double));
   AdvSimdThreeSameLowering(args);
   if (op == O::kFdivV) FpNaNGuardResult(args.rd, is_double);
 }
@@ -16523,9 +16656,11 @@ void HeavyOptimizerFrontend::AdvSimdTwoRegMisc(const Decoder::AdvSimdTwoRegMiscA
   using O = Decoder::AdvSimdTwoRegMiscOpcode;
   const bool across_min_max = args.opcode == O::kFmaxv || args.opcode == O::kFminv ||
                              args.opcode == O::kFmaxnmv || args.opcode == O::kFminnmv;
+  const bool is_sqrt = args.opcode == O::kFsqrtV && !args.is_fp16;
   if (across_min_max && !args.is_fp16) FpNaNGuardSources({args.rn}, /*is_double=*/false, 4);  // .4S
+  if (is_sqrt) FpNaNGuardSources({args.rn}, args.size & 1, FpLanes(args.q, args.size & 1));
   AdvSimdTwoRegMiscLowering(args);
-  if (args.opcode == O::kFsqrtV && !args.is_fp16) FpNaNGuardResult(args.rd, args.size & 1);
+  if (is_sqrt) FpNaNGuardResult(args.rd, args.size & 1);
 }
 
 void HeavyOptimizerFrontend::AdvSimdScalarPairwise(const Decoder::AdvSimdScalarPairwiseArgs& args) {

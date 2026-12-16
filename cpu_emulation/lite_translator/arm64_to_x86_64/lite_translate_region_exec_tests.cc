@@ -50818,6 +50818,103 @@ TEST_F(Arm64LiteTranslateRegionTest, FrintaFcvtasAllRoundingModesAndNoIxc) {
   _mm_setcsr(saved_csr);
 }
 
+// Regression (review finding 2): FSQRT and FDIV with FPCR.DN=0 must preserve
+// a guest-provided negative quiet NaN (0xffc00000 / 0xfff8000000000000).
+TEST_F(Arm64LiteTranslateRegionTest, FsqrtAndFdivPreserveNegativeQNaN) {
+  static const uint32_t kFsqrtS[] = {0x1e21c020u};  // fsqrt s0, s1
+  std::memset(&state_.cpu, 0, sizeof(state_.cpu));
+  uint32_t neg_qnan32 = 0xffc00000u;
+  std::memcpy(&state_.cpu.v[1], &neg_qnan32, 4);
+  ASSERT_TRUE(Run(kFsqrtS, ToGuestAddr(kFsqrtS) + sizeof(kFsqrtS)));
+  uint32_t out32 = 0;
+  std::memcpy(&out32, &state_.cpu.v[0], 4);
+  EXPECT_EQ(out32, 0xffc00000u);
+
+  static const uint32_t kFdivD[] = {0x1e621820u};  // fdiv d0, d1, d2
+  std::memset(&state_.cpu, 0, sizeof(state_.cpu));
+  uint64_t neg_qnan64 = 0xfff8000000000000ULL;
+  double two = 2.0;
+  std::memcpy(&state_.cpu.v[1], &neg_qnan64, 8);
+  std::memcpy(&state_.cpu.v[2], &two, 8);
+  ASSERT_TRUE(Run(kFdivD, ToGuestAddr(kFdivD) + sizeof(kFdivD)));
+  uint64_t out64 = 0;
+  std::memcpy(&out64, &state_.cpu.v[0], 8);
+  EXPECT_EQ(out64, 0xfff8000000000000ULL);
+}
+
+// Regression (review finding 3): scalar FMAX with an sNaN in an inactive upper
+// SIMD lane must not raise FPSR.IOC.
+TEST_F(Arm64LiteTranslateRegionTest, ScalarFmaxInactiveLaneSNaNNoIoc) {
+  static const uint32_t kFmaxS[] = {0x1e224820u};  // fmax s0, s1, s2
+  std::memset(&state_.cpu, 0, sizeof(state_.cpu));
+  float one = 1.0f, two = 2.0f;
+  uint32_t snan = 0x7f800001u;
+  std::memcpy(&state_.cpu.v[1], &one, 4);
+  std::memcpy(&state_.cpu.v[2], &two, 4);
+  std::memcpy(reinterpret_cast<uint8_t*>(&state_.cpu.v[2]) + 8, &snan, 4);  // V2.S[2]
+  const uint32_t saved_csr = _mm_getcsr();
+  _mm_setcsr(saved_csr & ~0x3fu);
+  ASSERT_TRUE(Run(kFmaxS, ToGuestAddr(kFmaxS) + sizeof(kFmaxS)));
+  _mm_setcsr(saved_csr);
+  float res = 0.0f;
+  std::memcpy(&res, &state_.cpu.v[0], 4);
+  EXPECT_EQ(res, 2.0f);
+  EXPECT_EQ(state_.cpu.emulated_fpsr & 1u, 0u);
+}
+
+// Regression: .2S FDIV, FSQRT, and FMIN must not raise host MXCSR exception flags
+// from inactive upper lanes [2..3] in Lite JIT.
+TEST_F(Arm64LiteTranslateRegionTest, Vec2SInactiveUpperLanesDoNotRaiseFlags) {
+  const uint32_t saved_csr = _mm_getcsr();
+
+  // FDIV v0.2s, v1.2s, v2.2s with 0.0/0.0 in inactive lanes [2..3]
+  static const uint32_t kFdiv2S[] = {0x2e22fc20u};
+  std::memset(&state_.cpu, 0, sizeof(state_.cpu));
+  const float div_n[4] = {4.0f, 6.0f, 0.0f, 0.0f};
+  const float div_m[4] = {2.0f, 3.0f, 0.0f, 0.0f};
+  StoreLanesToV(state_.cpu, 1, div_n);
+  StoreLanesToV(state_.cpu, 2, div_m);
+  _mm_setcsr(saved_csr & ~0x3fu);
+  ASSERT_TRUE(Run(kFdiv2S, ToGuestAddr(kFdiv2S) + sizeof(kFdiv2S)));
+  EXPECT_EQ(_mm_getcsr() & 0x3fu, 0u) << "FDIV .2S upper lanes leaked MXCSR flags";
+  EXPECT_EQ(LaneF(state_.cpu, 0, 0), 2.0f);
+  EXPECT_EQ(LaneF(state_.cpu, 0, 1), 2.0f);
+  EXPECT_EQ(LaneF(state_.cpu, 0, 2), 0.0f);
+  EXPECT_EQ(LaneF(state_.cpu, 0, 3), 0.0f);
+
+  // FSQRT v0.2s, v1.2s with -1.0 in inactive lanes [2..3]
+  static const uint32_t kFsqrt2S[] = {0x2ea1f820u};
+  std::memset(&state_.cpu, 0, sizeof(state_.cpu));
+  const float sqrt_n[4] = {4.0f, 9.0f, -1.0f, -1.0f};
+  StoreLanesToV(state_.cpu, 1, sqrt_n);
+  _mm_setcsr(saved_csr & ~0x3fu);
+  ASSERT_TRUE(Run(kFsqrt2S, ToGuestAddr(kFsqrt2S) + sizeof(kFsqrt2S)));
+  EXPECT_EQ(_mm_getcsr() & 0x3fu, 0u) << "FSQRT .2S upper lanes leaked MXCSR flags";
+  EXPECT_EQ(LaneF(state_.cpu, 0, 0), 2.0f);
+  EXPECT_EQ(LaneF(state_.cpu, 0, 1), 3.0f);
+  EXPECT_EQ(LaneF(state_.cpu, 0, 2), 0.0f);
+  EXPECT_EQ(LaneF(state_.cpu, 0, 3), 0.0f);
+
+  // FMIN v0.2s, v1.2s, v2.2s with sNaN in inactive lane [2]
+  static const uint32_t kFmin2S[] = {0x0ea2f420u};
+  std::memset(&state_.cpu, 0, sizeof(state_.cpu));
+  const float min_n[4] = {1.0f, 2.0f, 0.0f, 0.0f};
+  const float min_m[4] = {3.0f, 4.0f, 0.0f, 0.0f};
+  StoreLanesToV(state_.cpu, 1, min_n);
+  StoreLanesToV(state_.cpu, 2, min_m);
+  uint32_t snan = 0x7f800001u;
+  std::memcpy(reinterpret_cast<uint8_t*>(&state_.cpu.v[2]) + 8, &snan, 4);
+  _mm_setcsr(saved_csr & ~0x3fu);
+  ASSERT_TRUE(Run(kFmin2S, ToGuestAddr(kFmin2S) + sizeof(kFmin2S)));
+  EXPECT_EQ(_mm_getcsr() & 0x3fu, 0u) << "FMIN .2S upper lane sNaN leaked MXCSR flags";
+  EXPECT_EQ(LaneF(state_.cpu, 0, 0), 1.0f);
+  EXPECT_EQ(LaneF(state_.cpu, 0, 1), 2.0f);
+  EXPECT_EQ(LaneF(state_.cpu, 0, 2), 0.0f);
+  EXPECT_EQ(LaneF(state_.cpu, 0, 3), 0.0f);
+
+  _mm_setcsr(saved_csr);
+}
+
 }  // namespace
 
 }  // namespace berberis
