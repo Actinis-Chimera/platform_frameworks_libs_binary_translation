@@ -283,16 +283,35 @@
         // Stage 1: SQRDMULH via PMULHRSW with corner fix at lane 0.
         as_.Movdqa(xn_corner, xn);
         as_.Movdqa(xm_corner, xm);
-        as_.Pmulhrsw(xn, xm);
-        as_.Pcmpeqw(xn_corner, x_min);
-        as_.Pcmpeqw(xm_corner, x_min);
-        as_.Pand(xn_corner, xm_corner);
-        as_.Pxor(xn, xn_corner);
-        // Stage 2: signed-saturating PADDSW / PSUBSW into Vd.h[0].
+        if (is_sub) {
+          SimdRegister x_tie = AllocTempSimdReg();
+          if (!success()) { return; }
+          as_.Movdqa(x_tie, xn);
+          as_.Pmullw(x_tie, xm);
+          as_.Psllw(x_tie, int8_t{1});
+          as_.Pcmpeqw(x_tie, x_min);
+          as_.Pmulhrsw(xn, xm);
+          as_.Pcmpeqw(xn_corner, x_min);
+          as_.Pcmpeqw(xm_corner, x_min);
+          as_.Pand(xn_corner, xm_corner);
+          as_.Pxor(xn, xn_corner);
+          as_.Paddw(xn, x_tie);
+        } else {
+          as_.Pmulhrsw(xn, xm);
+          as_.Pcmpeqw(xn_corner, x_min);
+          as_.Pcmpeqw(xm_corner, x_min);
+          as_.Pand(xn_corner, xm_corner);
+          as_.Pxor(xn, xn_corner);
+        }
+        // Stage 2: signed-saturating PADDSW / PSUBSW into Vd.h[0], plus ±1 on
+        // the (INT16_MIN, INT16_MIN) corner lane.
+        as_.Psrlw(xn_corner, int8_t{15});
         if (is_sub) {
           as_.Psubsw(xd, xn);
+          as_.Psubsw(xd, xn_corner);
         } else {
           as_.Paddsw(xd, xn);
+          as_.Paddsw(xd, xn_corner);
         }
         // Lanes 1..7 of xd: 0 ± 0 = 0.  Lane 0 holds the saturated result.
         as_.Movdqu({.base = Assembler::rbp, .disp = vd_off}, xd);
@@ -327,50 +346,52 @@
       as_.Pmuldq(xp, xm);
       // Double via PSLLQ 1.
       as_.Psllq(xp, int8_t{1});
+      if (is_sub) {
+        as_.Pxor(x_const, x_const);
+        as_.Psubq(x_const, xp);
+        as_.Movdqa(xp, x_const);
+      }
       // Rounding constant 2^31 per qword.  Build in x_const.
       as_.Pcmpeqd(x_const, x_const);
       as_.Psllq(x_const, int8_t{63});
       as_.Psrlq(x_const, int8_t{32});
       as_.Paddq(xp, x_const);
       // Extract the upper 32 bits of qword 0 into dword 0 via PSRLQ 32.
-      //   qword 0 after shift = (2*product + 0x80000000) >> 32 = high32
+      //   qword 0 after shift = (±2*product + 0x80000000) >> 32 = high32
       //   qword 1 after shift = 0x80000000 >> 32 = 0
       // Resulting layout: dword[0] = high32, dword[1..3] = 0.
       as_.Psrlq(xp, int8_t{32});
-      // Apply corner mask: INT32_MIN ^ 0xFFFFFFFF = INT32_MAX at lane 0;
-      // lanes 1..3 of corner are 0 so no perturbation there.
-      as_.Pxor(xp, corner);
-      // Stage 2: 32-bit signed-saturating add/sub via wrap+XOR-blend recipe.
+      // For SQRDMLAH, apply corner mask: INT32_MIN ^ 0xFFFFFFFF = INT32_MAX at lane 0.
+      if (!is_sub) {
+        as_.Pxor(xp, corner);
+      }
+      // Stage 2: 32-bit signed-saturating add via wrap+XOR-blend recipe.
       SimdRegister t_sum = AllocTempSimdReg();
       SimdRegister t_ovf = AllocTempSimdReg();
       SimdRegister t_sat = AllocTempSimdReg();
       if (!success()) { return; }
       as_.Movdqa(t_sum, xd);
-      if (is_sub) {
-        as_.Psubd(t_sum, xp);
-      } else {
-        as_.Paddd(t_sum, xp);
-      }
+      as_.Paddd(t_sum, xp);
       as_.Movdqa(t_ovf, xd);
       as_.Pxor(t_ovf, xp);
       as_.Movdqa(t_sat, xd);
       as_.Pxor(t_sat, t_sum);
-      if (!is_sub) {
-        as_.Pcmpeqd(xp, xp);
-        as_.Pxor(t_ovf, xp);
-        as_.Pand(t_ovf, t_sat);
-        as_.Psrld(xp, int8_t{1});
-      } else {
-        as_.Pand(t_ovf, t_sat);
-        as_.Pcmpeqd(xp, xp);
-        as_.Psrld(xp, int8_t{1});
-      }
+      as_.Pcmpeqd(xp, xp);
+      as_.Pxor(t_ovf, xp);
+      as_.Pand(t_ovf, t_sat);
+      as_.Psrld(xp, int8_t{1});
       as_.Psrad(t_ovf, int8_t{31});
       as_.Psrad(xd, int8_t{31});
       as_.Pxor(xd, xp);
       as_.Pxor(xd, t_sum);
       as_.Pand(xd, t_ovf);
       as_.Pxor(xd, t_sum);
+      if (!is_sub) {
+        as_.Movdqa(t_sat, xd);
+        as_.Pcmpeqd(t_sat, xp);
+        as_.Pandn(t_sat, corner);
+        as_.Psubd(xd, t_sat);
+      }
       // Lane-0 = saturated result.  Lanes 1..3 stay zero because xd started
       // zero in those lanes and the recipe propagates 0 through PSRAD /
       // PAND / PXOR with t_sum=0 and t_ovf=0.

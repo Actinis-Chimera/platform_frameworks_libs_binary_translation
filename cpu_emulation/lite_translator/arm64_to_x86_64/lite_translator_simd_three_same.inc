@@ -2929,20 +2929,44 @@
           // Stage 1: SQRDMULH via PMULHRSW + corner fixup.
           as_.Movdqa(xn_corner, xn);
           as_.Movdqa(xm_corner, xm);
-          as_.Pmulhrsw(xn, xm);              // SQRDMULH except (INT16_MIN)^2 corner.
-          as_.Pcmpeqw(xn_corner, x_min);     // Vn lanes == 0x8000.
-          as_.Pcmpeqw(xm_corner, x_min);     // Vm lanes == 0x8000.
-          as_.Pand(xn_corner, xm_corner);    // Combined corner mask.
-          as_.Pxor(xn, xn_corner);           // 0x8000 ^ 0xFFFF = 0x7FFF on corner.
+          if (is_sub) {
+            // For SQRDMLSH, wide-precision ((acc<<16) - 2*a*b + 2^15) >> 16
+            // rounds exact halfway ties ((a*b) & 0x7FFF == 0x4000) toward +inf
+            // rather than negating SQRDMULH's round-up. Detect ties in xm_tie
+            // before PMULHRSW clobbers xn.
+            SimdRegister x_tie = AllocTempSimdReg();
+            if (!success()) { return; }
+            as_.Movdqa(x_tie, xn);
+            as_.Pmullw(x_tie, xm);
+            as_.Psllw(x_tie, int8_t{1});
+            as_.Pcmpeqw(x_tie, x_min);  // 0xFFFF iff (a*b)&0x7FFF == 0x4000
+            as_.Pmulhrsw(xn, xm);
+            as_.Pcmpeqw(xn_corner, x_min);
+            as_.Pcmpeqw(xm_corner, x_min);
+            as_.Pand(xn_corner, xm_corner);
+            as_.Pxor(xn, xn_corner);
+            as_.Paddw(xn, x_tie);  // decrement addend by 1 on exact ties
+          } else {
+            as_.Pmulhrsw(xn, xm);              // SQRDMULH except (INT16_MIN)^2 corner.
+            as_.Pcmpeqw(xn_corner, x_min);     // Vn lanes == 0x8000.
+            as_.Pcmpeqw(xm_corner, x_min);     // Vm lanes == 0x8000.
+            as_.Pand(xn_corner, xm_corner);    // Combined corner mask.
+            as_.Pxor(xn, xn_corner);           // 0x8000 ^ 0xFFFF = 0x7FFF on corner.
+          }
 
-          // Stage 2: PADDSW / PSUBSW into Vd (signed-saturating).
+          // Stage 2: PADDSW / PSUBSW into Vd (signed-saturating), plus the +1/-1
+          // adjustment on (INT16_MIN, INT16_MIN) lanes where exact ±2^15 exceeds
+          // ±INT16_MAX (0x7FFF) by 1.
           SimdRegister xd = AllocTempSimdReg();
           if (!success()) { return; }
           LoadVReg(xd, args.rd);
+          as_.Psrlw(xn_corner, int8_t{15});  // 1 on corner lanes, 0 elsewhere.
           if (is_sub) {
             as_.Psubsw(xd, xn);
+            as_.Psubsw(xd, xn_corner);
           } else {
             as_.Paddsw(xd, xn);
+            as_.Paddsw(xd, xn_corner);
           }
 
           if (!args.q) MaskLow64(xd);
@@ -2998,6 +3022,19 @@
           as_.Psllq(xp_lo, int8_t{1});
           as_.Psllq(xp_hi, int8_t{1});
 
+          // For SQRDMLSH, compute (-2*a*b + 2^31) >> 32 directly in 64-bit:
+          // exact in [INT32_MIN, INT32_MAX] for all inputs (including ties and
+          // (INT32_MIN, INT32_MIN) where -2^63 + 2^31 yields INT32_MIN), then
+          // signed-saturating ADD into Vd.
+          if (is_sub) {
+            as_.Pxor(x_const, x_const);
+            as_.Psubq(x_const, xp_lo);
+            as_.Movdqa(xp_lo, x_const);
+            as_.Pxor(x_const, x_const);
+            as_.Psubq(x_const, xp_hi);
+            as_.Movdqa(xp_hi, x_const);
+          }
+
           // Rounding constant 2^31 = 0x80000000 per qword.
           as_.Pcmpeqd(x_const, x_const);
           as_.Psllq(x_const, int8_t{63});
@@ -3010,18 +3047,17 @@
           as_.Pshufd(xp_hi, xp_hi, static_cast<int8_t>(0xDD));
           as_.Punpckldq(xp_lo, xp_hi);
 
-          // Apply corner mask: INT32_MIN ^ 0xFFFFFFFF = INT32_MAX.
-          as_.Pxor(xp_lo, corner);
+          // For SQRDMLAH, apply corner mask: INT32_MIN ^ 0xFFFFFFFF = INT32_MAX
+          // (and add the remaining +1 with saturation after stage 2).
+          if (!is_sub) {
+            as_.Pxor(xp_lo, corner);
+          }
 
           SimdRegister xmm_result = xp_lo;
 
-          // Stage 2: 32-bit signed-saturating add/sub of Vd and the stage-1
-          // product, via the wrap-add + overflow-bit-XOR-blend recipe.
-          //   sum  = a ± b              (PADDD/PSUBD wraps mod 2^32)
-          //   ovf  = ~(a^b) & (a^sum)   for ADD
-          //        |  (a^b) & (a^diff)  for SUB
-          //   sat  = (a < 0) ? INT32_MIN : INT32_MAX
-          //   res  = sum ^ ((sum ^ sat) & ovf_mask)
+          // Stage 2: 32-bit signed-saturating add of Vd and the stage-1
+          // addend (already negated for SQRDMLSH), via the wrap-add +
+          // overflow-bit-XOR-blend recipe.
           SimdRegister xd = AllocTempSimdReg();
           SimdRegister t_sum = AllocTempSimdReg();
           SimdRegister t_ovf = AllocTempSimdReg();
@@ -3029,31 +3065,29 @@
           if (!success()) { return; }
           LoadVReg(xd, args.rd);
           as_.Movdqa(t_sum, xd);
-          if (is_sub) {
-            as_.Psubd(t_sum, xmm_result);
-          } else {
-            as_.Paddd(t_sum, xmm_result);
-          }
+          as_.Paddd(t_sum, xmm_result);
           as_.Movdqa(t_ovf, xd);
           as_.Pxor(t_ovf, xmm_result);
           as_.Movdqa(t_sat, xd);
           as_.Pxor(t_sat, t_sum);
-          if (!is_sub) {
-            as_.Pcmpeqd(xmm_result, xmm_result);
-            as_.Pxor(t_ovf, xmm_result);       // ~(a^b)
-            as_.Pand(t_ovf, t_sat);            // ~(a^b) & (a^sum)
-            as_.Psrld(xmm_result, int8_t{1});  // INT32_MAX broadcast
-          } else {
-            as_.Pand(t_ovf, t_sat);            // (a^b) & (a^diff)
-            as_.Pcmpeqd(xmm_result, xmm_result);
-            as_.Psrld(xmm_result, int8_t{1});  // INT32_MAX broadcast
-          }
+          as_.Pcmpeqd(xmm_result, xmm_result);
+          as_.Pxor(t_ovf, xmm_result);       // ~(a^b)
+          as_.Pand(t_ovf, t_sat);            // ~(a^b) & (a^sum)
+          as_.Psrld(xmm_result, int8_t{1});  // INT32_MAX broadcast
           as_.Psrad(t_ovf, int8_t{31});        // overflow mask (all-1s or 0)
           as_.Psrad(xd, int8_t{31});           // xd = (a<0) ? -1 : 0
           as_.Pxor(xd, xmm_result);            // xd = sat = INT_MIN or INT_MAX
           as_.Pxor(xd, t_sum);                 // xd = sat ^ sum
           as_.Pand(xd, t_ovf);                 // ... & ovf
           as_.Pxor(xd, t_sum);                 // = sum ^ ((sum^sat) & ovf)
+          if (!is_sub) {
+            // Corner (INT32_MIN, INT32_MIN): exact addend is +2^31 = INT32_MAX + 1.
+            // Add +1 on corner lanes that did not already saturate to INT32_MAX.
+            as_.Movdqa(t_sat, xd);
+            as_.Pcmpeqd(t_sat, xmm_result);    // all-1s if xd == INT32_MAX
+            as_.Pandn(t_sat, corner);          // -1 if corner && xd != INT32_MAX
+            as_.Psubd(xd, t_sat);              // xd += 1 on those lanes
+          }
 
           if (!args.q) MaskLow64(xd);
           StoreVReg(args.rd, xd);

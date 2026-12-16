@@ -20811,9 +20811,10 @@ TEST_F(Arm64LiteTranslateRegionTest, SqrdmlshVec4SStage1CornerAndStage2Sat) {
   EXPECT_EQ(state_.cpu.insn_addr, ToGuestAddr(code) + 4);
   int32_t r[4];
   LoadVec4SInt(state_.cpu, 0, r);
-  EXPECT_EQ(r[0], INT32_MIN);                       // stage-2 underflow.
+  EXPECT_EQ(r[0], INT32_MIN);                       // underflow saturates to INT32_MIN.
   EXPECT_EQ(r[1], 0x100 - 0x20000000);              // ordinary subtract.
-  EXPECT_EQ(r[2], (INT32_MAX - 100) - INT32_MAX);   // fits: -100.
+  // Wide-precision ARMv8.1-A SQRDMLSH: ((INT32_MAX - 100)<<32) - 2^63 + 2^31 >> 32 = -101.
+  EXPECT_EQ(r[2], -101);
   EXPECT_EQ(r[3], 0x42);                            // 0 - 0 = 0; pre unchanged.
 }
 
@@ -20923,7 +20924,7 @@ TEST_F(Arm64LiteTranslateRegionTest, SqrdmlshVec4SStage1CornerAndStage2SatJit) {
   LoadVec4SInt(state_.cpu, 0, r);
   EXPECT_EQ(r[0], INT32_MIN);
   EXPECT_EQ(r[1], 0x100 - 0x20000000);
-  EXPECT_EQ(r[2], (INT32_MAX - 100) - INT32_MAX);
+  EXPECT_EQ(r[2], -101);  // wide-precision: (INT32_MAX - 100) - 2^31 = -101
   EXPECT_EQ(r[3], 0x42);
 }
 
@@ -21149,7 +21150,8 @@ TEST_F(Arm64LiteTranslateRegionTest, SqrdmlshScalarIdxSStage1CornerSubtracts) {
   static const uint32_t code[] = {SqrdmlxScalarIdxS(/*is_sub=*/true, 0, 1, 2, 2)};
   state_.cpu.insn_addr = ToGuestAddr(code);
   InterpretInsn(&state_);
-  EXPECT_EQ(static_cast<int32_t>(state_.cpu.v[0]), 0);
+  // Wide-precision ARMv8.1-A SQRDMLSH: ((INT32_MAX<<32) - 2^63 + 2^31) >> 32 = -1.
+  EXPECT_EQ(static_cast<int32_t>(state_.cpu.v[0]), -1);
 }
 
 // JIT-driven coverage for SQRDMLAH/SQRDMLSH scalar three-same and scalar
@@ -21234,7 +21236,7 @@ TEST_F(Arm64LiteTranslateRegionTest, SqrdmlshScalarIdxSStage1CornerSubtractsJit)
       static_cast<__uint128_t>(static_cast<uint32_t>(INT32_MAX));
   static const uint32_t code[] = {SqrdmlxScalarIdxS(/*is_sub=*/true, 0, 1, 2, 2)};
   EXPECT_TRUE(Run(code, ToGuestAddr(code) + sizeof(code)));
-  EXPECT_EQ(static_cast<int32_t>(state_.cpu.v[0]), 0);
+  EXPECT_EQ(static_cast<int32_t>(state_.cpu.v[0]), -1);  // wide-precision: INT32_MAX - 2^31 = -1
   EXPECT_EQ(static_cast<uint64_t>(state_.cpu.v[0]) >> 32, uint64_t{0});
   EXPECT_EQ(static_cast<uint64_t>(state_.cpu.v[0] >> 64), uint64_t{0});
 }
@@ -29148,8 +29150,7 @@ TEST_F(Arm64LiteTranslateRegionTest,
 TEST_F(Arm64LiteTranslateRegionTest,
        SqrdmlshIdxVec8HStage1CornerSaturatesJit) {
   // Q=1 SQRDMLSH with the (INT16_MIN, INT16_MIN) corner in every lane.
-  // Stage-1 SQRDMULH clamps to 0x7FFF via the corner fixup; stage-2
-  // Vd_pre = 0 then PSUBSW(0, 0x7FFF) = -0x7FFF (= 0x8001 as uint16_t).
+  // Wide-precision: ((0 << 16) - 2 * (-32768)^2 + 2^15) >> 16 = -32768 (0x8000).
   uint16_t n_lanes[8] = {0x8000, 0x8000, 0x8000, 0x8000,
                          0x8000, 0x8000, 0x8000, 0x8000};
   uint16_t m_lanes[8] = {0x8000, 0, 0, 0, 0, 0, 0, 0};
@@ -29164,7 +29165,7 @@ TEST_F(Arm64LiteTranslateRegionTest,
   EXPECT_TRUE(Run(code, ToGuestAddr(code) + sizeof(code)));
   uint16_t r[8];
   LoadVec8H(state_.cpu, 0, r);
-  for (int i = 0; i < 8; i++) EXPECT_EQ(r[i], 0x8001u) << "lane " << i;
+  for (int i = 0; i < 8; i++) EXPECT_EQ(r[i], 0x8000u) << "lane " << i;
 }
 
 TEST_F(Arm64LiteTranslateRegionTest, SqrdmlahIdxVec4HUpperZeroJit) {
@@ -50860,6 +50861,62 @@ TEST_F(Arm64LiteTranslateRegionTest, ScalarFmaxInactiveLaneSNaNNoIoc) {
   std::memcpy(&res, &state_.cpu.v[0], 4);
   EXPECT_EQ(res, 2.0f);
   EXPECT_EQ(state_.cpu.emulated_fpsr & 1u, 0u);
+}
+
+// Regression (review finding 4): SQRDMLAH accumulates in wide precision before
+// rounding/saturating; acc=-1, a=-32768, b=-32768 -> 32767 with QC=0 in both
+// interpreter and Lite JIT (vector & scalar), and SQRDMLSH handles exact ties.
+TEST_F(Arm64LiteTranslateRegionTest, SqrdmlahHalfWideAccumulationNoPrematureQc) {
+  int16_t acc[4] = {-1, 0, 0, 0};
+  int16_t a[4] = {-32768, 0, 0, 0};
+  int16_t b[4] = {-32768, 0, 0, 0};
+
+  // Interpreter vector SQRDMLAH v0.4h, v1.4h, v2.4h
+  std::memset(&state_.cpu, 0, sizeof(state_.cpu));
+  std::memcpy(&state_.cpu.v[0], acc, sizeof(acc));
+  std::memcpy(&state_.cpu.v[1], a, sizeof(a));
+  std::memcpy(&state_.cpu.v[2], b, sizeof(b));
+  Interpret(0x2e428420u);  // sqrdmlah v0.4h, v1.4h, v2.4h
+  int16_t out = 0;
+  std::memcpy(&out, &state_.cpu.v[0], sizeof(out));
+  EXPECT_EQ(out, 32767);
+  EXPECT_EQ(state_.cpu.emulated_fpsr & (1u << 27), 0u);
+
+  // Lite JIT vector SQRDMLAH v0.4h, v1.4h, v2.4h
+  static const uint32_t kSqrdmlahV4h[] = {0x2e428420u};
+  std::memset(&state_.cpu, 0, sizeof(state_.cpu));
+  std::memcpy(&state_.cpu.v[0], acc, sizeof(acc));
+  std::memcpy(&state_.cpu.v[1], a, sizeof(a));
+  std::memcpy(&state_.cpu.v[2], b, sizeof(b));
+  ASSERT_TRUE(Run(kSqrdmlahV4h, ToGuestAddr(kSqrdmlahV4h) + sizeof(kSqrdmlahV4h)));
+  std::memcpy(&out, &state_.cpu.v[0], sizeof(out));
+  EXPECT_EQ(out, 32767);
+
+  // Lite JIT scalar SQRDMLAH h0, h1, h2
+  static const uint32_t kSqrdmlahH[] = {0x7e428420u};
+  std::memset(&state_.cpu, 0, sizeof(state_.cpu));
+  std::memcpy(&state_.cpu.v[0], acc, sizeof(acc));
+  std::memcpy(&state_.cpu.v[1], a, sizeof(a));
+  std::memcpy(&state_.cpu.v[2], b, sizeof(b));
+  ASSERT_TRUE(Run(kSqrdmlahH, ToGuestAddr(kSqrdmlahH) + sizeof(kSqrdmlahH)));
+  std::memcpy(&out, &state_.cpu.v[0], sizeof(out));
+  EXPECT_EQ(out, 32767);
+
+  // Lite JIT vector SQRDMLSH v0.4h, v1.4h, v2.4h: exact tie (0, 128, 128) -> 0
+  // and corner (0, -32768, -32768) -> -32768.
+  static const uint32_t kSqrdmlshV4h[] = {0x2e428c20u};
+  int16_t acc_s[4] = {0, 0, 0, 0};
+  int16_t a_s[4] = {128, -32768, 0, 0};
+  int16_t b_s[4] = {128, -32768, 0, 0};
+  std::memset(&state_.cpu, 0, sizeof(state_.cpu));
+  std::memcpy(&state_.cpu.v[0], acc_s, sizeof(acc_s));
+  std::memcpy(&state_.cpu.v[1], a_s, sizeof(a_s));
+  std::memcpy(&state_.cpu.v[2], b_s, sizeof(b_s));
+  ASSERT_TRUE(Run(kSqrdmlshV4h, ToGuestAddr(kSqrdmlshV4h) + sizeof(kSqrdmlshV4h)));
+  int16_t out_s[4] = {};
+  std::memcpy(out_s, &state_.cpu.v[0], sizeof(out_s));
+  EXPECT_EQ(out_s[0], 0);
+  EXPECT_EQ(out_s[1], -32768);
 }
 
 // Regression: .2S FDIV, FSQRT, and FMIN must not raise host MXCSR exception flags

@@ -207,6 +207,7 @@
       }
 
       SimdRegister xmm_result = no_simd_register;
+      SimdRegister corner_mask = no_simd_register;
       if (is_rounded) {
         // SQRDMULH .8h via PMULHRSW + (0x8000, 0x8000) corner fixup.
         SimdRegister xn_save = AllocTempSimdReg();
@@ -221,12 +222,28 @@
         as_.Pcmpeqw(x_min, x_min);
         as_.Psllw(x_min, int8_t{15});
 
-        as_.Pmulhrsw(xn, xm);     // xn = SQRDMULH except (INT16_MIN)^2 corner.
-        as_.Pcmpeqw(xn_save, x_min);   // lanes where Vn was 0x8000 -> 0xFFFF.
-        as_.Pcmpeqw(xm_save, x_min);   // lanes where Vm was 0x8000 -> 0xFFFF.
-        as_.Pand(xn_save, xm_save);    // combined corner mask.
-        as_.Pxor(xn, xn_save);         // 0x8000 ^ 0xFFFF = 0x7FFF on corner.
+        if (is_sub) {
+          SimdRegister x_tie = AllocTempSimdReg();
+          if (!success()) { return; }
+          as_.Movdqa(x_tie, xn);
+          as_.Pmullw(x_tie, xm);
+          as_.Psllw(x_tie, int8_t{1});
+          as_.Pcmpeqw(x_tie, x_min);
+          as_.Pmulhrsw(xn, xm);
+          as_.Pcmpeqw(xn_save, x_min);
+          as_.Pcmpeqw(xm_save, x_min);
+          as_.Pand(xn_save, xm_save);
+          as_.Pxor(xn, xn_save);
+          as_.Paddw(xn, x_tie);
+        } else {
+          as_.Pmulhrsw(xn, xm);     // xn = SQRDMULH except (INT16_MIN)^2 corner.
+          as_.Pcmpeqw(xn_save, x_min);   // lanes where Vn was 0x8000 -> 0xFFFF.
+          as_.Pcmpeqw(xm_save, x_min);   // lanes where Vm was 0x8000 -> 0xFFFF.
+          as_.Pand(xn_save, xm_save);    // combined corner mask.
+          as_.Pxor(xn, xn_save);         // 0x8000 ^ 0xFFFF = 0x7FFF on corner.
+        }
         xmm_result = xn;
+        corner_mask = xn_save;
       } else {
         // SQDMULH .8h via 32-bit reconstruction + arithmetic shift + signed
         // saturating pack.
@@ -255,15 +272,18 @@
 
       if (is_accum) {
         // Stage 2: load Vd and signed-saturating add (SQRDMLAH) or
-        // subtract (SQRDMLSH) the per-lane addend at 16-bit granularity.
-        // PADDSW / PSUBSW saturate to [INT16_MIN, INT16_MAX] natively (SSE2).
+        // subtract (SQRDMLSH) the per-lane addend at 16-bit granularity,
+        // plus ±1 on (INT16_MIN, INT16_MIN) corner lanes.
         SimdRegister xd = AllocTempSimdReg();
         if (!success()) { return; }
         as_.Movdqu(xd, {.base = Assembler::rbp, .disp = vd_off});
+        as_.Psrlw(corner_mask, int8_t{15});
         if (is_sub) {
           as_.Psubsw(xd, xmm_result);
+          as_.Psubsw(xd, corner_mask);
         } else {
           as_.Paddsw(xd, xmm_result);
+          as_.Paddsw(xd, corner_mask);
         }
         xmm_result = xd;
       }
@@ -394,6 +414,15 @@
       as_.Psllq(xp_lo, int8_t{1});
       as_.Psllq(xp_hi, int8_t{1});
 
+      if (is_sub) {
+        as_.Pxor(x_const, x_const);
+        as_.Psubq(x_const, xp_lo);
+        as_.Movdqa(xp_lo, x_const);
+        as_.Pxor(x_const, x_const);
+        as_.Psubq(x_const, xp_hi);
+        as_.Movdqa(xp_hi, x_const);
+      }
+
       if (is_rounded) {
         // Rounding constant 2^31 = 0x80000000 per qword.  Build in
         // x_const: Pcmpeqd self → -1 per dword; Psllq 63 → 0x8000…0000
@@ -419,23 +448,16 @@
       //         =  [prod_lane0, prod_lane1, prod_lane2, prod_lane3]
       as_.Punpckldq(xp_lo, xp_hi);
 
-      // Apply the corner mask: INT32_MIN ^ 0xFFFFFFFF = INT32_MAX, so
-      // XORing with `corner` (each lane either 0 or 0xFFFFFFFF) replaces
-      // INT32_MIN with INT32_MAX in corner lanes and leaves the rest
-      // unchanged.
-      as_.Pxor(xp_lo, corner);
+      // Apply the corner mask for non-SQRDMLSH: INT32_MIN ^ 0xFFFFFFFF = INT32_MAX.
+      if (!is_sub) {
+        as_.Pxor(xp_lo, corner);
+      }
 
       SimdRegister xmm_result = xp_lo;
 
       if (is_accum) {
-        // Stage 2: 32-bit signed-saturating add/sub of Vd and the
-        // saturated stage-1 product.  Same wrap-add + overflow-bit-XOR-
-        // blend recipe as the SQDMLAL .4s arm (size=01) below.
-        //   sum  = a ± b              (PADDD/PSUBD wraps mod 2^32)
-        //   ovf  = ~(a^b) & (a^sum)   for ADD  (sign bit indicates overflow)
-        //        |  (a^b) & (a^diff)  for SUB
-        //   sat  = (a < 0) ? INT32_MIN : INT32_MAX
-        //   res  = sum ^ ((sum ^ sat) & ovf_mask)
+        // Stage 2: 32-bit signed-saturating add of Vd and the stage-1
+        // addend (already negated for SQRDMLSH).
         SimdRegister xd = AllocTempSimdReg();
         SimdRegister t_sum = AllocTempSimdReg();
         SimdRegister t_ovf = AllocTempSimdReg();
@@ -443,33 +465,27 @@
         if (!success()) { return; }
         as_.Movdqu(xd, {.base = Assembler::rbp, .disp = vd_off});
         as_.Movdqa(t_sum, xd);
-        if (is_sub) {
-          as_.Psubd(t_sum, xmm_result);
-        } else {
-          as_.Paddd(t_sum, xmm_result);
-        }
+        as_.Paddd(t_sum, xmm_result);
         as_.Movdqa(t_ovf, xd);
         as_.Pxor(t_ovf, xmm_result);
         as_.Movdqa(t_sat, xd);
         as_.Pxor(t_sat, t_sum);
-        // xmm_result (the addend 'b') is dead after t_ovf and t_sum are
-        // computed; reuse its slot for the INT32_MAX broadcast.
-        if (!is_sub) {
-          as_.Pcmpeqd(xmm_result, xmm_result);
-          as_.Pxor(t_ovf, xmm_result);   // ~(a^b)
-          as_.Pand(t_ovf, t_sat);        // ~(a^b) & (a^sum)
-          as_.Psrld(xmm_result, int8_t{1});  // INT32_MAX broadcast
-        } else {
-          as_.Pand(t_ovf, t_sat);        // (a^b) & (a^diff)
-          as_.Pcmpeqd(xmm_result, xmm_result);
-          as_.Psrld(xmm_result, int8_t{1});  // INT32_MAX broadcast
-        }
+        as_.Pcmpeqd(xmm_result, xmm_result);
+        as_.Pxor(t_ovf, xmm_result);       // ~(a^b)
+        as_.Pand(t_ovf, t_sat);            // ~(a^b) & (a^sum)
+        as_.Psrld(xmm_result, int8_t{1});  // INT32_MAX broadcast
         as_.Psrad(t_ovf, int8_t{31});    // overflow mask (all-1s or 0)
         as_.Psrad(xd, int8_t{31});       // xd = (a<0) ? -1 : 0
         as_.Pxor(xd, xmm_result);        // xd = sat = (a<0) ? INT_MIN : INT_MAX
         as_.Pxor(xd, t_sum);             // xd = sat ^ sum
         as_.Pand(xd, t_ovf);             // ... & ovf
         as_.Pxor(xd, t_sum);             // = sum ^ ((sum^sat) & ovf)
+        if (!is_sub) {
+          as_.Movdqa(t_sat, xd);
+          as_.Pcmpeqd(t_sat, xmm_result);
+          as_.Pandn(t_sat, corner);
+          as_.Psubd(xd, t_sat);
+        }
         xmm_result = xd;
       }
 
@@ -1338,15 +1354,33 @@
         as_.Psllw(x_min, int8_t{15});
         as_.Movdqa(xn_corner, xn);
         as_.Movdqa(xm_corner, xm);
-        as_.Pmulhrsw(xn, xm);
-        as_.Pcmpeqw(xn_corner, x_min);
-        as_.Pcmpeqw(xm_corner, x_min);
-        as_.Pand(xn_corner, xm_corner);
-        as_.Pxor(xn, xn_corner);
+        if (is_sub) {
+          SimdRegister x_tie = AllocTempSimdReg();
+          if (!success()) { return; }
+          as_.Movdqa(x_tie, xn);
+          as_.Pmullw(x_tie, xm);
+          as_.Psllw(x_tie, int8_t{1});
+          as_.Pcmpeqw(x_tie, x_min);
+          as_.Pmulhrsw(xn, xm);
+          as_.Pcmpeqw(xn_corner, x_min);
+          as_.Pcmpeqw(xm_corner, x_min);
+          as_.Pand(xn_corner, xm_corner);
+          as_.Pxor(xn, xn_corner);
+          as_.Paddw(xn, x_tie);
+        } else {
+          as_.Pmulhrsw(xn, xm);
+          as_.Pcmpeqw(xn_corner, x_min);
+          as_.Pcmpeqw(xm_corner, x_min);
+          as_.Pand(xn_corner, xm_corner);
+          as_.Pxor(xn, xn_corner);
+        }
+        as_.Psrlw(xn_corner, int8_t{15});
         if (is_sub) {
           as_.Psubsw(xd, xn);
+          as_.Psubsw(xd, xn_corner);
         } else {
           as_.Paddsw(xd, xn);
+          as_.Paddsw(xd, xn_corner);
         }
         as_.Movdqu({.base = Assembler::rbp, .disp = vd_off}, xd);
         return;
@@ -1374,42 +1408,45 @@
       as_.Movdqa(xp, xn);
       as_.Pmuldq(xp, xm);
       as_.Psllq(xp, int8_t{1});
+      if (is_sub) {
+        as_.Pxor(x_const, x_const);
+        as_.Psubq(x_const, xp);
+        as_.Movdqa(xp, x_const);
+      }
       as_.Pcmpeqd(x_const, x_const);
       as_.Psllq(x_const, int8_t{63});
       as_.Psrlq(x_const, int8_t{32});
       as_.Paddq(xp, x_const);
       as_.Psrlq(xp, int8_t{32});
-      as_.Pxor(xp, corner);
+      if (!is_sub) {
+        as_.Pxor(xp, corner);
+      }
       SimdRegister t_sum = AllocTempSimdReg();
       SimdRegister t_ovf = AllocTempSimdReg();
       SimdRegister t_sat = AllocTempSimdReg();
       if (!success()) { return; }
       as_.Movdqa(t_sum, xd);
-      if (is_sub) {
-        as_.Psubd(t_sum, xp);
-      } else {
-        as_.Paddd(t_sum, xp);
-      }
+      as_.Paddd(t_sum, xp);
       as_.Movdqa(t_ovf, xd);
       as_.Pxor(t_ovf, xp);
       as_.Movdqa(t_sat, xd);
       as_.Pxor(t_sat, t_sum);
-      if (!is_sub) {
-        as_.Pcmpeqd(xp, xp);
-        as_.Pxor(t_ovf, xp);
-        as_.Pand(t_ovf, t_sat);
-        as_.Psrld(xp, int8_t{1});
-      } else {
-        as_.Pand(t_ovf, t_sat);
-        as_.Pcmpeqd(xp, xp);
-        as_.Psrld(xp, int8_t{1});
-      }
+      as_.Pcmpeqd(xp, xp);
+      as_.Pxor(t_ovf, xp);
+      as_.Pand(t_ovf, t_sat);
+      as_.Psrld(xp, int8_t{1});
       as_.Psrad(t_ovf, int8_t{31});
       as_.Psrad(xd, int8_t{31});
       as_.Pxor(xd, xp);
       as_.Pxor(xd, t_sum);
       as_.Pand(xd, t_ovf);
       as_.Pxor(xd, t_sum);
+      if (!is_sub) {
+        as_.Movdqa(t_sat, xd);
+        as_.Pcmpeqd(t_sat, xp);
+        as_.Pandn(t_sat, corner);
+        as_.Psubd(xd, t_sat);
+      }
       as_.Movdqu({.base = Assembler::rbp, .disp = vd_off}, xd);
       return;
     }
