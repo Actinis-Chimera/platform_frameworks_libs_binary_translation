@@ -51270,6 +51270,20 @@ TEST_F(Arm64LiteTranslateRegionTest, Vec2SInactiveUpperLanesDoNotRaiseFlags) {
   EXPECT_EQ(LaneF(state_.cpu, 0, 2), 0.0f);
   EXPECT_EQ(LaneF(state_.cpu, 0, 3), 0.0f);
 
+  // FABD v0.2s, v1.2s, v2.2s with sNaN in inactive lane [2]
+  static const uint32_t kFabd2S[] = {0x2ea2d420u};
+  std::memset(&state_.cpu, 0, sizeof(state_.cpu));
+  StoreLanesToV(state_.cpu, 1, min_n);
+  StoreLanesToV(state_.cpu, 2, min_m);
+  std::memcpy(reinterpret_cast<uint8_t*>(&state_.cpu.v[2]) + 8, &snan, 4);
+  _mm_setcsr(saved_csr & ~0x3fu);
+  ASSERT_TRUE(Run(kFabd2S, ToGuestAddr(kFabd2S) + sizeof(kFabd2S)));
+  EXPECT_EQ(_mm_getcsr() & 0x3fu, 0u) << "FABD .2S upper lane sNaN leaked MXCSR flags";
+  EXPECT_EQ(LaneF(state_.cpu, 0, 0), 2.0f);
+  EXPECT_EQ(LaneF(state_.cpu, 0, 1), 2.0f);
+  EXPECT_EQ(LaneF(state_.cpu, 0, 2), 0.0f);
+  EXPECT_EQ(LaneF(state_.cpu, 0, 3), 0.0f);
+
   _mm_setcsr(saved_csr);
 }
 
