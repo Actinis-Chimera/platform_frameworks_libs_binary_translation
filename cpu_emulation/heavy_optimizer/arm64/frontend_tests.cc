@@ -31,6 +31,9 @@
 #include "berberis/base/arena_alloc.h"
 #include "berberis/decoder/arm64/decoder.h"
 #include "berberis/decoder/arm64/semantics_player.h"
+// region drion (#4090)
+#include "berberis/guest_os_primitives/guest_map_shadow.h"
+// endregion
 #include "berberis/guest_state/guest_addr.h"
 #include "berberis/guest_state/guest_state.h"
 #include "berberis/heavy_optimizer/arm64/heavy_optimize_region.h"
@@ -44,6 +47,38 @@
 namespace berberis {
 
 namespace {
+
+// region drion (#4090)
+// JIT bail-outs to kEntryInterpret (e.g. FP NaN guards) run InterpretBatch,
+// which checks GuestMapShadow::IsExecutable (#1723). Unit tests place guest
+// instruction buffers on the stack or in .rodata without mapping them through
+// GuestMapShadow, so mark the tested range executable before SetStop.
+class ScopedGuestExecutable {
+ public:
+  ScopedGuestExecutable(GuestAddr start, GuestAddr end)
+      : start_(start), size_(end > start ? static_cast<size_t>(end - start) : 4) {
+    if (start_ != 0) {
+      auto* shadow = GuestMapShadow::GetInstance();
+      if (!shadow->IsExecutable(start_, size_)) {
+        shadow->SetExecutable(start_, size_);
+        shadow_ = shadow;
+      }
+    }
+  }
+  ~ScopedGuestExecutable() {
+    if (shadow_ != nullptr) {
+      shadow_->ClearExecutable(start_, size_);
+    }
+  }
+  ScopedGuestExecutable(const ScopedGuestExecutable&) = delete;
+  ScopedGuestExecutable& operator=(const ScopedGuestExecutable&) = delete;
+
+ private:
+  GuestAddr start_;
+  size_t size_;
+  GuestMapShadow* shadow_ = nullptr;
+};
+// endregion
 
 // ARM64 instruction encoding helpers (same forms as the lite-translator tests).
 // MOVZ Xd, #imm16 (shift 0).
@@ -576,6 +611,9 @@ bool RunOneInstruction(ThreadState* state, GuestAddr stop_pc) {
   // SetStop then fails to install the stop and the dispatcher reaches the stale
   // entry -> berberis_HandleNoExec with a null guest thread. Clear any stale
   // entries for this test's PC window so SetStop sees the default state.
+  // region drion (#4090)
+  ScopedGuestExecutable exec_shadow(start_pc, stop_pc);
+  // endregion
   TranslationCache::GetInstance()->InvalidateGuestRange(start_pc, stop_pc + 4);
 
   ScopedExecRegion exec(&machine_code);
@@ -2108,6 +2146,9 @@ GuestAddr RunRegion(ThreadState* state,
   }
   // Clear any stale process-global TranslationCache entries for this PC window
   // so SetStop(end_pc) installs cleanly (see the note in RunOneInstruction).
+  // region drion (#4090)
+  ScopedGuestExecutable exec_shadow(ToGuestAddr(code), end_pc);
+  // endregion
   TranslationCache::GetInstance()->InvalidateGuestRange(ToGuestAddr(code), end_pc + 4);
   ScopedExecRegion exec(&mc);
   TestingRunGeneratedCode(state, exec.get(), end_pc);
