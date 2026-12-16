@@ -274,16 +274,31 @@ void LiteTranslator::FpNaNGuardSources(std::initializer_list<uint8_t> srcs,
                                        int lanes) {
   SimdRegister any = AllocTempSimdReg();
   SimdRegister x = AllocTempSimdReg();
+  SimdRegister exp = AllocTempSimdReg();
   Register mask = AllocTempReg();
   if (!success()) return;
+  // Integer NaN classification: abs(x) > exp_mask (FP32: 0x7F800000, FP64: 0x7FF0000000000000).
+  // Never executes FP comparisons, so inactive SIMD lanes cannot raise MXCSR.IOC.
+  as_.Pcmpeqd(exp, exp);
+  if (is_double) {
+    as_.Psrlq(exp, int8_t{53});
+    as_.Psllq(exp, int8_t{52});
+  } else {
+    as_.Psrld(exp, int8_t{24});
+    as_.Pslld(exp, int8_t{23});
+  }
   bool first = true;
   for (uint8_t src : srcs) {
     SimdRegister dst = first ? any : x;
     LoadVReg(dst, src);
     if (is_double) {
-      as_.Cmpunordpd(dst, dst);
+      as_.Psllq(dst, int8_t{1});
+      as_.Psrlq(dst, int8_t{1});
+      as_.Pcmpgtq(dst, exp);
     } else {
-      as_.Cmpunordps(dst, dst);
+      as_.Pslld(dst, int8_t{1});
+      as_.Psrld(dst, int8_t{1});
+      as_.Pcmpgtd(dst, exp);
     }
     if (!first) as_.Por(any, x);
     first = false;
@@ -298,19 +313,30 @@ void LiteTranslator::FpNaNGuardSources(std::initializer_list<uint8_t> srcs,
   as_.Jcc(Assembler::Condition::kNotZero, *exit);
   recovery_exits_.push_back(
       {exit, GetInsnAddr(), ModifiedMappedRegs(), fp_dirty_, /*interpret=*/true});
+  FreeTempRegs();
 }
 
 void LiteTranslator::FpNaNGuardResult(uint8_t rd, bool is_double) {
+  FreeTempRegs();
   SimdRegister x = AllocTempSimdReg();
-  SimdRegister t2 = AllocTempSimdReg();  // for the stub only
+  SimdRegister t2 = AllocTempSimdReg();  // exp mask here, and scratch for the stub
   Register mask = AllocTempReg();
   if (!success()) return;
   LoadVReg(x, rd);
+  as_.Pcmpeqd(t2, t2);
   if (is_double) {
-    as_.Cmpunordpd(x, x);
+    as_.Psrlq(t2, int8_t{53});
+    as_.Psllq(t2, int8_t{52});
+    as_.Psllq(x, int8_t{1});
+    as_.Psrlq(x, int8_t{1});
+    as_.Pcmpgtq(x, t2);
     as_.Movmskpd(mask, x);
   } else {
-    as_.Cmpunordps(x, x);
+    as_.Psrld(t2, int8_t{24});
+    as_.Pslld(t2, int8_t{23});
+    as_.Pslld(x, int8_t{1});
+    as_.Psrld(x, int8_t{1});
+    as_.Pcmpgtd(x, t2);
     as_.Movmskps(mask, x);
   }
   as_.Testl(mask, mask);
