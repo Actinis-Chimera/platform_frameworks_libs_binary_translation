@@ -163,6 +163,112 @@ void LiteTranslator::EmitRecoveryExits() {
   nan_sign_fixes_.clear();
 }
 
+void LiteTranslator::EmitRoundTiesAway(SimdRegister val,
+                                       bool is_double,
+                                       bool is_vector,
+                                       bool raise_inexact) {
+  // Round to nearest integer, ties away from zero, independent of host MXCSR
+  // rounding mode. FRINTA suppresses IXC (imm=0x0B: RZ|SAE); FCVTAS/FCVTAU
+  // raise IXC when fractional (imm=0x03: RZ):
+  //   t = trunc(x)                      (ROUND imm=0x03 or 0x0B)
+  //   gate = (|x| < 2^23 or 2^52)
+  //   frac = (x & gate) - (t & gate)    (exact in all 4 rounding modes, no IOC on Inf)
+  //   cmp = (|frac| > pred(0.5))        (integer compare: |frac| >= 0.5, zero FP flags)
+  //   step = (1.0 & cmp) | (sign(t) & gate)
+  //   result = t + step                 (exact integer add in all 4 rounding modes)
+  const int8_t round_imm = raise_inexact ? int8_t{0x03} : int8_t{0x0B};
+  SimdRegister t = AllocTempSimdReg();
+  SimdRegister gate = AllocTempSimdReg();
+  SimdRegister tmp = AllocTempSimdReg();
+  Register gp = AllocTempReg();
+  if (!success()) return;
+  as_.Movdqa(t, val);
+  if (is_double) {
+    if (is_vector) {
+      as_.Roundpd(t, t, round_imm);
+    } else {
+      as_.Roundsd(t, t, round_imm);
+    }
+    as_.Movdqa(tmp, val);
+    as_.Psllq(tmp, int8_t{1});
+    as_.Psrlq(tmp, int8_t{1});
+    as_.Movq(gp, static_cast<int64_t>(0x4330000000000000LL));
+    as_.Movq(gate, gp);
+    if (is_vector) as_.Pshufd(gate, gate, static_cast<int8_t>(0x44));
+    as_.Pcmpgtq(gate, tmp);
+    as_.Movdqa(tmp, t);
+    as_.Pand(tmp, gate);
+    as_.Pand(val, gate);
+    if (is_vector) {
+      as_.Subpd(val, tmp);
+    } else {
+      as_.Subsd(val, tmp);
+    }
+    as_.Psllq(val, int8_t{1});
+    as_.Psrlq(val, int8_t{1});
+    as_.Movq(gp, static_cast<int64_t>(0x3FDFFFFFFFFFFFFFLL));
+    as_.Movq(tmp, gp);
+    if (is_vector) as_.Pshufd(tmp, tmp, static_cast<int8_t>(0x44));
+    as_.Pcmpgtq(val, tmp);
+    as_.Movq(gp, static_cast<int64_t>(0x3FF0000000000000LL));
+    as_.Movq(tmp, gp);
+    if (is_vector) as_.Pshufd(tmp, tmp, static_cast<int8_t>(0x44));
+    as_.Pand(val, tmp);
+    as_.Movdqa(tmp, t);
+    as_.Psrlq(tmp, int8_t{63});
+    as_.Psllq(tmp, int8_t{63});
+    as_.Pand(tmp, gate);
+    as_.Por(val, tmp);
+    if (is_vector) {
+      as_.Addpd(t, val);
+    } else {
+      as_.Addsd(t, val);
+    }
+  } else {
+    if (is_vector) {
+      as_.Roundps(t, t, round_imm);
+    } else {
+      as_.Roundss(t, t, round_imm);
+    }
+    as_.Movdqa(tmp, val);
+    as_.Pslld(tmp, int8_t{1});
+    as_.Psrld(tmp, int8_t{1});
+    as_.Movl(gp, int32_t{0x4B000000});
+    as_.Movd(gate, gp);
+    if (is_vector) as_.Pshufd(gate, gate, static_cast<int8_t>(0x00));
+    as_.Pcmpgtd(gate, tmp);
+    as_.Movdqa(tmp, t);
+    as_.Pand(tmp, gate);
+    as_.Pand(val, gate);
+    if (is_vector) {
+      as_.Subps(val, tmp);
+    } else {
+      as_.Subss(val, tmp);
+    }
+    as_.Pslld(val, int8_t{1});
+    as_.Psrld(val, int8_t{1});
+    as_.Movl(gp, int32_t{0x3EFFFFFF});
+    as_.Movd(tmp, gp);
+    if (is_vector) as_.Pshufd(tmp, tmp, static_cast<int8_t>(0x00));
+    as_.Pcmpgtd(val, tmp);
+    as_.Movl(gp, int32_t{0x3F800000});
+    as_.Movd(tmp, gp);
+    if (is_vector) as_.Pshufd(tmp, tmp, static_cast<int8_t>(0x00));
+    as_.Pand(val, tmp);
+    as_.Movdqa(tmp, t);
+    as_.Psrld(tmp, int8_t{31});
+    as_.Pslld(tmp, int8_t{31});
+    as_.Pand(tmp, gate);
+    as_.Por(val, tmp);
+    if (is_vector) {
+      as_.Addps(t, val);
+    } else {
+      as_.Addss(t, val);
+    }
+  }
+  as_.Movdqa(val, t);
+}
+
 void LiteTranslator::FpNaNGuardSources(std::initializer_list<uint8_t> srcs,
                                        bool is_double,
                                        int lanes) {
