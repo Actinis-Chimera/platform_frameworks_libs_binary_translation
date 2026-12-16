@@ -1560,6 +1560,10 @@
           if (!success()) { return; }
           LoadVReg(xn, args.rn);
           LoadVReg(xm, args.rm);
+          if (!args.q) {
+            as_.Pshufd(xn, xn, static_cast<int8_t>(0x44));
+            as_.Pshufd(xm, xm, static_cast<int8_t>(0x44));
+          }
           if (is_double) as_.Subpd(xn, xm);
           else           as_.Subps(xn, xm);
           as_.Pcmpeqd(mask, mask);
