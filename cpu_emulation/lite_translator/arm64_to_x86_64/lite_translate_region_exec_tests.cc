@@ -31,6 +31,9 @@
 #include <xmmintrin.h>
 
 #include "berberis/assembler/machine_code.h"
+// region drion (#4090)
+#include "berberis/guest_os_primitives/guest_map_shadow.h"
+// endregion
 #include "berberis/guest_state/guest_addr.h"
 #include "berberis/guest_state/guest_state.h"
 #include "berberis/interpreter/arm64/interpreter.h"
@@ -47,6 +50,42 @@ namespace berberis {
 namespace intrinsics {
 void InitState() {}
 }  // namespace intrinsics
+
+// region drion (#4090)
+namespace {
+
+// JIT bail-outs to kEntryInterpret (e.g. FP NaN guards) run InterpretBatch,
+// which checks GuestMapShadow::IsExecutable (#1723). Unit tests place guest
+// instruction buffers on the stack or in .rodata without mapping them through
+// GuestMapShadow, so mark the tested range executable before SetStop.
+class ScopedGuestExecutable {
+ public:
+  ScopedGuestExecutable(GuestAddr start, GuestAddr end)
+      : start_(start), size_(end > start ? static_cast<size_t>(end - start) : 4) {
+    if (start_ != 0) {
+      auto* shadow = GuestMapShadow::GetInstance();
+      if (!shadow->IsExecutable(start_, size_)) {
+        shadow->SetExecutable(start_, size_);
+        shadow_ = shadow;
+      }
+    }
+  }
+  ~ScopedGuestExecutable() {
+    if (shadow_ != nullptr) {
+      shadow_->ClearExecutable(start_, size_);
+    }
+  }
+  ScopedGuestExecutable(const ScopedGuestExecutable&) = delete;
+  ScopedGuestExecutable& operator=(const ScopedGuestExecutable&) = delete;
+
+ private:
+  GuestAddr start_;
+  size_t size_;
+  GuestMapShadow* shadow_ = nullptr;
+};
+
+}  // namespace
+// endregion
 
 namespace {
 
@@ -402,6 +441,9 @@ class Arm64LiteTranslateRegionTest : public ::testing::Test {
 
     // Install via CodePool so Jmp32 relocations to entry points are reachable.
     HostCodeAddr host_code = GetDefaultCodePoolInstance()->Add(&machine_code);
+    // region drion (#4090)
+    ScopedGuestExecutable exec_shadow(state_.cpu.insn_addr, code_end);
+    // endregion
     TestingRunGeneratedCode(&state_, AsHostCode(host_code), expected_stop_addr);
 
     EXPECT_EQ(state_.cpu.insn_addr, expected_stop_addr);
@@ -425,6 +467,9 @@ class Arm64LiteTranslateRegionTest : public ::testing::Test {
       return false;
     }
     HostCodeAddr host_code = GetDefaultCodePoolInstance()->Add(&machine_code);
+    // region drion (#4090)
+    ScopedGuestExecutable exec_shadow(start, code_end);
+    // endregion
     TestingRunGeneratedCode(&state_, AsHostCode(host_code), expected_stop_addr);
     EXPECT_EQ(state_.cpu.insn_addr, expected_stop_addr);
     return true;
@@ -874,6 +919,9 @@ TEST_F(Arm64LiteTranslateRegionTest, FpMinMaxSignedZero) {
     if (ok && stop == start + 4) {
       HostCodeAddr hc = GetDefaultCodePoolInstance()->Add(&mc);
       state_.cpu.insn_addr = start;
+      // region drion (#4090)
+      ScopedGuestExecutable exec_shadow(start, stop);
+      // endregion
       TestingRunGeneratedCode(&state_, AsHostCode(hc), stop);
       EXPECT_EQ(u(got0()), u(c.exp)) << c.name << " JIT a=" << c.a << " b=" << c.b
                                      << " exp_bits=0x" << std::hex << u(c.exp) << " got_bits=0x"
@@ -2884,6 +2932,9 @@ TEST_F(Arm64LiteTranslateRegionTest, IntegerRegMapDifferentialFuzz) {
         start, &mc, LiteTranslateParams{.end_pc = code_end, .allow_dispatch = false});
     if (!ok || stop > code_end || stop == start) continue;
     HostCodeAddr hc = GetDefaultCodePoolInstance()->Add(&mc);
+    // region drion (#4090)
+    ScopedGuestExecutable exec_shadow(start, code_end);
+    // endregion
     TestingRunGeneratedCode(&state_, AsHostCode(hc), stop);
     uint64_t jit_x[31];
     for (int i = 0; i < 31; i++) jit_x[i] = state_.cpu.x[i];
@@ -3890,6 +3941,9 @@ TEST_F(Arm64LiteTranslateRegionTest, ScalarFpDifferentialFuzz) {
         start, &mc, LiteTranslateParams{.end_pc = code_end, .allow_dispatch = false});
     if (!ok || stop > code_end || stop == start) continue;
     HostCodeAddr hc = GetDefaultCodePoolInstance()->Add(&mc);
+    // region drion (#4090)
+    ScopedGuestExecutable exec_shadow(start, code_end);
+    // endregion
     TestingRunGeneratedCode(&state_, AsHostCode(hc), stop);
     uint64_t jit_x[31];
     unsigned __int128 jit_v[32];
@@ -4090,6 +4144,9 @@ TEST_F(Arm64LiteTranslateRegionTest, IntegerAddrRegMapDifferentialFuzz) {
         start, &mc, LiteTranslateParams{.end_pc = code_end, .allow_dispatch = false});
     if (!ok || stop > code_end || stop == start) continue;
     HostCodeAddr hc = GetDefaultCodePoolInstance()->Add(&mc);
+    // region drion (#4090)
+    ScopedGuestExecutable exec_shadow(start, code_end);
+    // endregion
     TestingRunGeneratedCode(&state_, AsHostCode(hc), stop);
     uint64_t jit_x[31];
     for (int i = 0; i < 31; i++) jit_x[i] = state_.cpu.x[i];
@@ -4184,6 +4241,9 @@ TEST_F(Arm64LiteTranslateRegionTest, RevAndDupGeneralDifferentialFuzz) {
         start, &mc, LiteTranslateParams{.end_pc = code_end, .allow_dispatch = false});
     if (!ok || stop > code_end || stop == start) continue;
     HostCodeAddr hc = GetDefaultCodePoolInstance()->Add(&mc);
+    // region drion (#4090)
+    ScopedGuestExecutable exec_shadow(start, code_end);
+    // endregion
     TestingRunGeneratedCode(&state_, AsHostCode(hc), stop);
     uint64_t jit_x[31];
     unsigned __int128 jit_v[32];
@@ -4353,6 +4413,9 @@ TEST_F(Arm64LiteTranslateRegionTest, GpLoadStoreWritebackDifferentialFuzz) {
         start, &mc, LiteTranslateParams{.end_pc = code_end, .allow_dispatch = false});
     if (!ok || stop > code_end || stop == start) continue;
     HostCodeAddr hc = GetDefaultCodePoolInstance()->Add(&mc);
+    // region drion (#4090)
+    ScopedGuestExecutable exec_shadow(start, code_end);
+    // endregion
     TestingRunGeneratedCode(&state_, AsHostCode(hc), stop);
     uint64_t jit_x[31];
     for (int i = 0; i < 31; i++) jit_x[i] = state_.cpu.x[i];
@@ -48930,6 +48993,9 @@ class Arm64RegMappingDifferentialTest : public ::testing::Test {
   static void RunJit(ThreadState* state, const uint32_t* code, size_t n) {
     GuestAddr start = ToGuestAddr(code);
     GuestAddr end = start + n * 4;
+    // region drion (#4090)
+    ScopedGuestExecutable exec_shadow(start, end);
+    // endregion
     state->cpu.insn_addr = start;
     int guard = 0;
     while (state->cpu.insn_addr < end && guard++ < 100000) {
