@@ -3504,13 +3504,10 @@ class Interpreter {
     switch (args.op) {
       case Op::kScvtf: {
         // Signed integer -> FP, divided by 2^fbits
-        int64_t int_val;
-        if (args.sf) {
-          int_val = static_cast<int64_t>(state_->cpu.x[args.rn]);
-        } else {
-          int_val = static_cast<int64_t>(static_cast<int32_t>(
-              static_cast<uint32_t>(state_->cpu.x[args.rn])));
-        }
+        uint64_t raw = (args.rn < 31) ? state_->cpu.x[args.rn] : 0;
+        int64_t int_val = args.sf
+                              ? static_cast<int64_t>(raw)
+                              : static_cast<int64_t>(static_cast<int32_t>(static_cast<uint32_t>(raw)));
         state_->cpu.v[args.rd] = 0;
         // Convert (one rounding), then scale by 2^-fbits (exact: fbits <= 64 can't underflow).
         if (args.ftype == 0b00) {
@@ -3532,12 +3529,8 @@ class Interpreter {
       }
       case Op::kUcvtf: {
         // Unsigned integer -> FP, divided by 2^fbits
-        uint64_t uint_val;
-        if (args.sf) {
-          uint_val = state_->cpu.x[args.rn];
-        } else {
-          uint_val = static_cast<uint32_t>(state_->cpu.x[args.rn]);
-        }
+        uint64_t raw = (args.rn < 31) ? state_->cpu.x[args.rn] : 0;
+        uint64_t uint_val = args.sf ? raw : static_cast<uint32_t>(raw);
         state_->cpu.v[args.rd] = 0;
         if (args.ftype == 0b00) {
           float result = std::ldexp(static_cast<float>(uint_val), -args.fbits);
@@ -3566,7 +3559,9 @@ class Interpreter {
             // Classify before widening to double so CVTSS2SD cannot raise MXCSR.DE.
             state_->cpu.emulated_fpsr |=
                 (state_->cpu.cached_fpcr & (1u << 24)) ? (1u << 7) : (1u << 4);
-            state_->cpu.x[args.rd] = 0;
+            if (args.rd < 31) {
+              state_->cpu.x[args.rd] = 0;
+            }
             break;
           }
           fp_val = static_cast<double>(f);
@@ -3580,12 +3575,17 @@ class Interpreter {
             // |d| < 2^-1022 and fbits <= 64 => |d * 2^fbits| < 1; truncates to 0.
             state_->cpu.emulated_fpsr |=
                 (state_->cpu.cached_fpcr & (1u << 24)) ? (1u << 7) : (1u << 4);
-            state_->cpu.x[args.rd] = 0;
+            if (args.rd < 31) {
+              state_->cpu.x[args.rd] = 0;
+            }
             break;
           }
         }
-        state_->cpu.x[args.rd] =
+        uint64_t result =
             FpToFixed(fp_val, args.sf ? 64 : 32, args.fbits, is_unsigned, FpRound::kZero);
+        if (args.rd < 31) {
+          state_->cpu.x[args.rd] = result;
+        }
         break;
       }
     }

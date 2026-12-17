@@ -51508,6 +51508,73 @@ TEST_F(Arm64LiteTranslateRegionTest, InterpreterAdvSimdScalarSubnormalFpsr) {
   _mm_setcsr(saved_csr);
 }
 
+TEST_F(Arm64LiteTranslateRegionTest, InterpreterFpFixedPointZeroRegister) {
+  const uint32_t saved_csr = _mm_getcsr();
+  constexpr uint16_t kFlags = CPUState::kFlagZero | CPUState::kFlagCarry;
+  constexpr uint64_t kSp = 0x123456789abcdef0ULL;
+  constexpr uint32_t kPosSub32 = 0x00000001u;
+  constexpr uint64_t kPosSub64 = 0x0000000000000001ULL;
+  constexpr uint32_t kOnePointFive32 = 0x3fc00000u;  // 1.5f
+  constexpr uint64_t kOnePointFive64 = 0x3ff8000000000000ULL;  // 1.5
+
+  // FCVTZU/FCVTZS with XZR/WZR destination must discard the integer result
+  // without clobbering CPUState fields past x[30] (flags/NZCV, FPCR), while
+  // still updating FPSR exception flags.
+  auto check_fcvt_zr = [&](uint32_t insn, uint64_t in_bits, bool is_double, bool fz,
+                           uint32_t exp_fpsr) {
+    std::memset(&state_.cpu, 0, sizeof(state_.cpu));
+    state_.cpu.sp = kSp;
+    state_.cpu.flags = kFlags;
+    state_.cpu.cached_fpcr = fz ? (1u << 24) : 0u;
+    std::memcpy(&state_.cpu.v[1], &in_bits, is_double ? 8 : 4);
+    _mm_setcsr((saved_csr & ~0x807fu) | (fz ? 0x8040u : 0u));
+    Interpret(insn);
+    Interpret(0x9a9f17e2u);  // cset x2, eq (csinc x2, xzr, xzr, ne)
+    Interpret(0xd53b4420u);  // mrs x0, fpsr
+    EXPECT_EQ(state_.cpu.sp, kSp);
+    EXPECT_EQ(state_.cpu.flags, kFlags);
+    EXPECT_EQ(state_.cpu.cached_fpcr, fz ? (1u << 24) : 0u);
+    EXPECT_EQ(state_.cpu.x[2], 1u);
+    EXPECT_EQ(static_cast<uint32_t>(state_.cpu.x[0]) & 0x9fu, exp_fpsr);
+  };
+
+  for (bool fz : {false, true}) {
+    const uint32_t sub_fpsr = fz ? 0x80u : 0x10u;
+    // Subnormal S/D paths
+    check_fcvt_zr(0x9e19003fu, kPosSub32, false, fz, sub_fpsr);  // fcvtzu xzr, s1, #64
+    check_fcvt_zr(0x1e18803fu, kPosSub32, false, fz, sub_fpsr);  // fcvtzs wzr, s1, #32
+    check_fcvt_zr(0x9e58003fu, kPosSub64, true, fz, sub_fpsr);   // fcvtzs xzr, d1, #64
+    check_fcvt_zr(0x1e59fc3fu, kPosSub64, true, fz, sub_fpsr);   // fcvtzu wzr, d1, #1
+    // Normal non-subnormal paths (1.5 * 2^1 = 3.0 exact -> FPSR=0; 1.5 * 2^64 -> overflow -> IOC)
+    check_fcvt_zr(0x9e19003fu, kOnePointFive32, false, fz, 0x01u);  // fcvtzu xzr, s1, #64 (IOC)
+    check_fcvt_zr(0x1e59fc3fu, kOnePointFive64, true, fz, 0x00u);   // fcvtzu wzr, d1, #1 (exact)
+  }
+
+  // SCVTF/UCVTF with XZR/WZR source must read 0 instead of reading past x[30].
+  for (uint32_t insn : {
+           0x9e02ffe1u,  // scvtf s1, xzr, #1
+           0x1e03ffe1u,  // ucvtf s1, wzr, #1
+           0x9e42ffe1u,  // scvtf d1, xzr, #1
+           0x1e43ffe1u,  // ucvtf d1, wzr, #1
+           0x9ec2ffe1u,  // scvtf h1, xzr, #1
+           0x1ec3ffe1u,  // ucvtf h1, wzr, #1
+       }) {
+    std::memset(&state_.cpu, 0, sizeof(state_.cpu));
+    state_.cpu.sp = kSp;
+    state_.cpu.flags = kFlags;
+    state_.cpu.cached_fpcr = (1u << 24);
+    state_.cpu.v[1] = ~__uint128_t{0};
+    _mm_setcsr((saved_csr & ~0x807fu) | 0x8040u);
+    Interpret(insn);
+    EXPECT_EQ(state_.cpu.v[1], __uint128_t{0});
+    EXPECT_EQ(state_.cpu.sp, kSp);
+    EXPECT_EQ(state_.cpu.flags, kFlags);
+    EXPECT_EQ(state_.cpu.cached_fpcr, (1u << 24));
+  }
+
+  _mm_setcsr(saved_csr);
+}
+
 }  // namespace
 
 }  // namespace berberis
