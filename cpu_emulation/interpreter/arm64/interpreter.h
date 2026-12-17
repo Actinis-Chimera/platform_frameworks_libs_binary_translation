@@ -3553,42 +3553,39 @@ class Interpreter {
         }
         break;
       }
-      case Op::kFcvtzs: {
-        // FP -> signed fixed-point, multiplied by 2^fbits, round toward zero
-        double fp_val;
-        if (args.ftype == 0b00) {
-          float f;
-          memcpy(&f, &state_->cpu.v[args.rn], 4);
-          f = FpFlushIfDenormal(f);
-          fp_val = static_cast<double>(f);
-        } else if (args.ftype == 0b11) {
-          uint16_t h; memcpy(&h, &state_->cpu.v[args.rn], 2);
-          fp_val = static_cast<double>(FpHalfToSingle(h));  // exact fp16 widen
-        } else {
-          memcpy(&fp_val, &state_->cpu.v[args.rn], 8);
-          fp_val = FpFlushIfDenormal(fp_val);
-        }
-        state_->cpu.x[args.rd] =
-            FpToFixed(fp_val, args.sf ? 64 : 32, args.fbits, false, FpRound::kZero);
-        break;
-      }
+      case Op::kFcvtzs:
       case Op::kFcvtzu: {
-        // FP -> unsigned fixed-point, multiplied by 2^fbits, round toward zero
+        // FP -> signed/unsigned fixed-point, multiplied by 2^fbits, round toward zero.
+        const bool is_unsigned = (args.op == Op::kFcvtzu);
         double fp_val;
         if (args.ftype == 0b00) {
           float f;
           memcpy(&f, &state_->cpu.v[args.rn], 4);
-          f = FpFlushIfDenormal(f);
+          if (FpIsSubnormalBits(f)) {
+            // |f| < 2^-126 and fbits <= 64 => |f * 2^fbits| < 1; truncates to 0.
+            // Classify before widening to double so CVTSS2SD cannot raise MXCSR.DE.
+            state_->cpu.emulated_fpsr |=
+                (state_->cpu.cached_fpcr & (1u << 24)) ? (1u << 7) : (1u << 4);
+            state_->cpu.x[args.rd] = 0;
+            break;
+          }
           fp_val = static_cast<double>(f);
         } else if (args.ftype == 0b11) {
-          uint16_t h; memcpy(&h, &state_->cpu.v[args.rn], 2);
+          uint16_t h;
+          memcpy(&h, &state_->cpu.v[args.rn], 2);
           fp_val = static_cast<double>(FpHalfToSingle(h));  // exact fp16 widen
         } else {
           memcpy(&fp_val, &state_->cpu.v[args.rn], 8);
-          fp_val = FpFlushIfDenormal(fp_val);
+          if (FpIsSubnormalBits(fp_val)) {
+            // |d| < 2^-1022 and fbits <= 64 => |d * 2^fbits| < 1; truncates to 0.
+            state_->cpu.emulated_fpsr |=
+                (state_->cpu.cached_fpcr & (1u << 24)) ? (1u << 7) : (1u << 4);
+            state_->cpu.x[args.rd] = 0;
+            break;
+          }
         }
         state_->cpu.x[args.rd] =
-            FpToFixed(fp_val, args.sf ? 64 : 32, args.fbits, true, FpRound::kZero);
+            FpToFixed(fp_val, args.sf ? 64 : 32, args.fbits, is_unsigned, FpRound::kZero);
         break;
       }
     }
@@ -9730,7 +9727,8 @@ class Interpreter {
   F FpProcessNaNs(std::initializer_list<F> ops) {
     using U = FpBitsOf<F>;
     constexpr U kQuiet = U{1} << (sizeof(F) == 4 ? 22 : 51);
-    constexpr U kDefault = sizeof(F) == 4 ? U{0x7fc00000} : U{0x7ff8} << 48;
+    constexpr U kDefault =
+        static_cast<U>(sizeof(F) == 4 ? uint64_t{0x7fc00000} : (uint64_t{0x7ff8} << 48));
     U out = kDefault;
     bool have = false;
     for (F x : ops) {
@@ -9859,7 +9857,7 @@ class Interpreter {
   static bool FpIsSignalingNaN(F x) {
     if (!FpIsNaNBits(x)) return false;
     using U = FpBitsOf<F>;
-    constexpr U kQuiet = sizeof(F) == 4 ? U{1} << 22 : U{1} << 51;
+    constexpr U kQuiet = U{1} << (sizeof(F) == 4 ? 22 : 51);
     return (std::bit_cast<U>(x) & kQuiet) == 0;
   }
 
@@ -10007,17 +10005,22 @@ class Interpreter {
       return 0;
     }
     uint64_t mask = bits == 64 ? ~uint64_t{0} : (uint64_t{1} << bits) - 1;
-    if (std::isinf(v)) {
+    if (FpIsInfBits(v)) {
       state_->cpu.emulated_fpsr |= 1u;  // IOC
-      if (is_unsigned) return v < 0.0 ? 0 : mask;
-      return v < 0.0 ? ((mask >> 1) + 1) : (mask >> 1);
+      const bool neg = (std::bit_cast<uint64_t>(v) >> 63) != 0;
+      if (is_unsigned) return neg ? 0 : mask;
+      return neg ? ((mask >> 1) + 1) : (mask >> 1);
+    }
+    if (FpIsZeroBits(v)) {
+      return 0;
     }
     int exp = 0;
     std::frexp(v, &exp);
-    if (v != 0.0 && exp + fbits > 128) {
+    if (exp + fbits > 128) {
       state_->cpu.emulated_fpsr |= 1u;  // IOC
-      if (is_unsigned) return v < 0.0 ? 0 : mask;
-      return v < 0.0 ? ((mask >> 1) + 1) : (mask >> 1);
+      const bool neg = (std::bit_cast<uint64_t>(v) >> 63) != 0;
+      if (is_unsigned) return neg ? 0 : mask;
+      return neg ? ((mask >> 1) + 1) : (mask >> 1);
     }
     return FpToInt(std::ldexp(v, fbits), bits, is_unsigned, r);
   }

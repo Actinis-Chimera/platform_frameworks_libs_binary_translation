@@ -51452,6 +51452,59 @@ TEST_F(Arm64LiteTranslateRegionTest, InterpreterAdvSimdScalarSubnormalFpsr) {
   EXPECT_EQ(run_d(0x5ee0c820u, kPosSub64, false), std::make_pair(~uint64_t{0}, 0x00u));
   EXPECT_EQ(run_d(0x5ee0d820u, kNegSub64, true), std::make_pair(~uint64_t{0}, 0x80u));
 
+  // Fixed-point FCVTZS/FCVTZU S/D #fbits: subnormals must not raise spurious IDC
+  // when FZ=0 (expected IXC=0x10), must raise IDC=0x80 when FZ=1, and must preserve
+  // pre-existing FPSR bits (QC | DZC). Min-normal control also has no IDC.
+  auto run_fixed_s = [&](uint32_t insn, uint32_t in_bits, bool fz, uint32_t init_fpsr) {
+    std::memset(&state_.cpu, 0, sizeof(state_.cpu));
+    state_.cpu.cached_fpcr = fz ? (1u << 24) : 0u;
+    state_.cpu.emulated_fpsr = init_fpsr;
+    std::memcpy(&state_.cpu.v[1], &in_bits, 4);
+    _mm_setcsr((saved_csr & ~0x807fu) | (fz ? 0x8040u : 0u));
+    Interpret(insn);
+    Interpret(0xd53b4420u);  // mrs x0, fpsr
+    return std::make_pair(state_.cpu.x[3], static_cast<uint32_t>(state_.cpu.x[0]));
+  };
+  auto run_fixed_d = [&](uint32_t insn, uint64_t in_bits, bool fz, uint32_t init_fpsr) {
+    std::memset(&state_.cpu, 0, sizeof(state_.cpu));
+    state_.cpu.cached_fpcr = fz ? (1u << 24) : 0u;
+    state_.cpu.emulated_fpsr = init_fpsr;
+    std::memcpy(&state_.cpu.v[1], &in_bits, 8);
+    _mm_setcsr((saved_csr & ~0x807fu) | (fz ? 0x8040u : 0u));
+    Interpret(insn);
+    Interpret(0xd53b4420u);  // mrs x0, fpsr
+    return std::make_pair(state_.cpu.x[3], static_cast<uint32_t>(state_.cpu.x[0]));
+  };
+  constexpr uint32_t kInitFpsr = 0x08000002u;  // QC | DZC
+  for (uint32_t init : {0u, kInitFpsr}) {
+    for (bool fz : {false, true}) {
+      const uint32_t exp_flags = init | (fz ? 0x80u : 0x10u);
+      for (uint32_t bits : {kPosSub32, kNegSub32}) {
+        // fcvtzu x3, s1, #64 / fcvtzs x3, s1, #64 / fcvtzu w3, s1, #32
+        for (uint32_t insn : {0x9e190023u, 0x9e180023u, 0x1e198023u}) {
+          auto [res, fpsr] = run_fixed_s(insn, bits, fz, init);
+          EXPECT_EQ(res, 0u);
+          EXPECT_EQ(fpsr & 0x0800009fu, exp_flags);
+        }
+      }
+      for (uint64_t bits : {kPosSub64, kNegSub64}) {
+        // fcvtzs x3, d1, #64 / fcvtzu x3, d1, #64 / fcvtzs w3, d1, #32
+        for (uint32_t insn : {0x9e580023u, 0x9e590023u, 0x1e588023u}) {
+          auto [res, fpsr] = run_fixed_d(insn, bits, fz, init);
+          EXPECT_EQ(res, 0u);
+          EXPECT_EQ(fpsr & 0x0800009fu, exp_flags);
+        }
+      }
+    }
+  }
+  // Min-normal controls (|x * 2^64| < 1 -> 0, IXC only, no IDC).
+  auto [s_norm_res, s_norm_fpsr] = run_fixed_s(0x9e190023u, 0x00800000u, false, 0u);
+  EXPECT_EQ(s_norm_res, 0u);
+  EXPECT_EQ(s_norm_fpsr & 0x9fu, 0x10u);
+  auto [d_norm_res, d_norm_fpsr] = run_fixed_d(0x9e580023u, 0x0010000000000000ULL, false, 0u);
+  EXPECT_EQ(d_norm_res, 0u);
+  EXPECT_EQ(d_norm_fpsr & 0x9fu, 0x10u);
+
   _mm_setcsr(saved_csr);
 }
 
