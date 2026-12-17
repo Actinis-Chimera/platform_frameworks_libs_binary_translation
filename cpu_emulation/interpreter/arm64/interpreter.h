@@ -9699,7 +9699,28 @@ class Interpreter {
 
   template <typename F>
   static bool FpIsQuietNaN(F x) {
-    return x != x && (std::bit_cast<FpBitsOf<F>>(x) >> (sizeof(F) == 4 ? 22 : 51)) & 1;
+    return FpIsNaNBits(x) &&
+           (((std::bit_cast<FpBitsOf<F>>(x) >> (sizeof(F) == 4 ? 22 : 51)) & 1) != 0);
+  }
+
+  template <typename F>
+  static bool FpIsZeroBits(F x) {
+    using U = FpBitsOf<F>;
+    constexpr U kAbsMask = (U{1} << (sizeof(F) * 8 - 1)) - 1;
+    U u = std::bit_cast<U>(x);
+    asm volatile("" : "+r"(u));
+    return (u & kAbsMask) == 0;
+  }
+
+  template <typename F>
+  static bool FpIsInfBits(F x) {
+    using U = FpBitsOf<F>;
+    constexpr int kFracBits = sizeof(F) == 4 ? 23 : 52;
+    constexpr U kExp = (sizeof(F) == 4 ? U{0xff} : U{0x7ff}) << kFracBits;
+    constexpr U kAbsMask = (U{1} << (sizeof(F) * 8 - 1)) - 1;
+    U u = std::bit_cast<U>(x);
+    asm volatile("" : "+r"(u));
+    return (u & kAbsMask) == kExp;
   }
 
   // Arm ARM FPProcessNaNs: the first signalling NaN operand (quieted, IOC), else the first quiet
@@ -9750,18 +9771,23 @@ class Interpreter {
   }
 
   // A host result `r` of an operation on `ops`, with Arm's NaN result if it is a NaN.
+  // Uses bit-level NaN classification so exact subnormal results under FPCR.FZ=0
+  // never execute UCOMISS/UCOMISD and raise spurious MXCSR.DE (-> FPSR.IDC).
   template <typename F>
   F FpNaNResult(F r, std::initializer_list<F> ops) {
-    return r == r ? r : FpProcessNaNs(ops);
+    return !FpIsNaNBits(r) ? r : FpProcessNaNs(ops);
   }
 
   // Arm ARM FPMulAdd: addend + op1*op2 with one rounding. (Inf*0)+qNaN is the default NaN.
   template <typename F>
   F FpMulAdd(F addend, F op1, F op2) {
     F r = std::fma(op1, op2, addend);
-    if (r == r) return r;
-    bool inf_times_zero = (std::isinf(op1) && op2 == F{0}) || (op1 == F{0} && std::isinf(op2));
-    if (FpIsQuietNaN(addend) && inf_times_zero && op1 == op1 && op2 == op2) {
+    if (!FpIsNaNBits(r)) return r;
+    const bool fz = (state_->cpu.cached_fpcr & (1u << 24)) != 0;
+    auto is_zero = [fz](F v) { return FpIsZeroBits(v) || (fz && FpIsSubnormalBits(v)); };
+    bool inf_times_zero =
+        (FpIsInfBits(op1) && is_zero(op2)) || (is_zero(op1) && FpIsInfBits(op2));
+    if (FpIsQuietNaN(addend) && inf_times_zero && !FpIsNaNBits(op1) && !FpIsNaNBits(op2)) {
       state_->cpu.emulated_fpsr |= 1u;  // IOC
       return FpProcessNaNs<F>({});
     }
@@ -9808,6 +9834,7 @@ class Interpreter {
     constexpr int kFracBits = sizeof(F) == 4 ? 23 : 52;
     constexpr U kExp = (sizeof(F) == 4 ? U{0xff} : U{0x7ff}) << kFracBits;
     U u = std::bit_cast<U>(x);
+    asm volatile("" : "+r"(u));
     return !(u & kExp) && (u & ((U{1} << kFracBits) - 1));
   }
 
@@ -9830,7 +9857,7 @@ class Interpreter {
 
   template <typename F>
   static bool FpIsSignalingNaN(F x) {
-    if (x == x) return false;
+    if (!FpIsNaNBits(x)) return false;
     using U = FpBitsOf<F>;
     constexpr U kQuiet = sizeof(F) == 4 ? U{1} << 22 : U{1} << 51;
     return (std::bit_cast<U>(x) & kQuiet) == 0;

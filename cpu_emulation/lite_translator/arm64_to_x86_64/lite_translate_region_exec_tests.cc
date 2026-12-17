@@ -51287,6 +51287,53 @@ TEST_F(Arm64LiteTranslateRegionTest, Vec2SInactiveUpperLanesDoNotRaiseFlags) {
   _mm_setcsr(saved_csr);
 }
 
+// Regression: FpNaNResult/FpMulAdd must use bit-level NaN checks so exact
+// subnormal results (e.g. FSUB 0x00800001 - 0x00800000) under FPCR.FZ=0 do not
+// raise spurious FPSR.IDC via UCOMISS/UCOMISD.
+TEST_F(Arm64LiteTranslateRegionTest, InterpreterExactSubnormalResultNoSpuriousIdc) {
+  const uint32_t saved_csr = _mm_getcsr();
+  auto run_mrs_fpsr = [&]() {
+    Interpret(0xd53b4420u);  // mrs x0, fpsr
+    return static_cast<uint32_t>(state_.cpu.x[0]);
+  };
+
+  // FP32 FSUB: 0x00800001 - 0x00800000 = 0x00000001 (exact subnormal), FPSR = 0.
+  std::memset(&state_.cpu, 0, sizeof(state_.cpu));
+  uint32_t s1 = 0x00800001u, s2 = 0x00800000u, out32 = 0;
+  std::memcpy(&state_.cpu.v[1], &s1, 4);
+  std::memcpy(&state_.cpu.v[2], &s2, 4);
+  _mm_setcsr(saved_csr & ~0x807fu);
+  Interpret(0x1e223820u);  // fsub s0, s1, s2
+  std::memcpy(&out32, &state_.cpu.v[0], 4);
+  EXPECT_EQ(out32, 0x00000001u);
+  EXPECT_EQ(run_mrs_fpsr() & 0x9fu, 0u);
+
+  // FP32 FSUB normal control: 0x01000000 - 0x00800000 = 0x00800000, FPSR = 0.
+  std::memset(&state_.cpu, 0, sizeof(state_.cpu));
+  s1 = 0x01000000u;
+  s2 = 0x00800000u;
+  std::memcpy(&state_.cpu.v[1], &s1, 4);
+  std::memcpy(&state_.cpu.v[2], &s2, 4);
+  _mm_setcsr(saved_csr & ~0x807fu);
+  Interpret(0x1e223820u);  // fsub s0, s1, s2
+  std::memcpy(&out32, &state_.cpu.v[0], 4);
+  EXPECT_EQ(out32, 0x00800000u);
+  EXPECT_EQ(run_mrs_fpsr() & 0x9fu, 0u);
+
+  // FP64 FSUB: 0x0010000000000001 - 0x0010000000000000 = 0x1 (exact subnormal), FPSR = 0.
+  std::memset(&state_.cpu, 0, sizeof(state_.cpu));
+  uint64_t d1 = 0x0010000000000001ULL, d2 = 0x0010000000000000ULL, out64 = 0;
+  std::memcpy(&state_.cpu.v[1], &d1, 8);
+  std::memcpy(&state_.cpu.v[2], &d2, 8);
+  _mm_setcsr(saved_csr & ~0x807fu);
+  Interpret(0x1e623820u);  // fsub d0, d1, d2
+  std::memcpy(&out64, &state_.cpu.v[0], 8);
+  EXPECT_EQ(out64, 0x0000000000000001ULL);
+  EXPECT_EQ(run_mrs_fpsr() & 0x9fu, 0u);
+
+  _mm_setcsr(saved_csr);
+}
+
 }  // namespace
 
 }  // namespace berberis
