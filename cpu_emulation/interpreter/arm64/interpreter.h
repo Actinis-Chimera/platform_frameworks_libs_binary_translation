@@ -3509,6 +3509,9 @@ class Interpreter {
                               ? static_cast<int64_t>(raw)
                               : static_cast<int64_t>(static_cast<int32_t>(static_cast<uint32_t>(raw)));
         state_->cpu.v[args.rd] = 0;
+        if (int_val == 0) {
+          break;
+        }
         // Convert (one rounding), then scale by 2^-fbits (exact: fbits <= 64 can't underflow).
         if (args.ftype == 0b00) {
           float result = std::ldexp(static_cast<float>(int_val), -args.fbits);
@@ -3532,6 +3535,10 @@ class Interpreter {
         uint64_t raw = (args.rn < 31) ? state_->cpu.x[args.rn] : 0;
         uint64_t uint_val = args.sf ? raw : static_cast<uint32_t>(raw);
         state_->cpu.v[args.rd] = 0;
+        if (uint_val == 0) {
+          // Avoid x86 uint64->double bias subtraction returning -0.0 under FE_DOWNWARD.
+          break;
+        }
         if (args.ftype == 0b00) {
           float result = std::ldexp(static_cast<float>(uint_val), -args.fbits);
           memcpy(&state_->cpu.v[args.rd], &result, 4);
@@ -3775,6 +3782,9 @@ class Interpreter {
                              : static_cast<int64_t>(static_cast<int32_t>(
                                    static_cast<uint32_t>(args.rn < 31 ? state_->cpu.x[args.rn] : 0)));
       state_->cpu.v[args.rd] = 0;
+      if (ival == 0 && args.ftype != 0b10) {
+        return;
+      }
       if (args.ftype == 0b00) {
         float f = static_cast<float>(ival);
         memcpy(&state_->cpu.v[args.rd], &f, 4);
@@ -3796,6 +3806,10 @@ class Interpreter {
                               : static_cast<uint64_t>(static_cast<uint32_t>(
                                     args.rn < 31 ? state_->cpu.x[args.rn] : 0));
       state_->cpu.v[args.rd] = 0;
+      if (uval == 0 && args.ftype != 0b10) {
+        // Avoid x86 uint64->double bias subtraction returning -0.0 under FE_DOWNWARD.
+        return;
+      }
       if (args.ftype == 0b00) {
         float f = static_cast<float>(uval);
         memcpy(&state_->cpu.v[args.rd], &f, 4);
