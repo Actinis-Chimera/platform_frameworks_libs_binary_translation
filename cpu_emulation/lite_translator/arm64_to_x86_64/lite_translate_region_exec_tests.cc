@@ -51550,26 +51550,41 @@ TEST_F(Arm64LiteTranslateRegionTest, InterpreterFpFixedPointZeroRegister) {
     check_fcvt_zr(0x1e59fc3fu, kOnePointFive64, true, fz, 0x00u);   // fcvtzu wzr, d1, #1 (exact)
   }
 
-  // SCVTF/UCVTF with XZR/WZR source must read 0 instead of reading past x[30].
-  for (uint32_t insn : {
-           0x9e02ffe1u,  // scvtf s1, xzr, #1
-           0x1e03ffe1u,  // ucvtf s1, wzr, #1
-           0x9e42ffe1u,  // scvtf d1, xzr, #1
-           0x1e43ffe1u,  // ucvtf d1, wzr, #1
-           0x9ec2ffe1u,  // scvtf h1, xzr, #1
-           0x1ec3ffe1u,  // ucvtf h1, wzr, #1
+  // SCVTF/UCVTF with zero (XZR/WZR or X3=0) must return +0.0 (never -0.0, even
+  // under FPCR.RMode=10 / FE_DOWNWARD) and must not read past x[30].
+  struct RModePair {
+    uint32_t fpcr_rmode;
+    uint32_t mxcsr_rc;
+  };
+  for (const RModePair rm : {
+           RModePair{0u << 22, 0x0000u},  // RN
+           RModePair{1u << 22, 0x4000u},  // RP (+inf)
+           RModePair{2u << 22, 0x2000u},  // RM (-inf / FE_DOWNWARD)
+           RModePair{3u << 22, 0x6000u},  // RZ
        }) {
-    std::memset(&state_.cpu, 0, sizeof(state_.cpu));
-    state_.cpu.sp = kSp;
-    state_.cpu.flags = kFlags;
-    state_.cpu.cached_fpcr = (1u << 24);
-    state_.cpu.v[1] = ~__uint128_t{0};
-    _mm_setcsr((saved_csr & ~0x807fu) | 0x8040u);
-    Interpret(insn);
-    EXPECT_EQ(state_.cpu.v[1], __uint128_t{0});
-    EXPECT_EQ(state_.cpu.sp, kSp);
-    EXPECT_EQ(state_.cpu.flags, kFlags);
-    EXPECT_EQ(state_.cpu.cached_fpcr, (1u << 24));
+    for (uint32_t insn : {
+             0x9e02ffe1u,  // scvtf s1, xzr, #1
+             0x1e03ffe1u,  // ucvtf s1, wzr, #1
+             0x9e42ffe1u,  // scvtf d1, xzr, #1
+             0x1e43ffe1u,  // ucvtf d1, wzr, #1
+             0x9e43fc61u,  // ucvtf d1, x3, #1 (x3 == 0)
+             0x9ec2ffe1u,  // scvtf h1, xzr, #1
+             0x1ec3ffe1u,  // ucvtf h1, wzr, #1
+             0x1e6303e1u,  // ucvtf d1, wzr
+             0x9e6303e1u,  // ucvtf d1, xzr
+         }) {
+      std::memset(&state_.cpu, 0, sizeof(state_.cpu));
+      state_.cpu.sp = kSp;
+      state_.cpu.flags = kFlags;
+      state_.cpu.cached_fpcr = (1u << 24) | rm.fpcr_rmode;
+      state_.cpu.v[1] = ~__uint128_t{0};
+      _mm_setcsr((saved_csr & ~0xe07fu) | 0x8040u | rm.mxcsr_rc);
+      Interpret(insn);
+      EXPECT_EQ(state_.cpu.v[1], __uint128_t{0});
+      EXPECT_EQ(state_.cpu.sp, kSp);
+      EXPECT_EQ(state_.cpu.flags, kFlags);
+      EXPECT_EQ(state_.cpu.cached_fpcr, (1u << 24) | rm.fpcr_rmode);
+    }
   }
 
   _mm_setcsr(saved_csr);
