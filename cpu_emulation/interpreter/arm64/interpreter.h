@@ -5971,7 +5971,7 @@ class Interpreter {
           float f;
           memcpy(&f, &src, sizeof(f));
           f = FpFlushIfDenormal(f);
-          if (f != f) {
+          if (FpIsNaNBits(f)) {
             float q = FpProcessNaNs<float>({f});
             uint32_t bits;
             memcpy(&bits, &q, sizeof(bits));
@@ -5986,7 +5986,7 @@ class Interpreter {
           double d;
           memcpy(&d, &src, sizeof(d));
           d = FpFlushIfDenormal(d);
-          if (d != d) {
+          if (FpIsNaNBits(d)) {
             double q = FpProcessNaNs<double>({d});
             uint64_t bits;
             memcpy(&bits, &q, sizeof(bits));
@@ -9866,21 +9866,37 @@ class Interpreter {
   enum class FpCmpOp { kEq, kGt, kGe, kLe, kLt };
 
   template <typename F>
+  static std::conditional_t<sizeof(F) == 4, int32_t, int64_t> FpOrderedKey(F x) {
+    using U = FpBitsOf<F>;
+    using S = std::conditional_t<sizeof(F) == 4, int32_t, int64_t>;
+    constexpr U kSign = U{1} << (sizeof(F) * 8 - 1);
+    constexpr U kAbsMask = kSign - 1;
+    U u = std::bit_cast<U>(x);
+    asm volatile("" : "+r"(u));
+    U mag = u & kAbsMask;
+    if (mag == 0) return 0;
+    return (u & kSign) ? -static_cast<S>(mag) : static_cast<S>(mag);
+  }
+
+  template <typename F>
   bool FpCompare(F a, F b, FpCmpOp op) {
-    FpCheckFlushedInputs({a, b});
-    if (a != a || b != b) {
+    a = FpFlushIfDenormal(a);
+    b = FpFlushIfDenormal(b);
+    if (FpIsNaNBits(a) || FpIsNaNBits(b)) {
       // Ordered comparisons raise IOC on any NaN; equality raises IOC only on sNaN.
       if (op != FpCmpOp::kEq || FpIsSignalingNaN(a) || FpIsSignalingNaN(b)) {
         state_->cpu.emulated_fpsr |= 1u;
       }
       return false;
     }
+    auto ka = FpOrderedKey(a);
+    auto kb = FpOrderedKey(b);
     switch (op) {
-      case FpCmpOp::kEq: return a == b;
-      case FpCmpOp::kGt: return a > b;
-      case FpCmpOp::kGe: return a >= b;
-      case FpCmpOp::kLe: return a <= b;
-      case FpCmpOp::kLt: return a < b;
+      case FpCmpOp::kEq: return ka == kb;
+      case FpCmpOp::kGt: return ka > kb;
+      case FpCmpOp::kGe: return ka >= kb;
+      case FpCmpOp::kLe: return ka <= kb;
+      case FpCmpOp::kLt: return ka < kb;
     }
     return false;
   }
@@ -9934,9 +9950,29 @@ class Interpreter {
       state_->cpu.emulated_fpsr |= 1u;  // IOC
       return 0;
     }
+    uint64_t mask = bits == 64 ? ~uint64_t{0} : (uint64_t{1} << bits) - 1;
+    if (FpIsSubnormalBits(v)) {
+      // FPCR.FZ=0 subnormal: 0 < |v| < 0.5. Handle via sign + rounding mode
+      // so host FP comparisons cannot raise spurious MXCSR.DE (-> FPSR.IDC).
+      using U = FpBitsOf<F>;
+      const bool neg = (std::bit_cast<U>(v) >> (sizeof(F) * 8 - 1)) != 0;
+      if (r == FpRound::kPlusInf && !neg) {
+        state_->cpu.emulated_fpsr |= 1u << 4;  // IXC
+        return 1;
+      }
+      if (r == FpRound::kMinusInf && neg) {
+        if (is_unsigned) {
+          state_->cpu.emulated_fpsr |= 1u;  // IOC (takes priority over IXC)
+          return 0;
+        }
+        state_->cpu.emulated_fpsr |= 1u << 4;  // IXC
+        return mask;
+      }
+      state_->cpu.emulated_fpsr |= 1u << 4;  // IXC
+      return 0;
+    }
     F x = FpRoundToIntegral(v, r);
     F lim = std::ldexp(F{1}, static_cast<int>(bits) - (is_unsigned ? 0 : 1));  // 2^bits or 2^(bits-1)
-    uint64_t mask = bits == 64 ? ~uint64_t{0} : (uint64_t{1} << bits) - 1;
     if (is_unsigned) {
       if (x < F{0}) {
         state_->cpu.emulated_fpsr |= 1u;  // IOC

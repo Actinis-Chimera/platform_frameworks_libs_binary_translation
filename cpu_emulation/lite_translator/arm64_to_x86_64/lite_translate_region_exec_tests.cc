@@ -51334,6 +51334,78 @@ TEST_F(Arm64LiteTranslateRegionTest, InterpreterExactSubnormalResultNoSpuriousId
   _mm_setcsr(saved_csr);
 }
 
+// Regression: AdvSIMD scalar FCVTNU/FCVTPU/FCVTMU, FRECPX, and FCMGT/FCMEQ #0
+// must not raise spurious FPSR.IDC on subnormals when FPCR.FZ=0, and must honor
+// FPCR.FZ=1 and IOC-over-IXC priority for both signs and S/D sizes.
+TEST_F(Arm64LiteTranslateRegionTest, InterpreterAdvSimdScalarSubnormalFpsr) {
+  const uint32_t saved_csr = _mm_getcsr();
+  auto run_s = [&](uint32_t insn, uint32_t in_bits, bool fz) -> std::pair<uint32_t, uint32_t> {
+    std::memset(&state_.cpu, 0, sizeof(state_.cpu));
+    state_.cpu.cached_fpcr = fz ? (1u << 24) : 0u;
+    std::memcpy(&state_.cpu.v[1], &in_bits, 4);
+    _mm_setcsr((saved_csr & ~0x807fu) | (fz ? 0x8040u : 0u));
+    Interpret(insn);
+    Interpret(0xd53b4420u);  // mrs x0, fpsr
+    uint32_t out = 0;
+    std::memcpy(&out, &state_.cpu.v[0], 4);
+    return {out, static_cast<uint32_t>(state_.cpu.x[0]) & 0x9fu};
+  };
+  auto run_d = [&](uint32_t insn, uint64_t in_bits, bool fz) -> std::pair<uint64_t, uint32_t> {
+    std::memset(&state_.cpu, 0, sizeof(state_.cpu));
+    state_.cpu.cached_fpcr = fz ? (1u << 24) : 0u;
+    std::memcpy(&state_.cpu.v[1], &in_bits, 8);
+    _mm_setcsr((saved_csr & ~0x807fu) | (fz ? 0x8040u : 0u));
+    Interpret(insn);
+    Interpret(0xd53b4420u);  // mrs x0, fpsr
+    uint64_t out = 0;
+    std::memcpy(&out, &state_.cpu.v[0], 8);
+    return {out, static_cast<uint32_t>(state_.cpu.x[0]) & 0x9fu};
+  };
+
+  constexpr uint32_t kPosSub32 = 0x00000001u;
+  constexpr uint32_t kNegSub32 = 0x80000001u;
+  constexpr uint64_t kPosSub64 = 0x0000000000000001ULL;
+  constexpr uint64_t kNegSub64 = 0x8000000000000001ULL;
+
+  // FCVTNU S/D: ±subnormal -> 0, FZ=0 -> IXC (0x10), FZ=1 -> IDC (0x80).
+  EXPECT_EQ(run_s(0x7e21a820u, kPosSub32, false), std::make_pair(0u, 0x10u));
+  EXPECT_EQ(run_s(0x7e21a820u, kNegSub32, false), std::make_pair(0u, 0x10u));
+  EXPECT_EQ(run_s(0x7e21a820u, kPosSub32, true), std::make_pair(0u, 0x80u));
+  EXPECT_EQ(run_d(0x7e61a820u, kPosSub64, false), std::make_pair(uint64_t{0}, 0x10u));
+  EXPECT_EQ(run_d(0x7e61a820u, kNegSub64, true), std::make_pair(uint64_t{0}, 0x80u));
+
+  // FCVTPU S/D: +sub -> 1 (IXC), -sub -> 0 (IXC); FZ=1 -> 0 (IDC).
+  EXPECT_EQ(run_s(0x7ea1a820u, kPosSub32, false), std::make_pair(1u, 0x10u));
+  EXPECT_EQ(run_s(0x7ea1a820u, kNegSub32, false), std::make_pair(0u, 0x10u));
+  EXPECT_EQ(run_s(0x7ea1a820u, kPosSub32, true), std::make_pair(0u, 0x80u));
+  EXPECT_EQ(run_d(0x7ee1a820u, kPosSub64, false), std::make_pair(uint64_t{1}, 0x10u));
+  EXPECT_EQ(run_d(0x7ee1a820u, kNegSub64, false), std::make_pair(uint64_t{0}, 0x10u));
+
+  // FCVTMU S/D: -sub rounds to -1 -> unsigned IOC (0x01, no IXC); +sub -> 0 (IXC).
+  EXPECT_EQ(run_s(0x7e21b820u, kNegSub32, false), std::make_pair(0u, 0x01u));
+  EXPECT_EQ(run_s(0x7e21b820u, kPosSub32, false), std::make_pair(0u, 0x10u));
+  EXPECT_EQ(run_s(0x7e21b820u, kNegSub32, true), std::make_pair(0u, 0x80u));
+  EXPECT_EQ(run_d(0x7e61b820u, kNegSub64, false), std::make_pair(uint64_t{0}, 0x01u));
+
+  // FRECPX S/D: FZ=0 -> no IDC (0x00), FZ=1 -> IDC (0x80).
+  EXPECT_EQ(run_s(0x5ea1f820u, kPosSub32, false), std::make_pair(0x7f000000u, 0x00u));
+  EXPECT_EQ(run_s(0x5ea1f820u, kNegSub32, false), std::make_pair(0xff000000u, 0x00u));
+  EXPECT_EQ(run_s(0x5ea1f820u, kPosSub32, true), std::make_pair(0x7f000000u, 0x80u));
+  EXPECT_EQ(run_d(0x5ee1f820u, kPosSub64, false), std::make_pair(0x7fe0000000000000ULL, 0x00u));
+  EXPECT_EQ(run_d(0x5ee1f820u, kNegSub64, true), std::make_pair(0xffe0000000000000ULL, 0x80u));
+
+  // FCMGT/FCMEQ #0 S/D: FZ=0 -> no IDC, FZ=1 -> flushed to 0 + IDC (0x80).
+  EXPECT_EQ(run_s(0x5ea0c820u, kPosSub32, false), std::make_pair(0xffffffffu, 0x00u));
+  EXPECT_EQ(run_s(0x5ea0c820u, kNegSub32, false), std::make_pair(0x00000000u, 0x00u));
+  EXPECT_EQ(run_s(0x5ea0c820u, kPosSub32, true), std::make_pair(0x00000000u, 0x80u));
+  EXPECT_EQ(run_s(0x5ea0d820u, kPosSub32, false), std::make_pair(0x00000000u, 0x00u));
+  EXPECT_EQ(run_s(0x5ea0d820u, kPosSub32, true), std::make_pair(0xffffffffu, 0x80u));
+  EXPECT_EQ(run_d(0x5ee0c820u, kPosSub64, false), std::make_pair(~uint64_t{0}, 0x00u));
+  EXPECT_EQ(run_d(0x5ee0d820u, kNegSub64, true), std::make_pair(~uint64_t{0}, 0x80u));
+
+  _mm_setcsr(saved_csr);
+}
+
 }  // namespace
 
 }  // namespace berberis
