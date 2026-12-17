@@ -1526,7 +1526,7 @@
             // .4H: 4 FP16 lanes in low 64 bits of Vn.
             as_.Movq(xlo, {.base = Assembler::rbp, .disp = vn_off});
             as_.Vcvtph2ps(xlo, xlo);
-            EmitRoundTiesAway(xlo, /*is_double=*/false, /*is_vector=*/true);
+            EmitRoundTiesAway(xlo, /*is_double=*/false, /*lane_count=*/4);
             if (!success()) { return; }
             as_.Vcvtps2ph(xlo, xlo, int8_t{0});
             // Vcvtps2ph zeroes the upper 64 bits of xlo.
@@ -1541,11 +1541,11 @@
             as_.Psrldq(xhi, int8_t{8});
             as_.Vcvtph2ps(xhi, xhi);
             // Round low half; narrow immediately.
-            EmitRoundTiesAway(xlo, /*is_double=*/false, /*is_vector=*/true);
+            EmitRoundTiesAway(xlo, /*is_double=*/false, /*lane_count=*/4);
             if (!success()) { return; }
             as_.Vcvtps2ph(xlo, xlo, int8_t{0});
             // Round high half; narrow.
-            EmitRoundTiesAway(xhi, /*is_double=*/false, /*is_vector=*/true);
+            EmitRoundTiesAway(xhi, /*is_double=*/false, /*lane_count=*/4);
             if (!success()) { return; }
             as_.Vcvtps2ph(xhi, xhi, int8_t{0});
             // Recombine: xhi << 8 bytes; xlo |= xhi.
@@ -1573,7 +1573,7 @@
         if (!success()) { return; }
         as_.Movdqu(xn, {.base = Assembler::rbp, .disp = vn_off});
         if (!args.q) MaskLow64(xn);
-        EmitRoundTiesAway(xn, is_double, /*is_vector=*/true);
+        EmitRoundTiesAway(xn, is_double, is_double ? 2 : (args.q ? 4 : 2));
         if (!success()) { return; }
         if (!args.q) MaskLow64(xn);
         as_.Movdqu({.base = Assembler::rbp, .disp = vd_off}, xn);
@@ -2229,6 +2229,11 @@
           as_.Movdqa(x_dst, xn);
           as_.Pxor(x_scratch, x_scratch);                    // 0.0 per lane
           as_.Maxps(x_dst, x_scratch);                        // NaN/neg -> 0
+          // Clamp <= 2^32 so (x - 2^31) is exact for out-of-range inputs (no spurious MXCSR.PE).
+          as_.Movl(gp_pow31, int32_t{0x4F800000});            // 2^32 (FP32)
+          as_.Movd(x_scratch, gp_pow31);
+          as_.Pshufd(x_scratch, x_scratch, int8_t{0x00});
+          as_.Minps(x_dst, x_scratch);
           as_.Movl(gp_pow31, int32_t{0x4F000000});            // 2^31 (FP32)
           as_.Movd(x_pow31, gp_pow31);
           as_.Pshufd(x_pow31, x_pow31, int8_t{0x00});

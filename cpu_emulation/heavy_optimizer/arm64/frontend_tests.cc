@@ -18370,7 +18370,7 @@ TEST_F(Arm64HeavyOptimizerFrontendTest, FrintaFcvtasAllRoundingModesAndNoIxc) {
     _mm_setcsr(saved_csr & ~0x603fu);
     ASSERT_TRUE(RunOneInstruction(&state_, ToGuestAddr(kFcvtasS) + sizeof(kFcvtasS)));
     EXPECT_EQ(static_cast<int32_t>(state_.cpu.x[0]), 2);
-    EXPECT_EQ(read_fpsr() & 0x1fu, 0x10u) << "FCVTAS(2.25f) must raise IXC only";
+    EXPECT_EQ(read_fpsr() & 0x9fu, 0x10u) << "FCVTAS(2.25f) must raise IXC only";
 
     std::memset(&state_.cpu, 0, sizeof(state_.cpu));
     std::memcpy(&state_.cpu.v[1], &two_quarter, 4);
@@ -18378,7 +18378,7 @@ TEST_F(Arm64HeavyOptimizerFrontendTest, FrintaFcvtasAllRoundingModesAndNoIxc) {
     _mm_setcsr(saved_csr & ~0x603fu);
     ASSERT_TRUE(RunOneInstruction(&state_, ToGuestAddr(kFcvtauS) + sizeof(kFcvtauS)));
     EXPECT_EQ(static_cast<uint32_t>(state_.cpu.x[0]), 2u);
-    EXPECT_EQ(read_fpsr() & 0x1fu, 0x10u) << "FCVTAU(2.25f) must raise IXC only";
+    EXPECT_EQ(read_fpsr() & 0x9fu, 0x10u) << "FCVTAU(2.25f) must raise IXC only";
 
     static const uint32_t kFcvtasWD[] = {0x1e640020u};  // fcvtas w0, d1
     static const uint32_t kFcvtauWD[] = {0x1e650020u};  // fcvtau w0, d1
@@ -18401,7 +18401,7 @@ TEST_F(Arm64HeavyOptimizerFrontendTest, FrintaFcvtasAllRoundingModesAndNoIxc) {
       _mm_setcsr(saved_csr & ~0x603fu);
       ASSERT_TRUE(RunOneInstruction(&state_, ToGuestAddr(fc.insn) + 4));
       EXPECT_EQ(static_cast<uint32_t>(state_.cpu.x[0]), fc.expected_w) << "in=" << fc.in;
-      EXPECT_EQ(read_fpsr() & 0x1fu, fc.expected_fpsr) << "in=" << fc.in;
+      EXPECT_EQ(read_fpsr() & 0x9fu, fc.expected_fpsr) << "in=" << fc.in;
     }
 
     static const uint32_t kFcvtau2S[] = {0x2e21c820u};
@@ -18415,7 +18415,59 @@ TEST_F(Arm64HeavyOptimizerFrontendTest, FrintaFcvtasAllRoundingModesAndNoIxc) {
     std::memcpy(vec_out, &state_.cpu.v[0], sizeof(vec_out));
     EXPECT_EQ(vec_out[0], 0u);
     EXPECT_EQ(vec_out[1], 1u);
-    EXPECT_EQ(read_fpsr() & 0x1fu, 0x11u);
+    EXPECT_EQ(read_fpsr() & 0x9fu, 0x11u);
+
+    // Subnormal inputs for scalar FCVTAU/FRINTA and vector FCVTAU .2S under FZ=0 and FZ=1.
+    constexpr uint32_t kPosSub32 = 0x00000001u;
+    constexpr uint32_t kNegSub32 = 0x80000001u;
+    for (bool fz : {false, true}) {
+      for (uint32_t bits : {kPosSub32, kNegSub32}) {
+        std::memset(&state_.cpu, 0, sizeof(state_.cpu));
+        state_.cpu.cached_fpcr = fz ? (1u << 24) : 0u;
+        state_.cpu.emulated_fpsr = 0x02u;  // pre-existing DZC must be preserved
+        std::memcpy(&state_.cpu.v[1], &bits, 4);
+        state_.cpu.insn_addr = ToGuestAddr(kFcvtauS);
+        _mm_setcsr((saved_csr & ~0x807fu) | (fz ? 0x8040u : 0u));
+        ASSERT_TRUE(RunOneInstruction(&state_, ToGuestAddr(kFcvtauS) + sizeof(kFcvtauS)));
+        EXPECT_EQ(static_cast<uint32_t>(state_.cpu.x[0]), 0u);
+        EXPECT_EQ(read_fpsr() & 0x9fu, (fz ? 0x80u : 0x10u) | 0x02u);
+
+        std::memset(&state_.cpu, 0, sizeof(state_.cpu));
+        state_.cpu.cached_fpcr = fz ? (1u << 24) : 0u;
+        std::memcpy(&state_.cpu.v[1], &bits, 4);
+        state_.cpu.insn_addr = ToGuestAddr(kFrintaS);
+        _mm_setcsr((saved_csr & ~0x807fu) | (fz ? 0x8040u : 0u));
+        ASSERT_TRUE(RunOneInstruction(&state_, ToGuestAddr(kFrintaS) + sizeof(kFrintaS)));
+        uint32_t frinta_out = 0;
+        std::memcpy(&frinta_out, &state_.cpu.v[0], 4);
+        EXPECT_EQ(frinta_out, bits & 0x80000000u);  // preserves signed zero
+        EXPECT_EQ(read_fpsr() & 0x9fu, fz ? 0x80u : 0x00u);
+      }
+    }
+
+    const uint32_t vec_sub_oob[4] = {kPosSub32, 0x5f800000u, 0u, 0u};
+    std::memset(&state_.cpu, 0, sizeof(state_.cpu));
+    state_.cpu.cached_fpcr = 1u << 24;
+    std::memcpy(&state_.cpu.v[1], vec_sub_oob, sizeof(vec_sub_oob));
+    state_.cpu.insn_addr = ToGuestAddr(kFcvtau2S);
+    _mm_setcsr((saved_csr & ~0x807fu) | 0x8040u);
+    ASSERT_TRUE(RunOneInstruction(&state_, ToGuestAddr(kFcvtau2S) + sizeof(kFcvtau2S)));
+    std::memcpy(vec_out, &state_.cpu.v[0], sizeof(vec_out));
+    EXPECT_EQ(vec_out[0], 0u);
+    EXPECT_EQ(vec_out[1], 0xffffffffu);
+    EXPECT_EQ(read_fpsr() & 0x9fu, 0x81u);
+
+    const uint32_t vec_sub_half[4] = {kPosSub32, 0x3f000000u, 0u, 0u};
+    std::memset(&state_.cpu, 0, sizeof(state_.cpu));
+    state_.cpu.cached_fpcr = 1u << 24;
+    std::memcpy(&state_.cpu.v[1], vec_sub_half, sizeof(vec_sub_half));
+    state_.cpu.insn_addr = ToGuestAddr(kFcvtau2S);
+    _mm_setcsr((saved_csr & ~0x807fu) | 0x8040u);
+    ASSERT_TRUE(RunOneInstruction(&state_, ToGuestAddr(kFcvtau2S) + sizeof(kFcvtau2S)));
+    std::memcpy(vec_out, &state_.cpu.v[0], sizeof(vec_out));
+    EXPECT_EQ(vec_out[0], 0u);
+    EXPECT_EQ(vec_out[1], 1u);
+    EXPECT_EQ(read_fpsr() & 0x9fu, 0x90u);
   }
   _mm_setcsr(saved_csr);
 }

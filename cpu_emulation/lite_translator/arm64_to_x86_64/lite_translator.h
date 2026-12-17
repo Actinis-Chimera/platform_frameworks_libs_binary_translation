@@ -182,8 +182,8 @@ class LiteTranslator {
   void FpNaNGuardSources(std::initializer_list<uint8_t> srcs, bool is_double, int lanes);
   void FpNaNGuardResult(uint8_t rd, bool is_double);
   // Round `val` to nearest integer with ties away from zero, independent of host MXCSR
-  // rounding mode and without raising IXC.
-  void EmitRoundTiesAway(SimdRegister val, bool is_double, bool is_vector);
+  // rounding mode and without raising IXC or spurious IDC on subnormals (honors FPCR.FZ).
+  void EmitRoundTiesAway(SimdRegister val, bool is_double, int lane_count);
   // Ties-away rounding for FCVTAS/FCVTAU: rounds without premature MXCSR.PE, then sets
   // emulated_fpsr IOC (out-of-range/NaN) and IXC (in-range fractional) per active lane.
   void EmitRoundTiesAwayForFcvta(SimdRegister val,
@@ -191,6 +191,23 @@ class LiteTranslator {
                                  bool is_unsigned,
                                  int int_bits,
                                  int lane_count);
+  void EmitRoundTiesAwayImpl(SimdRegister val,
+                             SimdRegister t,
+                             SimdRegister gate,
+                             SimdRegister tmp,
+                             Register gp,
+                             bool is_double,
+                             int lane_count);
+  void EmitFcvtaFlagsImpl(SimdRegister orig,
+                          SimdRegister val,
+                          SimdRegister t,
+                          SimdRegister gate,
+                          SimdRegister tmp,
+                          Register gp,
+                          bool is_double,
+                          bool is_unsigned,
+                          int int_bits,
+                          int lane_count);
 
   // Mirror host MXCSR cumulative exception bits into emulated_fpsr at ARM FPSR
   // positions. Called from every region-exit path: System V x86_64 ABI lets
