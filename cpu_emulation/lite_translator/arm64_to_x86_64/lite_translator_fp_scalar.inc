@@ -1186,19 +1186,10 @@
     // ties-AWAY-from-zero:
     //   rmode=00, opcode=100 (signed) or 101 (unsigned), ftype in {00, 01}.
     //
-    // x86 has no native ROUND* imm for ties-away.  Strategy: the canonical
-    // "trunc(x + copysign(0.5, x))" trick, gated on magnitude.  For
-    // |x| < 2^23 (FP32) / 2^52 (FP64) the add lands a tie x=k+/-0.5 exactly
-    // on k+/-1, and trunc rounds it away from zero.  For |x| >= threshold,
-    // x is already an exact integer (FP step >= 1 at that magnitude), so we
-    // skip the add and trunc directly — without the gate, odd integers x in
-    // [threshold, dst_max) would be wrongly bumped to x+1 by RNE of x+0.5
-    // (since 0.5 lies below the LSB and RNE rounds half-to-even).
-    //
-    // After the magnitude branch the saturation fix-up is identical to the
-    // FCVTZS/FCVTZU paths above: classify by NaN (Ucomi self -> PF=1) and
-    // by post-rounded FP sign, saturate to INT_MAX / INT_MIN / 0 /
-    // UINT*_MAX accordingly.
+    // EmitRoundTiesAwayForFcvta rounds via exact trunc + fractional magnitude
+    // comparison (independent of MXCSR rounding mode, honoring FPCR.FZ) and
+    // classifies IOC/IXC in integer domain before the truncating cvtt +
+    // saturation fix-up below finishes the conversion.
     if (rmode == 0b00 && (opcode == 0b100 || opcode == 0b101) &&
         (args.ftype == 0b00 || args.ftype == 0b01)) {
       const bool is_unsigned = (opcode == 0b101);

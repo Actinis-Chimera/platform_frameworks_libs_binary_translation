@@ -140,7 +140,7 @@
         as_.Pinsrw(xmm_val, {.base = Assembler::rbp, .disp = src_offset},
                    int8_t{0});
         as_.Vcvtph2ps(xmm_val, xmm_val);
-        EmitRoundTiesAway(xmm_val, /*is_double=*/false, /*is_vector=*/false);
+        EmitRoundTiesAway(xmm_val, /*is_double=*/false, /*lane_count=*/1);
         if (!success()) { return; }
         as_.Vcvtps2ph(xmm_val, xmm_val, int8_t{0});
         as_.Movdqu({.base = Assembler::rbp, .disp = dst_offset}, xmm_val);
@@ -294,7 +294,7 @@
       } else {
         as_.Movss(xmm_val, {.base = Assembler::rbp, .disp = src_offset});
       }
-      EmitRoundTiesAway(xmm_val, is_double, /*is_vector=*/false);
+      EmitRoundTiesAway(xmm_val, is_double, /*lane_count=*/1);
       if (!success()) { return; }
       // Write back to v[d], zeroing the high 64 bits of the scalar
       // AArch64 layout.

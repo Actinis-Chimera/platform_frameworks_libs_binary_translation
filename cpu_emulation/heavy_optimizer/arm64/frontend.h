@@ -1066,8 +1066,8 @@ class HeavyOptimizerFrontend {
   // Flags of a test that is non-zero when one of the low `bytes` bytes of nan_mask is set.
   Register TestNaNMask(SimdReg nan_mask, int bytes);
   // Round `val` to nearest integer with ties away from zero, independent of host MXCSR
-  // rounding mode and without raising IXC. For scalar FP32/FP64 only lane 0 is rounded.
-  void EmitRoundTiesAway(FpRegister val, bool is_double, bool is_vector);
+  // rounding mode and without raising IXC or spurious IDC on subnormals (honors FPCR.FZ).
+  void EmitRoundTiesAway(FpRegister val, bool is_double, int lane_count);
   // Classify per-lane FCVTAS/FCVTAU IOC (out-of-range/NaN) and IXC (in-range fractional)
   // flags in integer domain from `orig` and ties-away `rounded`, and OR into emulated_fpsr.
   void EmitFcvtaFlags(FpRegister orig,
